@@ -2,3 +2,5 @@ node_modules
 .datos-dev
 .env
 dist
+.eve
+.output
