@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { ElegirFinca, PUESTO, type Finca } from './componentes/ElegirFinca.js';
+import { Chat } from './componentes/Chat.js';
+import { ElegirFinca, type Finca } from './componentes/ElegirFinca.js';
 import { Entrar } from './componentes/Entrar.js';
 import { salir, sesionGuardada, type SesionApp } from './sesion.js';
 
@@ -36,12 +37,19 @@ export function App() {
   if (!sesion) return <Entrar onEntrar={setSesion} />;
   if (!finca) return <ElegirFinca sesion={sesion} onElegir={elegir} onSalir={cerrar} />;
   return (
-    <main className="pantalla-centro">
-      <section className="tarjeta">
-        <h1>{finca.nombre}</h1>
-        <p className="suave">Entró como {PUESTO[finca.rol] ?? finca.rol}. El chat llega en el siguiente paso.</p>
-        <button type="button" className="enlace" onClick={cerrar}>Salir</button>
-      </section>
-    </main>
+    <Chat
+      key={finca.empresaId}
+      finca={finca}
+      puedeCambiar
+      onSalir={cerrar}
+      onCambiarFinca={() => {
+        try {
+          localStorage.removeItem(CLAVE_FINCA);
+        } catch {
+          // nada
+        }
+        setFinca(null);
+      }}
+    />
   );
 }

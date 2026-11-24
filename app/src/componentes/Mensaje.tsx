@@ -1,0 +1,26 @@
+import type { EveMessage } from 'eve/react';
+import Markdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+
+// Las tablas van dentro de una caja con scroll horizontal: en el teléfono una tabla ancha no rompe la pantalla.
+const COMPONENTES: Components = {
+  table: ({ children }) => (
+    <div className="tabla-scroll" style={{ overflowX: 'auto' }}>
+      <table>{children}</table>
+    </div>
+  ),
+  a: ({ children, href }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
+};
+
+/** El texto de un mensaje: el del agente en markdown (con tablas), el del usuario tal como lo escribió. */
+export function Mensaje({ partes, deUsuario }: { partes: EveMessage['parts']; deUsuario: boolean }) {
+  const textos = partes.filter((p): p is Extract<typeof p, { type: 'text' }> => p.type === 'text');
+  if (!textos.length) return null;
+  return (
+    <div className={deUsuario ? 'burbuja usuario' : 'burbuja agente'}>
+      {textos.map((p, i) => deUsuario
+        ? <p key={p.id ?? i} className="texto-usuario">{p.text}</p>
+        : <Markdown key={p.id ?? i} remarkPlugins={[remarkGfm]} components={COMPONENTES}>{p.text}</Markdown>)}
+    </div>
+  );
+}
