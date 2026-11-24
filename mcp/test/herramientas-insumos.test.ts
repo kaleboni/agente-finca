@@ -136,6 +136,87 @@ describe('insumos y estabulado', () => {
     expect(r.datos.aplicadas.map((a: { costoTotal: number }) => a.costoTotal)).toEqual([19700, 19850]);
   });
 
+  it('una venta con fecha atrasada recalcula las mezclas ya aplicadas', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-05' });
+    const r = await llamar('dueno', 'crear_lote_venta', { fecha: '2026-12-03', subasta: 'Cañas', comisionPct: 3.5, animales: [{ arete: 'E4', pesoKg: 350, precioKg: 1600 }] });
+    expect(r.error).toBe(false);
+    expect(r.texto).toMatch(/Recalculé el estabulado/);
+    expect(await costosAlimento('E4')).toBe(9850);
+    expect(await costosAlimento('E1')).toBeCloseTo(9850 + 3 * 6566.67, 2);
+    const dias = (await llamar('dueno', 'costo_estabulado', { desde: '2026-12-01', hasta: '2026-12-05' })).datos.dias;
+    expect(dias.map((d: { cabezas: number }) => d.cabezas)).toEqual([4, 4, 3, 3, 3]);
+    expect(await existencia('Paca')).toBe(290);
+  });
+
+  it('un traslado o una muerte con fecha atrasada recalcula las mezclas', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-05' });
+    await sembrarAnimal(db, { arete: 'E6', zona: 'Bajo 1', fecha: '2026-11-01' });
+    await llamar('peon', 'mover_animales', { aretes: ['E6'], zona: 'Estabulado', fecha: '2026-12-04' });
+    expect(await costosAlimento('E6')).toBe(2 * 3940);
+    await llamar('peon', 'registrar_muerte', { arete: 'E3', fecha: '2026-12-05' });
+    const dias = (await llamar('dueno', 'costo_estabulado', { desde: '2026-12-01', hasta: '2026-12-05' })).datos.dias;
+    expect(dias.map((d: { cabezas: number }) => d.cabezas)).toEqual([4, 4, 4, 5, 4]);
+  });
+
+  it('cambiar la receta con fecha atrasada rehace las salidas', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-05' });
+    await llamar('dueno', 'cambiar_receta_mixer', { vigenteDesde: '2026-12-04', lineas: [{ insumo: 'Paca', cantidadDiaria: 3 }] });
+    expect(await existencia('Paca')).toBe(300 - 3 * 2 - 2 * 3);
+    expect(await existencia('Coquito')).toBe(1000 - 3 * 50);
+  });
+
+  it('al recalcular se respetan los días anulados', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-05' });
+    await llamar('dueno', 'anular_mezcla', { fecha: '2026-12-02' });
+    await sembrarAnimal(db, { arete: 'E6', zona: 'Bajo 1', fecha: '2026-11-01' });
+    await llamar('peon', 'mover_animales', { aretes: ['E6'], zona: 'Estabulado', fecha: '2026-12-01' });
+    expect(await existencia('Paca')).toBe(300 - 2 * 4);
+    const dias = (await llamar('dueno', 'costo_estabulado', { desde: '2026-12-01', hasta: '2026-12-05' })).datos.dias;
+    expect(dias.map((d: { fecha: string }) => d.fecha)).toEqual(['2026-12-01', '2026-12-03', '2026-12-04', '2026-12-05']);
+  });
+
+  it('vender todo el estabulado y deshacer la venta rehace los días', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-05' });
+    const lote = await llamar('dueno', 'crear_lote_venta', {
+      fecha: '2026-12-03', subasta: 'Cañas', comisionPct: 3.5, animales: ['E1', 'E2', 'E3', 'E4'].map((arete) => ({ arete, pesoKg: 350, precioKg: 1600 })) });
+    expect(await existencia('Paca')).toBe(296);
+    await llamar('dueno', 'eliminar_registro', { tabla: 'ventas_lotes', id: lote.datos.loteId });
+    expect(await existencia('Paca')).toBe(290);
+    expect(await costosAlimento('E1')).toBe(5 * 4925);
+  });
+
+  it('una factura con fecha atrasada cambia el costo de las mezclas ya aplicadas', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Paca', fecha: '2026-12-02', cantidad: 100, costoUnitario: 3900 });
+    const dias = (await llamar('dueno', 'costo_estabulado', { desde: '2026-12-01', hasta: '2026-12-03' })).datos.dias;
+    expect(dias.map((d: { costoTotal: number }) => d.costoTotal)).toEqual([19700, 19850, 19850]);
+  });
+
+  it('anotar el costo que faltaba completa las mezclas y quita el aviso', async () => {
+    await escenario({ coquitoSinCosto: true });
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    expect((await llamar('dueno', 'avisos')).datos.avisos.map((a: { tipo: string }) => a.tipo)).toContain('mezcla_sin_costo');
+    const r = await llamar('admin', 'registrar_costo_insumo', { insumo: 'coquito', fecha: '2026-12-01', costoUnitario: 250, numeroFactura: 'F-9' });
+    expect(r.error).toBe(false);
+    const dias = (await llamar('dueno', 'costo_estabulado', { desde: '2026-12-01', hasta: '2026-12-03' })).datos.dias;
+    expect(dias.every((d: { incompleto: boolean; costoPorCabeza: number }) => !d.incompleto && d.costoPorCabeza === 4925)).toBe(true);
+    expect((await llamar('dueno', 'avisos')).datos.avisos.map((a: { tipo: string }) => a.tipo)).not.toContain('mezcla_sin_costo');
+    expect(await costosAlimento('E1')).toBe(3 * 4925);
+  });
+
+  it('anotar un costo donde no hay entrada sin costo: error', async () => {
+    await escenario();
+    const r = await llamar('admin', 'registrar_costo_insumo', { insumo: 'Paca', fecha: '2026-12-01', costoUnitario: 3700 });
+    expect(r.error).toBe(true);
+    expect(r.texto).toMatch(/No hay entradas sin costo de Paca el 01\/12\/2026/);
+  });
+
   it('conteo físico ajusta', async () => {
     await escenario();
     await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });

@@ -4,6 +4,7 @@ import { veDinero } from '../auth/permisos.js';
 import { diasEntre, epoca, estadoZonas, ubicacionActual, type Region } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
 import { cargarAnimales, cargarMovimientos, type AnimalCargado } from '../dominio/cargar.js';
+import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
@@ -118,9 +119,10 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
       filas.push([a.arete.trim() || '—', a.tipo, kg(a.pesoKg), colones(a.precioKg), colones(monto), colones(flete), colones(monto + flete)]);
     }
     total = redondear2(total);
+    const recalculo = notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.fecha), args.fecha);
     return {
       texto: `Compra del ${fecha(args.fecha)} en ${args.subasta}: ${creados.length} animales a ${zona.nombre}.\n\n`
-        + `${tabla(['Arete', 'Tipo', 'Kilos', '₡/kg', 'Monto', 'Flete', 'Total'], filas)}\n\nTotal de la compra: ${colones(total)}`,
+        + `${tabla(['Arete', 'Tipo', 'Kilos', '₡/kg', 'Monto', 'Flete', 'Total'], filas)}\n\nTotal de la compra: ${colones(total)}${recalculo}`,
       datos: { compraId, animales: creados, total },
     };
   });
@@ -164,9 +166,10 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
         [empresaId, m.id, args.fecha, m.de, zona.id]);
     }
     const movidos = mover.map((m) => ({ arete: m.arete, de: m.de ? zonas.get(m.de) ?? null : null, a: zona.nombre }));
+    const recalculo = notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.fecha), args.fecha);
     return {
       texto: `Moví ${movidos.length} ${movidos.length === 1 ? 'animal' : 'animales'} a ${zona.nombre} el ${fecha(args.fecha)}.\n\n`
-        + tabla(['Arete', 'De', 'A'], movidos.map((m) => [m.arete, m.de ?? 'sin zona', m.a])),
+        + tabla(['Arete', 'De', 'A'], movidos.map((m) => [m.arete, m.de ?? 'sin zona', m.a])) + recalculo,
       datos: { movidos },
     };
   });
@@ -263,7 +266,8 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
       [empresaId, a.id, args.fecha, zonaActual]);
     const zonaNombre = zonaActual ? (await zonasDe(tx, empresaId)).find((z) => z.id === zonaActual)?.nombre ?? null : null;
     const datos: Record<string, unknown> = { arete: a.arete, fecha: args.fecha, zona: zonaNombre };
-    let texto = `Registré la muerte de ${a.arete} el ${fecha(args.fecha)}${zonaNombre ? ` en ${zonaNombre}` : ''}${args.motivo ? ` (${args.motivo})` : ''}.`;
+    const recalculo = notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.fecha), args.fecha);
+    let texto = `Registré la muerte de ${a.arete} el ${fecha(args.fecha)}${zonaNombre ? ` en ${zonaNombre}` : ''}${args.motivo ? ` (${args.motivo})` : ''}.${recalculo}`;
     if (dinero) {
       datos.perdida = await inversionDe(tx, empresaId, a.id);
       texto += `\nPérdida: ${colones(datos.perdida as number)} (compra más costos).`;

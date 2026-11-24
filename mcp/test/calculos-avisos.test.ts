@@ -64,6 +64,14 @@ describe('avisos', () => {
     expect(avisos[0].texto).toContain('Coquito');
   });
 
+  it('varias mezclas sin costo dan un solo aviso', () => {
+    const avisos = calcularAvisos({ ...vacia(), mezclasIncompletas: [
+      { fecha: '2026-10-02', sinCosto: ['Coquito'] }, { fecha: '2026-12-03', sinCosto: ['Coquito', 'Miel'] }] }, '2027-01-15');
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toMatchObject({ tipo: 'mezcla_sin_costo', refId: '2026-10-02', dinero: true });
+    expect(avisos[0].texto).toMatch(/2 mezclas desde el 02\/10\/2026 .*Coquito, Miel/);
+  });
+
   it('el peón no ve avisos de dinero', () => {
     const avisos = calcularAvisos({
       ...vacia(),

@@ -4,6 +4,7 @@ import { parametrosVenta, precioActualizado, precioMinimo, rentabilidad, reparti
 import { diasEntre, ubicacionActual } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
 import { cargarAnimales, cargarMovimientos } from '../dominio/cargar.js';
+import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
 import { cargarLotes, ventasLiquidadas, type LoteCargado } from '../dominio/ventas.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
@@ -202,6 +203,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
         `insert into movimientos (empresa_id, animal_id, fecha, zona_origen_id, zona_destino_id, motivo) values ($1, $2, $3, $4, null, 'venta')`,
         [empresaId, a.id, args.fecha, donde.get(a.id) ?? null]);
     }
+    const recalculo = notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.fecha), args.fecha);
     const lote = (await cargarLotes(tx, empresaId)).find((l) => l.id === loteId)!;
     const bajoMinimo = lote.ventas.filter((v, i) => {
       const minimo = precioMinimo({ totalCompra: v.totalCompra, costos: v.costos, pesoKg: v.pesoVentaKg },
@@ -223,7 +225,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
     ];
     return {
       texto: [`Lote del ${fecha(args.fecha)} en ${args.subasta}: ${lote.ventas.length} animales (estimado).`, '', textoLiquidacion(lote),
-        ...(avisos.length ? ['', ...avisos] : []), '', 'Para WhatsApp:', textoWhatsApp].join('\n'),
+        ...(avisos.length ? ['', ...avisos] : []), '', 'Para WhatsApp:', textoWhatsApp].join('\n') + recalculo,
       datos: { loteId, liquidacion: lote.liquidacion, bajoMinimo, sinDocumentos, textoWhatsApp },
     };
   });

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { veDinero } from '../auth/permisos.js';
 import { consumoDiarioPromedio, costoPromedio, diasQueAlcanza, existencias, type MovInsumo } from '../calculos/insumos.js';
 import { redondear2 } from '../calculos/numeros.js';
-import { anularMezcla, aplicarRecetasPendientes } from '../dominio/estabulado.js';
+import { anularMezcla, aplicarRecetasPendientes, notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
@@ -113,11 +113,45 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
         [empresaId, mov, args.costoUnitario, args.proveedor ?? null, args.numeroFactura ?? null]);
     }
     const existencia = existencias(await movimientosInsumo(tx, empresaId, insumo.id));
+    // Con costo, cambia el costo promedio de ese día en adelante: rehace las mezclas ya aplicadas.
+    const recalculo = args.costoUnitario === undefined ? ''
+      : notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.fecha), args.fecha);
     return {
       texto: `Entraron ${numero(args.cantidad)} ${insumo.unidad} de ${insumo.nombre} el ${fecha(args.fecha)}`
         + (args.costoUnitario !== undefined ? ` a ${colones(args.costoUnitario)} cada una` : ' (sin costo)')
-        + `. Hay ${numero(existencia)} ${insumo.unidad}.`,
-      datos: { insumo: insumo.nombre, unidad: insumo.unidad, existencia, sinCosto: args.costoUnitario === undefined },
+        + `. Hay ${numero(existencia)} ${insumo.unidad}.${recalculo}`,
+      datos: { movimientoId: mov, insumo: insumo.nombre, unidad: insumo.unidad, existencia, sinCosto: args.costoUnitario === undefined },
+    };
+  });
+
+  agregar(server, ctx, 'registrar_costo_insumo', {
+    description: 'Anota el costo de una entrada de insumo que se registró sin costo (por ejemplo, llegó la factura después). '
+      + 'Completa el costo del estabulado de los días ya aplicados.',
+    inputSchema: {
+      insumo: z.string().min(1),
+      fecha: zFecha.describe('Fecha de la entrada que no tenía costo'),
+      costoUnitario: z.number().positive().describe('₡ por unidad'),
+      proveedor: z.string().optional(),
+      numeroFactura: z.string().optional(),
+    },
+    annotations: REGISTRO,
+  }, async (args: { insumo: string; fecha: string; costoUnitario: number; proveedor?: string; numeroFactura?: string }, tx) => {
+    const insumo = await exigirInsumo(tx, empresaId, args.insumo);
+    const sinCosto = (await tx.query<{ id: string; cantidad: number }>(
+      `select m.id, m.cantidad from insumo_movimientos m
+        where m.empresa_id = $1 and m.insumo_id = $2 and m.fecha = $3 and m.tipo = 'entrada'
+          and not exists (select 1 from insumo_compras c where c.movimiento_id = m.id)`,
+      [empresaId, insumo.id, args.fecha])).rows;
+    if (!sinCosto.length) throw new ErrorFinca(`No hay entradas sin costo de ${insumo.nombre} el ${fecha(args.fecha)}.`);
+    for (const m of sinCosto) {
+      await tx.query(`insert into insumo_compras (empresa_id, movimiento_id, costo_unitario, proveedor, numero_factura) values ($1, $2, $3, $4, $5)`,
+        [empresaId, m.id, args.costoUnitario, args.proveedor ?? null, args.numeroFactura ?? null]);
+    }
+    const recalculo = notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.fecha), args.fecha);
+    const cantidad = sinCosto.reduce((s, m) => s + m.cantidad, 0);
+    return {
+      texto: `Anoté ${colones(args.costoUnitario)} por ${insumo.unidad} a ${numero(cantidad)} ${insumo.unidad} de ${insumo.nombre} que entraron el ${fecha(args.fecha)}.${recalculo}`,
+      datos: { insumo: insumo.nombre, entradas: sinCosto.map((m) => m.id), costoUnitario: args.costoUnitario },
     };
   });
 
@@ -185,9 +219,10 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
         [empresaId, recetaId, l.insumo.id, l.cantidadDiaria]);
     }
     const lineas = insumos.map((l) => ({ insumo: l.insumo.nombre, cantidadDiaria: l.cantidadDiaria, unidad: l.insumo.unidad }));
+    const recalculo = notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.vigenteDesde), args.vigenteDesde);
     return {
       texto: `Receta del mixer desde el ${fecha(args.vigenteDesde)}:\n\n`
-        + tabla(['Insumo', 'Por día'], lineas.map((l) => [l.insumo, `${numero(l.cantidadDiaria)} ${l.unidad}`])),
+        + tabla(['Insumo', 'Por día'], lineas.map((l) => [l.insumo, `${numero(l.cantidadDiaria)} ${l.unidad}`])) + recalculo,
       datos: { recetaId, vigenteDesde: args.vigenteDesde, lineas },
     };
   });

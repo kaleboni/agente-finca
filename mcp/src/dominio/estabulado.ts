@@ -1,38 +1,102 @@
 import { repartir } from '../calculos/dinero.js';
 import { ubicacionActual } from '../calculos/ganado.js';
 import { costoMezcla, costoPromedio, type CostoMezcla } from '../calculos/insumos.js';
-import type { Tx } from '../tipos.js';
+import { comoSistema } from '../db/sesion.js';
+import type { Identidad, Tx } from '../tipos.js';
 import { cargarMovimientos } from './cargar.js';
 
 const DIA_MS = 86_400_000;
 const siguiente = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + DIA_MS).toISOString().slice(0, 10);
 
-/** Animales en finca ese día dentro de una zona de tipo estabulado. Un animal vendido o muerto deja de contar desde su salida. */
-async function animalesEstabulados(tx: Tx, empresaId: string) {
+export interface DiaAplicado {
+  fecha: string;
+  cabezas: number;
+  costo: CostoMezcla;
+}
+
+interface Receta {
+  id: string;
+  vigente_desde: string;
+}
+
+/** Lo que hace falta para armar la mezcla de cualquier día: recetas, animales en el estabulado y costos de insumos. */
+async function prepararDatos(tx: Tx, empresaId: string) {
+  const recetas = (await tx.query<Receta>(
+    `select id, vigente_desde from recetas where empresa_id = $1 order by vigente_desde`, [empresaId])).rows;
+  const lineas = (await tx.query<{ receta_id: string; insumo_id: string; nombre: string; cantidad_diaria: number }>(
+    `select rl.receta_id, rl.insumo_id, i.nombre, rl.cantidad_diaria from receta_lineas rl join insumos i on i.id = rl.insumo_id
+      where rl.empresa_id = $1`, [empresaId])).rows;
   const zonas = new Set((await tx.query<{ id: string }>(
     `select id from zonas where empresa_id = $1 and tipo = 'estabulado'`, [empresaId])).rows.map((z) => z.id));
   const movs = await cargarMovimientos(tx, empresaId);
-  const salida = new Map<string, string>();
-  for (const m of movs) if ((m.motivo === 'venta' || m.motivo === 'muerte') && (salida.get(m.animalId) ?? '') < m.fecha) salida.set(m.animalId, m.fecha);
+  // Un animal marcado vendido o muerto sin movimiento de salida no cuenta nunca (dato incompleto).
+  const conSalida = new Set(movs.filter((m) => m.motivo === 'venta' || m.motivo === 'muerte').map((m) => m.animalId));
   const fueraSinSalida = new Set((await tx.query<{ id: string }>(
     `select id from animales where empresa_id = $1 and estado <> 'en_finca'`, [empresaId])).rows
-    .map((a) => a.id).filter((id) => !salida.has(id)));
-  const zonaUnica = zonas.size === 1 ? [...zonas][0] : null;
+    .map((a) => a.id).filter((id) => !conSalida.has(id)));
+  const compras = (await tx.query<{ insumo_id: string; fecha: string; cantidad: number; costo_unitario: number }>(
+    `select m.insumo_id, m.fecha, m.cantidad, c.costo_unitario from insumo_compras c join insumo_movimientos m on m.id = c.movimiento_id
+      where c.empresa_id = $1`, [empresaId])).rows;
   return {
-    zonaUnica,
-    en: (fecha: string) => [...ubicacionActual(movs, fecha)]
+    recetas,
+    nombres: new Map(lineas.map((l) => [l.insumo_id, l.nombre])),
+    zonaUnica: zonas.size === 1 ? [...zonas][0] : null,
+    recetaDe: (dia: string) => [...recetas].reverse().find((r) => r.vigente_desde <= dia) ?? null,
+    lineasDe: (recetaId: string) => lineas.filter((l) => l.receta_id === recetaId),
+    animalesEn: (dia: string) => [...ubicacionActual(movs, dia)]
       .filter(([animal, zona]) => zona !== null && zonas.has(zona) && !fueraSinSalida.has(animal))
       .map(([animal]) => animal),
+    /** Costo unitario promedio de lo comprado hasta ese día (null si nada tiene costo). */
+    costoHasta: (insumoId: string, dia: string) => costoPromedio(compras.filter((c) => c.insumo_id === insumoId && c.fecha <= dia)
+      .map((c) => ({ cantidad: c.cantidad, costoUnitario: c.costo_unitario }))),
   };
 }
 
-/** Costo unitario promedio de cada insumo con lo comprado hasta esa fecha (null si nada tiene costo). */
-async function costosHasta(tx: Tx, empresaId: string, insumoIds: string[], fecha: string): Promise<Map<string, number | null>> {
-  const compras = (await tx.query<{ insumo_id: string; cantidad: number; costo_unitario: number }>(
-    `select m.insumo_id, m.cantidad, c.costo_unitario from insumo_compras c join insumo_movimientos m on m.id = c.movimiento_id
-      where c.empresa_id = $1 and m.fecha <= $2 and m.insumo_id = any($3)`, [empresaId, fecha, insumoIds])).rows;
-  return new Map(insumoIds.map((id) => [id, costoPromedio(compras.filter((c) => c.insumo_id === id)
-    .map((c) => ({ cantidad: c.cantidad, costoUnitario: c.costo_unitario })))]));
+type Datos = Awaited<ReturnType<typeof prepararDatos>>;
+
+/**
+ * Arma la mezcla de un día (salidas de bodega y costo de alimento de cada animal). Un día sin animales queda anotado
+ * con 0 cabezas y sin gasto, para saber que ya se revisó (si luego se anota un animal con fecha atrasada, se rehace).
+ */
+async function construirDia(tx: Tx, empresaId: string, d: Datos, dia: string): Promise<DiaAplicado | null> {
+  const receta = d.recetaDe(dia);
+  if (!receta) return null;
+  const animales = d.animalesEn(dia);
+  if (!animales.length) {
+    await tx.query(`insert into mezclas (empresa_id, fecha, receta_id, cabezas) values ($1, $2, $3, 0)`, [empresaId, dia, receta.id]);
+    return null;
+  }
+  const lineas = d.lineasDe(receta.id);
+  const costo = costoMezcla(lineas.map((l) => ({ insumoId: l.insumo_id, cantidad: l.cantidad_diaria })),
+    new Map(lineas.map((l) => [l.insumo_id, d.costoHasta(l.insumo_id, dia)])));
+  const sinCosto = costo.sinCosto.map((id) => d.nombres.get(id) ?? id);
+  const mezclaId = (await tx.query<{ id: string }>(
+    `insert into mezclas (empresa_id, fecha, receta_id, cabezas, sin_costo) values ($1, $2, $3, $4, $5) returning id`,
+    [empresaId, dia, receta.id, animales.length, sinCosto])).rows[0].id;
+  if (lineas.length) {
+    await tx.query(
+      `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad, zona_id, mezcla_id)
+       select $1, insumo, $2, 'salida', cantidad, $3, $4 from unnest($5::uuid[], $6::numeric[]) as l(insumo, cantidad)`,
+      [empresaId, dia, d.zonaUnica, mezclaId, lineas.map((l) => l.insumo_id), lineas.map((l) => l.cantidad_diaria)]);
+  }
+  const parte = repartir(costo.total, animales.length);
+  if (parte > 0) {
+    await tx.query(
+      `insert into costos_animal (empresa_id, animal_id, fecha, concepto, monto, mezcla_id)
+       select $1, animal, $2, 'alimento_estabulado', $3, $4 from unnest($5::uuid[]) as a(animal)`,
+      [empresaId, dia, parte, mezclaId, animales]);
+  }
+  return { fecha: dia, cabezas: animales.length, costo: { ...costo, sinCosto } };
+}
+
+async function mezclasExistentes(tx: Tx, empresaId: string) {
+  return new Map((await tx.query<{ id: string; fecha: string; anulada: boolean }>(
+    `select id, fecha, anulada from mezclas where empresa_id = $1`, [empresaId])).rows.map((m) => [m.fecha, m]));
+}
+
+/** Borra la mezcla de un día con sus salidas y costos (las llaves en cascada se encargan). */
+async function borrarDia(tx: Tx, empresaId: string, mezclaId: string): Promise<void> {
+  await tx.query(`delete from mezclas where empresa_id = $1 and id = $2`, [empresaId, mezclaId]);
 }
 
 /**
@@ -40,60 +104,72 @@ async function costosHasta(tx: Tx, empresaId: string, insumoIds: string[], fecha
  * (o desde la primera receta). Cada día crea la mezcla, una salida por insumo y el costo de alimento de cada animal.
  * Un día sin animales en el estabulado no gasta nada. Correrlo dos veces no duplica.
  */
-export async function aplicarRecetasPendientes(tx: Tx, empresaId: string, hasta: string): Promise<{ fecha: string; cabezas: number; costo: CostoMezcla }[]> {
-  const recetas = (await tx.query<{ id: string; vigente_desde: string }>(
-    `select id, vigente_desde from recetas where empresa_id = $1 order by vigente_desde`, [empresaId])).rows;
-  if (!recetas.length) return [];
-  const ultima = (await tx.query<{ f: string | null }>(`select max(fecha) as f from mezclas where empresa_id = $1`, [empresaId])).rows[0].f;
-  let dia = ultima && ultima >= recetas[0].vigente_desde ? siguiente(ultima) : recetas[0].vigente_desde;
-  const lineas = (await tx.query<{ receta_id: string; insumo_id: string; nombre: string; cantidad_diaria: number }>(
-    `select rl.receta_id, rl.insumo_id, i.nombre, rl.cantidad_diaria from receta_lineas rl join insumos i on i.id = rl.insumo_id
-      where rl.empresa_id = $1`, [empresaId])).rows;
-  const nombres = new Map(lineas.map((l) => [l.insumo_id, l.nombre]));
-  const estabulado = await animalesEstabulados(tx, empresaId);
-  const hechas = new Set((await tx.query<{ fecha: string }>(`select fecha from mezclas where empresa_id = $1`, [empresaId])).rows.map((m) => m.fecha));
-
-  const aplicadas: { fecha: string; cabezas: number; costo: CostoMezcla }[] = [];
+export async function aplicarRecetasPendientes(tx: Tx, empresaId: string, hasta: string): Promise<DiaAplicado[]> {
+  const d = await prepararDatos(tx, empresaId);
+  if (!d.recetas.length) return [];
+  const existentes = await mezclasExistentes(tx, empresaId);
+  const ultima = [...existentes.keys()].sort().pop() ?? null;
+  const aplicadas: DiaAplicado[] = [];
+  let dia = ultima && ultima >= d.recetas[0].vigente_desde ? siguiente(ultima) : d.recetas[0].vigente_desde;
   for (; dia <= hasta; dia = siguiente(dia)) {
-    if (hechas.has(dia)) continue;
-    const receta = [...recetas].reverse().find((r) => r.vigente_desde <= dia)!;
-    const animales = estabulado.en(dia);
-    if (!animales.length) continue;
-    const deLaReceta = lineas.filter((l) => l.receta_id === receta.id);
-    const costo = costoMezcla(deLaReceta.map((l) => ({ insumoId: l.insumo_id, cantidad: l.cantidad_diaria })),
-      await costosHasta(tx, empresaId, deLaReceta.map((l) => l.insumo_id), dia));
-    const sinCosto = costo.sinCosto.map((id) => nombres.get(id) ?? id);
-    const mezclaId = (await tx.query<{ id: string }>(
-      `insert into mezclas (empresa_id, fecha, receta_id, cabezas, sin_costo) values ($1, $2, $3, $4, $5) returning id`,
-      [empresaId, dia, receta.id, animales.length, sinCosto])).rows[0].id;
-    for (const l of deLaReceta) {
-      await tx.query(
-        `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad, zona_id, mezcla_id) values ($1, $2, $3, 'salida', $4, $5, $6)`,
-        [empresaId, l.insumo_id, dia, l.cantidad_diaria, estabulado.zonaUnica, mezclaId]);
-    }
-    const parte = repartir(costo.total, animales.length);
-    if (parte > 0) {
-      for (const animal of animales) {
-        await tx.query(
-          `insert into costos_animal (empresa_id, animal_id, fecha, concepto, monto, mezcla_id) values ($1, $2, $3, 'alimento_estabulado', $4, $5)`,
-          [empresaId, animal, dia, parte, mezclaId]);
-      }
-    }
-    aplicadas.push({ fecha: dia, cabezas: animales.length, costo: { ...costo, sinCosto } });
+    if (existentes.has(dia)) continue;
+    const hecho = await construirDia(tx, empresaId, d, dia);
+    if (hecho) aplicadas.push(hecho);
   }
   return aplicadas;
 }
 
 /**
+ * Rehace las mezclas ya aplicadas desde `desde` (null = desde la primera receta) hasta la última:
+ * cabezas, salidas y costo de cada animal vuelven a salir de los datos de hoy (ventas, muertes, traslados,
+ * recetas o facturas anotadas con fecha atrasada). Los días anulados se respetan. Devuelve cuántos días se revisaron.
+ */
+export async function recalcularMezclas(tx: Tx, empresaId: string, desde: string | null): Promise<number> {
+  const existentes = await mezclasExistentes(tx, empresaId);
+  const ultima = [...existentes.keys()].sort().pop() ?? null;
+  if (!ultima) return 0;
+  const d = await prepararDatos(tx, empresaId);
+  if (!d.recetas.length) return 0;
+  let dia = desde && desde > d.recetas[0].vigente_desde ? desde : d.recetas[0].vigente_desde;
+  let revisados = 0;
+  for (; dia <= ultima; dia = siguiente(dia)) {
+    const m = existentes.get(dia);
+    if (m?.anulada) continue;
+    if (m) await borrarDia(tx, empresaId, m.id);
+    await construirDia(tx, empresaId, d, dia);
+    revisados++;
+  }
+  return revisados;
+}
+
+/**
  * Anula la mezcla de un día: devuelve los insumos y quita el costo de alimento de ese día.
- * La mezcla queda marcada con 0 cabezas para que el día no se vuelva a aplicar. Devuelve false si no había mezcla.
+ * El día queda marcado como anulado para que no se vuelva a aplicar. Devuelve false si no había mezcla.
  */
 export async function anularMezcla(tx: Tx, empresaId: string, fecha: string): Promise<boolean> {
-  const m = (await tx.query<{ id: string; cabezas: number }>(
-    `select id, cabezas from mezclas where empresa_id = $1 and fecha = $2`, [empresaId, fecha])).rows[0];
-  if (!m || m.cabezas === 0) return false;
+  const m = (await tx.query<{ id: string; anulada: boolean }>(
+    `select id, anulada from mezclas where empresa_id = $1 and fecha = $2`, [empresaId, fecha])).rows[0];
+  if (!m || m.anulada) return false;
   await tx.query(`delete from insumo_movimientos where empresa_id = $1 and mezcla_id = $2`, [empresaId, m.id]);
   await tx.query(`delete from costos_animal where empresa_id = $1 and mezcla_id = $2`, [empresaId, m.id]);
-  await tx.query(`update mezclas set cabezas = 0, sin_costo = '{}' where id = $1`, [m.id]);
+  await tx.query(`update mezclas set anulada = true, cabezas = 0, sin_costo = '{}' where id = $1`, [m.id]);
   return true;
+}
+
+/**
+ * Si algo anotado con fecha `fecha` (null = desde el principio) cae en días ya aplicados, rehace esas mezclas.
+ * Corre como el sistema porque quien anota (por ejemplo, el peón) no puede tocar costos; se limita a su finca.
+ * Devuelve los días revisados.
+ */
+export async function recalcularSiHaceFalta(tx: Tx, quien: Identidad, fecha: string | null): Promise<number> {
+  const ultima = (await tx.query<{ f: string | null }>(`select max(fecha) as f from mezclas where empresa_id = $1`, [quien.empresaId])).rows[0].f;
+  if (!ultima || (fecha !== null && fecha > ultima)) return 0;
+  return comoSistema(tx, quien, () => recalcularMezclas(tx, quien.empresaId, fecha));
+}
+
+/** Frase para el usuario cuando se recalculó; vacía si no. */
+export function notaRecalculo(dias: number, desde: string | null): string {
+  if (!dias) return '';
+  const fecha = desde ? ` desde el ${desde.slice(8, 10)}/${desde.slice(5, 7)}/${desde.slice(0, 4)}` : '';
+  return `\nRecalculé el estabulado${fecha} (${dias} ${dias === 1 ? 'día' : 'días'}).`;
 }

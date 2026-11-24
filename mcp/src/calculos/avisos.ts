@@ -53,9 +53,13 @@ export function calcularAvisos(e: EntradaAvisos, hoy: string): Aviso[] {
     }
   }
 
-  for (const m of e.mezclasIncompletas) {
-    agregar('mezcla_sin_costo', m.fecha,
-      `La mezcla del ${fechaCR(m.fecha)} quedó sin costo de ${m.sinCosto.join(', ')}: anote lo que costó para completar el costo por cabeza.`, true);
+  if (e.mezclasIncompletas.length) {
+    const ordenadas = [...e.mezclasIncompletas].sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const insumos = [...new Set(ordenadas.flatMap((m) => m.sinCosto))].sort();
+    const n = ordenadas.length;
+    const cuando = n === 1 ? `La mezcla del ${fechaCR(ordenadas[0].fecha)} quedó` : `${n} mezclas desde el ${fechaCR(ordenadas[0].fecha)} quedaron`;
+    agregar('mezcla_sin_costo', ordenadas[0].fecha,
+      `${cuando} sin costo de ${insumos.join(', ')}: anote lo que costó esa entrada y el costo por cabeza se completa solo.`, true);
   }
   return avisos;
 }

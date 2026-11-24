@@ -84,6 +84,8 @@ describe('avisos', () => {
     expect(dueno.find((x: { tipo: string }) => x.tipo === 'mezcla_sin_costo')).toMatchObject({ refId: '2026-12-15' });
     const peon = (await llamar('peon', 'avisos')).datos.avisos;
     expect(peon.map((x: { tipo: string }) => x.tipo)).not.toContain('mezcla_sin_costo');
+    const meses = (await llamar('dueno', 'avisos', {}, '2027-02-20')).datos.avisos;
+    expect(meses.map((x: { tipo: string }) => x.tipo)).toContain('mezcla_sin_costo');
   });
 });
 

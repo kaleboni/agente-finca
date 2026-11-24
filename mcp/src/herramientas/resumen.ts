@@ -12,8 +12,6 @@ import { colones, fecha, kg, tabla } from './formato.js';
 import { regionDe } from './ganado.js';
 import { estadoInsumos } from './insumos.js';
 
-const DIA_MS = 86_400_000;
-const menosDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) - n * DIA_MS).toISOString().slice(0, 10);
 
 const actualizado = (a: AnimalCargado) => precioActualizado(a.precioMercado?.fuente ?? 'compra', a.ganancia.gananciaUltimaKg !== null);
 const gananciaDe = (a: AnimalCargado, hoy: string) => rentabilidad({
@@ -98,9 +96,10 @@ export function registrarHerramientasResumen(server: McpServer, ctx: Contexto): 
       })),
       zonas: zonas.map((z, i) => ({ estado: estados[i], nombre: z.nombre, descansoLluviosaDias: z.descanso_lluviosa_dias, descansoSecaDias: z.descanso_seca_dias, ocupacionMaxDias: z.ocupacion_max_dias })),
       insumos: (await estadoInsumos(tx, empresaId, hoy, false)).map((i) => ({ id: i.id, nombre: i.insumo, diasQueAlcanza: i.diasQueAlcanza, avisoDias: i.avisoDias })),
+      // Todas las que sigan sin costo, sin importar la fecha: el aviso dura hasta que se anote el costo.
       mezclasIncompletas: dinero ? (await tx.query<{ fecha: string; sin_costo: string[] }>(
-        `select fecha, sin_costo from mezclas where empresa_id = $1 and cabezas > 0 and cardinality(sin_costo) > 0 and fecha between $2 and $3 order by fecha`,
-        [empresaId, menosDias(hoy, 30), hoy])).rows.map((m) => ({ fecha: m.fecha, sinCosto: m.sin_costo })) : [],
+        `select fecha, sin_costo from mezclas where empresa_id = $1 and not anulada and cardinality(sin_costo) > 0 and fecha <= $2 order by fecha`,
+        [empresaId, hoy])).rows.map((m) => ({ fecha: m.fecha, sinCosto: m.sin_costo })) : [],
     };
     const avisos = avisosPara(calcularAvisos(entrada, hoy), dinero);
     return { texto: avisos.length ? avisos.map((a) => `• ${a.texto}`).join('\n') : 'Sin avisos por hoy.', datos: { avisos } };

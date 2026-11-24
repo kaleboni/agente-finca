@@ -14,7 +14,7 @@ export const PERMISOS: Record<string, readonly Rol[]> = {
     'existencias_insumos', 'avisos', 'lista_defunciones']),
   ...de(VEN_DINERO, ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial_ventas', 'referencias_precio']),
   ...de(OPERAN, ['mover_animales', 'registrar_pesa', 'registrar_muerte', 'registrar_salida_insumo', 'registrar_conteo_insumo']),
-  ...de(ADMINISTRAN, ['registrar_compra', 'registrar_entrada_insumo', 'cambiar_receta_mixer', 'aplicar_recetas_pendientes',
+  ...de(ADMINISTRAN, ['registrar_compra', 'registrar_entrada_insumo', 'registrar_costo_insumo', 'cambiar_receta_mixer', 'aplicar_recetas_pendientes',
     'anular_mezcla', 'registrar_gasto', 'fijar_precio_mercado', 'registrar_referencia_precio', 'crear_lote_venta',
     'registrar_liquidacion_venta', 'editar_registro', 'eliminar_registro']),
   ...de(DUENO, ['historial_cambios']),

@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
@@ -67,6 +68,30 @@ async function moverSalida(tx: Tx, empresaId: string, animales: string[], nueva:
   await tx.query(`update movimientos set fecha = $3 where empresa_id = $1 and animal_id = any($2) and motivo = $4`, [empresaId, animales, nueva, motivo]);
 }
 
+/** Columnas que, al editarse, cambian quién estuvo en el estabulado o cuánto costó su alimento. */
+const AL_EDITAR_RECALCULA: Record<string, readonly string[]> = {
+  animales: ['fecha_ingreso'], movimientos: ['fecha'], defunciones: ['fecha'], ventas_lotes: ['fecha'],
+  insumo_movimientos: ['fecha', 'cantidad'], insumo_compras: ['costo_unitario'], zonas: ['tipo'],
+};
+const AL_BORRAR_RECALCULA = new Set(['animales', 'movimientos', 'defunciones', 'ventas', 'ventas_lotes', 'insumo_movimientos', 'insumo_compras']);
+
+/** Desde qué fecha hay que rehacer el estabulado por un cambio en ese registro (null = desde el principio). */
+async function fechaDelRegistro(tx: Tx, empresaId: string, t: string, id: string): Promise<string | null> {
+  const sql: Record<string, string> = {
+    animales: `select fecha_ingreso as f from animales where empresa_id = $1 and id = $2`,
+    movimientos: `select fecha as f from movimientos where empresa_id = $1 and id = $2`,
+    defunciones: `select fecha as f from defunciones where empresa_id = $1 and id = $2`,
+    ventas: `select l.fecha as f from ventas v join ventas_lotes l on l.id = v.lote_id where v.empresa_id = $1 and v.id = $2`,
+    ventas_lotes: `select fecha as f from ventas_lotes where empresa_id = $1 and id = $2`,
+    insumo_movimientos: `select fecha as f from insumo_movimientos where empresa_id = $1 and id = $2`,
+    insumo_compras: `select m.fecha as f from insumo_compras c join insumo_movimientos m on m.id = c.movimiento_id where c.empresa_id = $1 and c.id = $2`,
+  };
+  if (!sql[t]) return null;
+  return (await tx.query<{ f: string }>(sql[t], [empresaId, id])).rows[0]?.f ?? null;
+}
+
+const masTemprana = (a: string | null, b: string | null) => (a === null || b === null ? null : a < b ? a : b);
+
 type Cambio = { antes: unknown; despues: unknown };
 
 function diferencias(antes: Record<string, unknown> | null, despues: Record<string, unknown> | null): Record<string, Cambio> {
@@ -102,6 +127,8 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
     const malas = claves.filter((c) => !cols.includes(c));
     if (malas.length) throw new ErrorFinca(`No se puede cambiar ${malas.join(', ')} en ${args.tabla}. Columnas que sí: ${cols.join(', ')}.`);
     const antes = await existe(tx, empresaId, args.tabla, args.id, claves);
+    const recalcula = AL_EDITAR_RECALCULA[args.tabla]?.some((c) => claves.includes(c)) ?? false;
+    const fechaAntes = recalcula ? await fechaDelRegistro(tx, empresaId, args.tabla, args.id) : null;
     if (args.tabla === 'defunciones' && claves.includes('fecha')) {
       const d = await existe(tx, empresaId, 'defunciones', args.id, ['animal_id']);
       await moverSalida(tx, empresaId, [d.animal_id as string], String(args.cambios.fecha), 'muerte');
@@ -127,8 +154,13 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
       await tx.query(`update movimientos set fecha = $3 where empresa_id = $1 and animal_id = $2 and motivo = 'ingreso'`, [empresaId, args.id, args.cambios.fecha_ingreso]);
     }
     const despues = await existe(tx, empresaId, args.tabla, args.id, claves);
+    let recalculo = '';
+    if (recalcula) {
+      const desde = masTemprana(fechaAntes, await fechaDelRegistro(tx, empresaId, args.tabla, args.id));
+      recalculo = notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, desde), desde);
+    }
     return {
-      texto: `Cambié ${args.tabla}: ${claves.map((c) => `${c} ${JSON.stringify(antes[c])} → ${JSON.stringify(despues[c])}`).join('; ')}.`,
+      texto: `Cambié ${args.tabla}: ${claves.map((c) => `${c} ${JSON.stringify(antes[c])} → ${JSON.stringify(despues[c])}`).join('; ')}.${recalculo}`,
       datos: { tabla: args.tabla, id: args.id, antes, despues },
     };
   });
@@ -140,6 +172,9 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
     annotations: BORRADO,
   }, async (args: { tabla: string; id: string }, tx) => {
     columnasDe(args.tabla);
+    await existe(tx, empresaId, args.tabla, args.id);
+    const recalcula = AL_BORRAR_RECALCULA.has(args.tabla);
+    const desde = recalcula ? await fechaDelRegistro(tx, empresaId, args.tabla, args.id) : null;
     if (args.tabla === 'insumo_movimientos') {
       const m = await existe(tx, empresaId, args.tabla, args.id, ['mezcla_id', 'fecha']);
       if (m.mezcla_id) throw new ErrorFinca(`Esa salida es de la mezcla del ${fecha(m.fecha as string)}; use anular_mezcla para ese día.`);
@@ -158,9 +193,9 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
       const d = await existe(tx, empresaId, args.tabla, args.id, ['animal_id']);
       await devolverAFinca(tx, empresaId, d.animal_id as string, 'muerte');
     }
-    await existe(tx, empresaId, args.tabla, args.id);
     await tx.query(`delete from "${args.tabla}" where empresa_id = $1 and id = $2`, [empresaId, args.id]);
-    return { texto: `Eliminé el registro de ${args.tabla}.`, datos: { tabla: args.tabla, id: args.id } };
+    const recalculo = recalcula ? notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, desde), desde) : '';
+    return { texto: `Eliminé el registro de ${args.tabla}.${recalculo}`, datos: { tabla: args.tabla, id: args.id } };
   });
 
   agregar(server, ctx, 'historial_cambios', {
