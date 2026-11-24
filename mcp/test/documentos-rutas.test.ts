@@ -143,3 +143,12 @@ describe('borrar', () => {
     expect((await borrar('admin')).status).toBe(404);
   });
 });
+
+describe('la extensión la decide el servidor', () => {
+  it('un PDF llamado factura.hta queda como factura.pdf', async () => {
+    const d = await (await subir('dueno', PDF, 'factura.hta')).json();
+    expect(d.nombre).toBe('factura.pdf');
+    const sinExt = await (await subir('dueno', JPEG, 'potrero')).json();
+    expect(sinExt.nombre).toBe('potrero.jpg');
+  });
+});

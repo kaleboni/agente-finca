@@ -57,3 +57,32 @@ describe('escribir y adjuntar', () => {
     await waitFor(() => expect(onMandar).toHaveBeenCalledWith({ partes: [{ type: 'text', text: '¿cuántas pacas quedan?' }], documentos: [] }));
   });
 });
+
+describe('archivos grandes y reintentos', () => {
+  it('un PDF de más de 4 MB se guarda en el catálogo pero no se le manda al agente', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => respuesta(201, { id: 'd9', nombre: 'escaneo.pdf', mime: 'application/pdf' })));
+    const onMandar = vi.fn(async () => undefined);
+    render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
+    const grande = new File([new Uint8Array(5 * 1024 * 1024)], 'escaneo.pdf', { type: 'application/pdf' });
+    await userEvent.upload(screen.getByLabelText('Foto o PDF'), grande);
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
+    await waitFor(() => expect(onMandar).toHaveBeenCalled());
+    const [m] = onMandar.mock.calls[0] as unknown as [{ partes: { type: string }[]; documentos: { id: string; sinArchivo?: boolean }[] }];
+    expect(m.partes.map((p) => p.type)).toEqual(['text']);
+    expect(m.documentos).toEqual([{ id: 'd9', nombre: 'escaneo.pdf', sinArchivo: true }]);
+  });
+
+  it('si falla el envío al agente, reintentar no vuelve a subir el archivo', async () => {
+    const f = vi.fn(async () => respuesta(201, { id: 'd1', nombre: 'factura.pdf', mime: 'application/pdf' }));
+    vi.stubGlobal('fetch', f);
+    const onMandar = vi.fn().mockRejectedValueOnce(new Error('sin señal')).mockResolvedValueOnce(undefined);
+    render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
+    await userEvent.upload(screen.getByLabelText('Foto o PDF'), PDF());
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
+    await waitFor(() => expect(onMandar).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/subiendo/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
+    await waitFor(() => expect(onMandar).toHaveBeenCalledTimes(2));
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});

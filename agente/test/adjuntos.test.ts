@@ -23,3 +23,10 @@ describe('el id del documento adjunto queda en la conversación', () => {
     for (const v of ['texto', null, undefined, {}, { documentos: 'x' }, [1, 2]]) expect(contextoDeAdjuntos(v)).toEqual([]);
   });
 });
+
+describe('documento demasiado grande para el modelo', () => {
+  it('lo dice para que el agente pida los datos', () => {
+    const [l] = contextoDeAdjuntos({ documentos: [{ id: ID, nombre: 'escaneo.pdf', sinArchivo: true }] });
+    expect(l).toBe(`Documento guardado en la finca: escaneo.pdf (documentoId ${ID}). Es muy grande para leerlo aquí: pídale a la persona los datos que necesite.`);
+  });
+});

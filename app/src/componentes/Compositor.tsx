@@ -7,7 +7,7 @@ export type ParteMensaje = { type: 'text'; text: string } | { type: 'file'; data
 
 export interface Envio {
   partes: ParteMensaje[];
-  documentos: { id: string; nombre: string }[];
+  documentos: { id: string; nombre: string; sinArchivo?: boolean }[];
 }
 
 interface Adjunto {
@@ -15,8 +15,12 @@ interface Adjunto {
   archivo: File;
   estado: 'listo' | 'subiendo' | 'error';
   error?: string;
+  subido?: { id: string; nombre: string; cuerpo: Blob; mediaType: string };
 }
 
+/** Tope de lo que se le manda al modelo: por archivo y por mensaje (los archivos del catálogo llegan a 20 MB). */
+const MAX_POR_ARCHIVO = 4 * 1024 * 1024;
+const MAX_POR_MENSAJE = 8 * 1024 * 1024;
 const ACEPTA = 'image/jpeg,image/png,image/webp,application/pdf';
 let siguiente = 0;
 
@@ -51,25 +55,45 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
     try {
       const partes: ParteMensaje[] = [{ type: 'text', text: limpio || 'Le mando este documento.' }];
       const documentos: Envio['documentos'] = [...yaSubidos];
+      let paraElModelo = 0;
       for (const a of adjuntos) {
-        cambiar(a.clave, { estado: 'subiendo', error: undefined });
         try {
-          const esFoto = a.archivo.type.startsWith('image/');
-          const reducido = esFoto ? await reducirImagen(a.archivo) : null;
-          const cuerpo = reducido?.archivo ?? a.archivo;
-          const nombre = esFoto ? a.archivo.name.replace(/\.[^.]+$/, '') + '.jpg' : a.archivo.name;
-          const d = await subirDocumento({
-            token: await tokenVigente(), empresaId, conversacion, archivo: cuerpo, nombre, miniatura: reducido?.miniatura,
-            tipo: esFoto ? 'foto' : undefined,
-          });
-          documentos.push({ id: d.id, nombre: d.nombre });
-          partes.push({ type: 'file', data: await aDataUrl(cuerpo), mediaType: esFoto ? 'image/jpeg' : a.archivo.type || 'application/pdf', filename: d.nombre });
+          // Ya subido en un intento anterior: no se vuelve a subir.
+          let listo = a.subido;
+          if (!listo) {
+            cambiar(a.clave, { estado: 'subiendo', error: undefined });
+            const esFoto = a.archivo.type.startsWith('image/');
+            const reducido = esFoto ? await reducirImagen(a.archivo) : null;
+            const cuerpo = reducido?.archivo ?? a.archivo;
+            const nombre = esFoto ? a.archivo.name.replace(/\.[^.]+$/, '') + '.jpg' : a.archivo.name;
+            const d = await subirDocumento({
+              token: await tokenVigente(), empresaId, conversacion, archivo: cuerpo, nombre, miniatura: reducido?.miniatura,
+              tipo: esFoto ? 'foto' : undefined,
+            });
+            listo = { id: d.id, nombre: d.nombre, cuerpo, mediaType: esFoto ? 'image/jpeg' : a.archivo.type || 'application/pdf' };
+            a.subido = listo;
+            cambiar(a.clave, { estado: 'listo', subido: listo });
+          }
+          // Lo que ve el modelo tiene tope (eve lo reenvía en cada llamada): lo más grande queda solo en el catálogo.
+          const cabe = listo.cuerpo.size <= MAX_POR_ARCHIVO && paraElModelo + listo.cuerpo.size <= MAX_POR_MENSAJE;
+          if (cabe) {
+            paraElModelo += listo.cuerpo.size;
+            documentos.push({ id: listo.id, nombre: listo.nombre });
+            partes.push({ type: 'file', data: await aDataUrl(listo.cuerpo), mediaType: listo.mediaType, filename: listo.nombre });
+          } else {
+            documentos.push({ id: listo.id, nombre: listo.nombre, sinArchivo: true });
+          }
         } catch (e) {
           cambiar(a.clave, { estado: 'error', error: (e as Error).message });
           return;
         }
       }
-      await onMandar({ partes, documentos });
+      try {
+        await onMandar({ partes, documentos });
+      } catch {
+        // El chat ya muestra el error; los adjuntos quedan listos (ya subidos) para reintentar.
+        return;
+      }
       setTexto('');
       setAdjuntos([]);
       for (const d of yaSubidos) onQuitarYaSubido?.(d.id);

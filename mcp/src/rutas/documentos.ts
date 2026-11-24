@@ -89,7 +89,10 @@ export async function atenderDocumentos(ruta: string, req: IncomingMessage, res:
     const pedido = String(fd.get('tipo') ?? '');
     const esImagen = tipoArchivo.mime.startsWith('image/');
     const tipo = (TIPOS_SUBIDA as readonly string[]).includes(pedido) ? pedido : esImagen ? 'foto' : 'otro';
-    const nombre = (archivo instanceof File && archivo.name ? archivo.name : `documento.${tipoArchivo.extension}`).replace(/[\\/\r\n]/g, '_');
+    // La extensión la pone el servidor según el tipo detectado: un PDF llamado "factura.hta" no se abre como programa en la PC de nadie.
+    const original = (archivo instanceof File && archivo.name ? archivo.name : 'documento').replace(/[\\/\r\n]/g, '_');
+    const base = original.replace(/\.[^.]*$/, '').slice(0, 190) || 'documento';
+    const nombre = `${base}.${tipoArchivo.extension}`;
     const d = await comoUsuario(o.db, quien, (tx) => guardarDocumento(tx, almacen!, {
       empresaId: quien.empresaId, origen: 'subido', tipo, nombre, bytes, mime: tipoArchivo.mime, miniatura, dinero: false,
       conversacion: encabezado(req, 'x-conversacion') ?? null,
