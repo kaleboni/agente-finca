@@ -17,7 +17,7 @@ export const PERMISOS: Record<string, readonly Rol[]> = {
   ...de(ADMINISTRAN, ['crear_zona', 'registrar_compra', 'registrar_entrada_insumo', 'registrar_costo_insumo', 'cambiar_receta_mixer', 'aplicar_recetas_pendientes',
     'anular_mezcla', 'registrar_gasto', 'fijar_precio_mercado', 'registrar_referencia_precio', 'crear_lote_venta',
     'registrar_liquidacion_venta', 'editar_registro', 'eliminar_registro']),
-  ...de(DUENO, ['historial_cambios', 'actualizar_perfil_empresa']),
+  ...de(DUENO, ['historial_cambios', 'actualizar_perfil_empresa', 'consumo_ia']),
 };
 
 export function puede(rol: Rol, herramienta: string): boolean {

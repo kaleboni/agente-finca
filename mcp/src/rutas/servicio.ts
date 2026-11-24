@@ -1,9 +1,14 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Uso } from '../calculos/consumo.js';
+import { estadoConsumo, registrarConsumo, resumenConsumo } from '../dominio/consumo.js';
 import { ejecutarResumenSemanal, ejecutarTareasDiarias } from '../dominio/tareas.js';
 import { ErrorToken } from '../errores.js';
 import { esFecha, hoyCR } from '../fechas.js';
 import { encabezado, ErrorPedido, leerJson, responder, type OpcionesApp } from './comun.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const entero = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n) : 0);
 
 /** Compara el Bearer con el secreto de tareas sin filtrar por cuánto tarda la comparación. */
 function exigirSecreto(req: IncomingMessage, secreto: string): void {
@@ -33,6 +38,37 @@ export async function atenderServicio(ruta: string, req: IncomingMessage, res: S
   if (ruta === '/tareas/resumen-semanal' && metodo === 'POST') {
     exigirSecreto(req, o.tareasSecreto);
     responder(res, 200, await ejecutarResumenSemanal(o.db, await fechaDelPedido(req, o)));
+    return true;
+  }
+
+  if (ruta === '/consumo' && metodo === 'POST') {
+    exigirSecreto(req, o.tareasSecreto);
+    const b = (await leerJson(req)) as Partial<{ empresaId: string; usuarioId: string; sesionId: string; modelo: string; uso: Partial<Uso>; clave: string }>;
+    if (!b.empresaId || !UUID.test(b.empresaId) || !b.modelo || !b.clave || !b.uso) throw new ErrorPedido(400, 'Faltan datos del consumo.');
+    const uso: Uso = {
+      inputTokens: entero(b.uso.inputTokens), outputTokens: entero(b.uso.outputTokens),
+      cacheReadTokens: entero(b.uso.cacheReadTokens), cacheWriteTokens: entero(b.uso.cacheWriteTokens),
+    };
+    const usuarioId = b.usuarioId && UUID.test(b.usuarioId) ? b.usuarioId : null;
+    const r = await registrarConsumo(o.db, { empresaId: b.empresaId, usuarioId, sesionId: b.sesionId ?? null, modelo: b.modelo, uso, clave: b.clave.slice(0, 300) },
+      (o.hoy ?? hoyCR)().slice(0, 7));
+    responder(res, 200, { nuevo: r.nuevo, ...r.estado });
+    return true;
+  }
+
+  if (ruta === '/consumo/estado' && metodo === 'GET') {
+    exigirSecreto(req, o.tareasSecreto);
+    const empresa = new URL(req.url ?? '/', 'http://localhost').searchParams.get('empresa') ?? '';
+    if (!UUID.test(empresa)) throw new ErrorPedido(400, 'Falta la finca.');
+    responder(res, 200, await o.db.transaccion((tx) => estadoConsumo(tx, empresa, (o.hoy ?? hoyCR)().slice(0, 7), false)));
+    return true;
+  }
+
+  if (ruta === '/consumo/resumen' && metodo === 'GET') {
+    exigirSecreto(req, o.tareasSecreto);
+    const mes = new URL(req.url ?? '/', 'http://localhost').searchParams.get('mes') ?? (o.hoy ?? hoyCR)().slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(mes)) throw new ErrorPedido(400, 'El mes debe ser AAAA-MM.');
+    responder(res, 200, { mes, empresas: await resumenConsumo(o.db, mes) });
     return true;
   }
   return false;

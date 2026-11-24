@@ -1,7 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { SignJWT } from 'jose';
 import { comoUsuario } from '../db/sesion.js';
-import { ErrorToken } from '../errores.js';
+import { estadoConsumo } from '../dominio/consumo.js';
+import { ErrorAcceso, ErrorToken } from '../errores.js';
+import { hoyCR } from '../fechas.js';
 import { ErrorPedido, identidadDePedido, leerJson, responder, usuarioDePedido, type OpcionesApp } from './comun.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,6 +56,14 @@ export async function atenderApp(ruta: string, req: IncomingMessage, res: Server
       `select id, tipo, texto, creado_en as "creadoEn", leida_en is not null as leida from notificaciones
         where empresa_id = $1 order by (leida_en is null) desc, creado_en desc limit 50`, [yo.empresaId])).rows);
     responder(res, 200, { notificaciones });
+    return true;
+  }
+
+  if (ruta === '/consumo/mio' && metodo === 'GET') {
+    const yo = await identidadDePedido(req, o);
+    if (yo.rol !== 'dueno') throw new ErrorAcceso('Solo el dueño ve el consumo de IA.');
+    const estado = await comoUsuario(o.db, yo, (tx) => estadoConsumo(tx, yo.empresaId, (o.hoy ?? hoyCR)().slice(0, 7), true));
+    responder(res, 200, estado);
     return true;
   }
 
