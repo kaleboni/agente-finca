@@ -1,6 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { documentoVisible, listarDocumentos, TIPOS_SUBIDA } from '../dominio/documentos.js';
+import { documentoVisible, guardarDocumento, listarDocumentos, TIPOS_SUBIDA } from '../dominio/documentos.js';
+import { hojasDe, SIN_DATOS, type Exportacion } from '../documentos/exportaciones.js';
+import { armarXlsx, MIME_XLSX } from '../documentos/xlsx.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import { agregar, LECTURA, REGISTRO, zFecha } from './comun.js';
@@ -12,9 +14,51 @@ export const TIPO_LEGIBLE: Record<string, string> = {
   reporte: 'reporte', foto: 'foto', otro: 'otro',
 };
 
-/** Documentos para el agente: buscar y clasificar (los Excel y PDF los genera generar_documento). */
+const TIPOS_GENERADOS = ['excel_ingreso', 'excel_gastos', 'excel_ventas', 'excel_salidas', 'excel_defunciones', 'excel_todo',
+  'pdf_compra', 'pdf_estado_finca', 'pdf_inventario'] as const;
+type TipoGenerado = (typeof TIPOS_GENERADOS)[number];
+const VEN_DINERO = ['dueno', 'administrador', 'contador'];
+
+/** "Finca Doña Ana" → "finca-dona-ana" (para el nombre del archivo). */
+export const slugFinca = (nombre: string) =>
+  nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'finca';
+
+/** Documentos para el agente: buscar, clasificar y generar (Excel y PDF). */
 export function registrarHerramientasDocumentos(server: McpServer, ctx: Contexto): void {
   const empresaId = ctx.identidad.empresaId;
+
+  agregar(server, ctx, 'generar_documento', {
+    description: 'Genera un documento y lo deja en el catálogo (Generados): las exportaciones a Excel de la app vieja (ingreso, gastos, ventas, '
+      + 'salidas, defunciones o todo) o un PDF (compra por número de factura, estado de la finca, inventario). Los Excel y el PDF de compra '
+      + 'tienen montos: solo para quien ve plata.',
+    inputSchema: {
+      tipo: z.enum(TIPOS_GENERADOS),
+      numeroFactura: z.string().optional().describe('Solo para pdf_compra'),
+    },
+    annotations: REGISTRO,
+  }, async (args: { tipo: TipoGenerado; numeroFactura?: string }, tx) => {
+    const veDinero = VEN_DINERO.includes(ctx.identidad.rol);
+    if ((args.tipo.startsWith('excel_') || args.tipo === 'pdf_compra') && !veDinero) throw new ErrorFinca('No tiene permiso para ese documento.');
+    if (!ctx.almacen) throw new ErrorFinca('Este servidor no tiene dónde guardar archivos.');
+    const finca = (await tx.query<{ nombre: string }>(`select nombre from empresas where id = $1`, [empresaId])).rows[0].nombre;
+    const dia = ctx.hoy().replace(/-/g, '');
+    let archivo: { nombre: string; bytes: Uint8Array; mime: string; dinero: boolean };
+    if (args.tipo.startsWith('excel_')) {
+      const exp = args.tipo.slice(6) as Exportacion;
+      const hojas = await hojasDe(tx, empresaId, exp, ctx.hoy());
+      if (exp !== 'todo' && !hojas[0].filas.length) return { texto: SIN_DATOS[exp], datos: { documentoId: null } };
+      archivo = {
+        nombre: `${slugFinca(finca)}_${exp === 'todo' ? 'completo' : exp}_${dia}.xlsx`, bytes: armarXlsx(hojas, finca), mime: MIME_XLSX, dinero: true,
+      };
+    } else {
+      return { texto: 'Ese documento llega en el siguiente paso.', datos: { documentoId: null } };
+    }
+    const d = await guardarDocumento(tx, ctx.almacen, {
+      empresaId, origen: 'generado', tipo: 'reporte', nombre: archivo.nombre, bytes: archivo.bytes, mime: archivo.mime, dinero: archivo.dinero,
+      conversacion: ctx.identidad.conversacion ?? null,
+    });
+    return { texto: `Listo: ${d.nombre}. Está en Generados.`, datos: { documentoId: d.id, nombre: d.nombre, mime: d.mime } };
+  });
 
   agregar(server, ctx, 'buscar_documentos', {
     description: 'Busca documentos de la finca que esta persona puede ver (facturas, guías, fotos, reportes), por texto, tipo o fechas. '

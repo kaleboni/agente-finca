@@ -10,7 +10,7 @@ const de = (roles: readonly Rol[], nombres: string[]) => Object.fromEntries(nomb
 
 /** Qué puestos reciben cada herramienta. Una herramienta que no esté aquí no se registra para nadie. */
 export const PERMISOS: Record<string, readonly Rol[]> = {
-  ...de(TODOS, ['ver_perfil_empresa', 'buscar_documentos', 'clasificar_documento', 'resumen_finca', 'buscar_animales', 'ganado_por_zona', 'historial_animal', 'estado_zonas', 'resumen_pesas',
+  ...de(TODOS, ['ver_perfil_empresa', 'buscar_documentos', 'clasificar_documento', 'generar_documento', 'resumen_finca', 'buscar_animales', 'ganado_por_zona', 'historial_animal', 'estado_zonas', 'resumen_pesas',
     'existencias_insumos', 'avisos', 'lista_defunciones']),
   ...de(VEN_DINERO, ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial_ventas', 'referencias_precio']),
   ...de(OPERAN, ['mover_animales', 'registrar_pesa', 'registrar_muerte', 'registrar_salida_insumo', 'registrar_conteo_insumo']),
