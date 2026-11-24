@@ -153,6 +153,16 @@ describe('plata y tipo no se manipulan', () => {
     expect(f).toEqual({ tipo: 'factura_compra', dinero: true, vinculado: true });
   });
 
+  it('la ruta del archivo la fija la base: finca/id, aunque manden otra', async () => {
+    const id = await como(IDS.dueno, async (tx) => (await tx.query<{ id: string }>(
+      `insert into documentos (empresa_id, origen, tipo, nombre, mime, tamano, ruta, ruta_miniatura, dinero)
+       values ($1, 'subido', 'foto', 'x.jpg', 'image/jpeg', 1, $2, 'cualquier/cosa', false) returning id`,
+      [IDS.biv, `${IDS.otra}/robado`])).rows[0].id);
+    const f = await db.transaccion(async (tx) => (await tx.query<{ ruta: string; ruta_miniatura: string }>(
+      `select ruta, ruta_miniatura from documentos where id = $1`, [id])).rows[0]);
+    expect(f).toEqual({ ruta: `${IDS.biv}/${id}`, ruta_miniatura: `${IDS.biv}/${id}-mini` });
+  });
+
   it('nadie cambia la ruta del archivo', async () => {
     const id = await subir(IDS.dueno, { nombre: 'g.pdf', tipo: 'guia', dinero: false });
     await expect(como(IDS.dueno, (tx) => tx.query(`update documentos set ruta = 'otra' where id = $1`, [id]))).rejects.toThrow(/permission denied/);

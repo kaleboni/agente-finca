@@ -52,9 +52,16 @@ begin
       new.laboral := old.laboral;
       return new;
     end if;
-  elsif new.tipo = 'reporte' then
-    new.laboral := false;
-    return new;
+  else
+    -- La ruta del archivo la fija la base (finca/id): nadie apunta a un archivo de otra finca.
+    new.ruta := new.empresa_id || '/' || new.id;
+    if new.ruta_miniatura is not null then
+      new.ruta_miniatura := new.empresa_id || '/' || new.id || '-mini';
+    end if;
+    if new.tipo = 'reporte' then
+      new.laboral := false;
+      return new;
+    end if;
   end if;
   new.dinero := new.tipo in ('factura_compra', 'factura_insumo', 'factura_gasto', 'liquidacion_venta', 'planilla', 'liquidacion_laboral');
   new.laboral := new.tipo in ('planilla', 'liquidacion_laboral');
