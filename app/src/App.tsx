@@ -20,6 +20,8 @@ function fincaGuardada(): Finca | null {
 export function App() {
   const [sesion, setSesion] = useState<SesionApp | null>(sesionGuardada);
   const [finca, setFinca] = useState<Finca | null>(() => (sesionGuardada() ? fincaGuardada() : null));
+  // Cambia para volver a montar el chat con otra conversación.
+  const [vuelta, setVuelta] = useState(0);
 
   const elegir = useCallback((f: Finca) => {
     try {
@@ -41,7 +43,8 @@ export function App() {
   return (
     <Suspense fallback={<main className="pantalla-centro"><p className="suave">Abriendo el chat…</p></main>}>
     <Chat
-      key={`${sesion.usuarioId}.${finca.empresaId}`}
+      key={`${sesion.usuarioId}.${finca.empresaId}.${vuelta}`}
+      onReiniciar={() => setVuelta((v) => v + 1)}
       usuarioId={sesion.usuarioId}
       finca={finca}
       puedeCambiar

@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { tokenVigente } from '../sesion.js';
 import { Actividad } from './Actividad.js';
 import { Avisos } from './Avisos.js';
+import { guardarConversacion, listaConversaciones, tituloDe, type Conversacion } from '../conversaciones.js';
 import { Catalogo } from './Catalogo.js';
+import { Conversaciones } from './Conversaciones.js';
 import { Compositor, type Envio } from './Compositor.js';
 import { DocumentoChip } from './DocumentoChip.js';
 import { Confirmacion, datosDeLlamada, nombreLegible } from './Confirmacion.js';
@@ -58,7 +60,7 @@ const SUGERENCIAS: Record<string, string[]> = {
 
 export default Chat;
 
-export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }: { usuarioId: string; finca: Finca; onCambiarFinca(): void; onSalir(): void; puedeCambiar: boolean }) {
+export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, onReiniciar }: { usuarioId: string; finca: Finca; onCambiarFinca(): void; onSalir(): void; puedeCambiar: boolean; onReiniciar(): void }) {
   const clave = claveChat(usuarioId, finca.empresaId);
   const [inicial] = useState(() => cursorGuardado(clave));
   const agente = useEveAgent({
@@ -74,6 +76,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }
   const [errorEnvio, setErrorEnvio] = useState('');
   const [catalogo, setCatalogo] = useState<{ abrirId?: string } | null>(null);
   const [yaSubidos, setYaSubidos] = useState<{ id: string; nombre: string }[]>([]);
+  const [verConversaciones, setVerConversaciones] = useState(false);
   const fin = useRef<HTMLDivElement>(null);
   const ocupado = agente.status === 'busy';
   const reanudando = agente.status === 'resuming';
@@ -81,6 +84,23 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }
   useEffect(() => {
     fin.current?.scrollIntoView?.({ block: 'end' });
   }, [agente.messages]);
+
+  // Cada conversación con mensajes queda en la lista (título: el primer mensaje del usuario).
+  const sesionId = agente.session?.sessionId;
+  const primerMensaje = agente.messages.find((m) => m.role === 'user')?.parts.find((p) => p.type === 'text') as { text?: string } | undefined;
+  useEffect(() => {
+    if (!sesionId || !primerMensaje?.text) return;
+    guardarConversacion(usuarioId, finca.empresaId, {
+      id: sesionId, cursor: agente.session, titulo: tituloDe(primerMensaje.text), actualizada: new Date().toISOString(),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sesionId, primerMensaje?.text, agente.messages.length, usuarioId, finca.empresaId]);
+
+  /** Retoma otra conversación: deja su cursor como el actual y vuelve a montar el chat. */
+  function abrirConversacion(c: Conversacion) {
+    guardarCursor(clave, c.cursor as CursorSesion);
+    onReiniciar();
+  }
 
   /** Manda al agente: solo texto, o texto con archivos (que el modelo ve) y sus ids de documento en el contexto. */
   async function mandarEnvio({ partes, documentos }: Envio) {
@@ -144,6 +164,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }
         <button type="button" className="campana" aria-label="Documentos" onClick={() => setCatalogo({})}>📁</button>
         <Avisos empresaId={finca.empresaId} />
         <nav className="chat-menu">
+          <button type="button" className="enlace" onClick={() => setVerConversaciones(true)}>Conversaciones</button>
           <button type="button" className="enlace" onClick={nuevaConversacion}>Nueva conversación</button>
           {puedeCambiar && <button type="button" className="enlace" onClick={onCambiarFinca}>Cambiar finca</button>}
           <button type="button" className="enlace" onClick={onSalir}>Salir</button>
@@ -177,9 +198,18 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }
 
       <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={mandarEnvio}
         yaSubidos={yaSubidos} onQuitarYaSubido={(id) => setYaSubidos((l) => l.filter((d) => d.id !== id))} />
+      {verConversaciones && (
+        <div className="capa-catalogo">
+          <Conversaciones usuarioId={usuarioId} empresaId={finca.empresaId} actual={sesionId}
+            onElegir={(c) => (c.id === sesionId ? setVerConversaciones(false) : abrirConversacion(c))}
+            onNueva={() => { setVerConversaciones(false); nuevaConversacion(); }} onCerrar={() => setVerConversaciones(false)} />
+        </div>
+      )}
       {catalogo && (
         <div className="capa-catalogo">
           <Catalogo empresaId={finca.empresaId} abrirId={catalogo.abrirId} onCerrar={() => setCatalogo(null)}
+            puedeIrA={(id) => listaConversaciones(usuarioId, finca.empresaId).some((c) => c.id === id)}
+            onIrA={(id) => { const c = listaConversaciones(usuarioId, finca.empresaId).find((x) => x.id === id); if (c) abrirConversacion(c); }}
             onUsarEnChat={(d) => setYaSubidos((l) => (l.some((x) => x.id === d.id) ? l : [...l, d]))} />
         </div>
       )}

@@ -239,3 +239,6 @@ td { font-variant-numeric: tabular-nums; }
 .boton.peligro { color: var(--rojo); border-color: var(--rojo); }
 .lista-miembros { display: flex; flex-direction: column; gap: 0.4rem; background: var(--papel); border: 1px solid var(--borde); border-radius: var(--radio); padding: 0.75rem; }
 .documento-chip { font: inherit; align-self: flex-start; background: #fff; border: 1px solid var(--verde); color: var(--verde); border-radius: 999px; padding: 0.45rem 0.9rem; cursor: pointer; min-height: 44px; }
+.fila-conversacion { display: flex; gap: 0.3rem; align-items: center; }
+.fila-conversacion .fila-doc { flex: 1; }
+.fila-doc[aria-current='true'] { border-color: var(--verde); }
