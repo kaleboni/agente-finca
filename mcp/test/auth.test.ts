@@ -9,18 +9,39 @@ import { crearDbPrueba, IDS, sembrar } from './ayuda/db.js';
 const SECRETO = 'secreto-de-prueba-con-suficiente-largo';
 const clave = (s: string) => new TextEncoder().encode(s);
 
-async function token(o: { sub?: string; secreto?: string; vence?: string | number; aud?: string } = {}) {
+const SECRETO_AGENTE = 'secreto-del-agente-de-prueba-bien-largo';
+
+async function token(o: { sub?: string; secreto?: string; vence?: string | number; aud?: string; iss?: string } = {}) {
   let jwt = new SignJWT({ role: 'authenticated' }).setProtectedHeader({ alg: 'HS256' })
     .setAudience(o.aud ?? 'authenticated').setIssuedAt().setExpirationTime(o.vence ?? '1h');
   if (o.sub !== undefined) jwt = jwt.setSubject(o.sub);
+  if (o.iss !== undefined) jwt = jwt.setIssuer(o.iss);
   return jwt.sign(clave(o.secreto ?? SECRETO));
 }
 
 describe('token', () => {
-  const verificar = crearVerificador({ secreto: SECRETO });
+  const verificar = crearVerificador({ secreto: SECRETO, agenteSecreto: SECRETO_AGENTE });
 
   it('un token bueno da el usuario', async () => {
-    expect(await verificar(await token({ sub: IDS.peon }))).toEqual({ usuarioId: IDS.peon });
+    expect(await verificar(await token({ sub: IDS.peon }))).toEqual({ usuarioId: IDS.peon, origen: 'usuario' });
+  });
+
+  it('un token del agente da el usuario por cuenta del agente', async () => {
+    const t = await token({ sub: IDS.peon, iss: 'agente-finca', aud: 'finca-mcp', secreto: SECRETO_AGENTE, vence: '5m' });
+    expect(await verificar(t)).toEqual({ usuarioId: IDS.peon, origen: 'agente' });
+  });
+
+  it('un token del agente con otra audiencia o firmado con otro secreto: rechazado', async () => {
+    await expect(verificar(await token({ sub: IDS.peon, iss: 'agente-finca', aud: 'authenticated', secreto: SECRETO_AGENTE })))
+      .rejects.toBeInstanceOf(ErrorToken);
+    await expect(verificar(await token({ sub: IDS.peon, iss: 'agente-finca', aud: 'finca-mcp', secreto: SECRETO })))
+      .rejects.toBeInstanceOf(ErrorToken);
+  });
+
+  it('sin secreto del agente configurado, sus tokens no entran', async () => {
+    const solo = crearVerificador({ secreto: SECRETO });
+    await expect(solo(await token({ sub: IDS.peon, iss: 'agente-finca', aud: 'finca-mcp', secreto: SECRETO_AGENTE })))
+      .rejects.toBeInstanceOf(ErrorToken);
   });
 
   it('firmado con otro secreto: rechazado', async () => {

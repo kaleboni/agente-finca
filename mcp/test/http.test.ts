@@ -17,10 +17,15 @@ let url: string;
 const tokenDe = (usuario: keyof typeof IDS) => new SignJWT({ role: 'authenticated' }).setProtectedHeader({ alg: 'HS256' })
   .setSubject(IDS[usuario]).setAudience('authenticated').setExpirationTime('1h').sign(new TextEncoder().encode(SECRETO));
 
-async function clienteHttp(token: string, empresa: string, canal = 'app'): Promise<Client> {
+const SECRETO_AGENTE = 'secreto-del-agente-http-bien-largo';
+const tokenDelAgente = (usuario: keyof typeof IDS) => new SignJWT({}).setProtectedHeader({ alg: 'HS256' })
+  .setSubject(IDS[usuario]).setIssuer('agente-finca').setAudience('finca-mcp').setExpirationTime('5m')
+  .sign(new TextEncoder().encode(SECRETO_AGENTE));
+
+async function clienteHttp(token: string, empresa: string, canal = 'app', extra: Record<string, string> = {}): Promise<Client> {
   const c = new Client({ name: 'prueba-http', version: '0' });
   await c.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`), {
-    requestInit: { headers: { Authorization: `Bearer ${token}`, 'X-Empresa': empresa, 'X-Canal': canal } },
+    requestInit: { headers: { Authorization: `Bearer ${token}`, 'X-Empresa': empresa, 'X-Canal': canal, ...extra } },
   }));
   return c;
 }
@@ -34,7 +39,7 @@ beforeAll(async () => {
   db = await crearDbPrueba();
   await sembrar(db);
   await sembrarAnimal(db, { arete: 'A1', zona: 'Bajo 1', precioKg: 1500 });
-  servidor = crearApp({ db, verificar: crearVerificador({ secreto: SECRETO }), hoy: () => '2026-12-20' });
+  servidor = crearApp({ db, verificar: crearVerificador({ secreto: SECRETO, agenteSecreto: SECRETO_AGENTE }), hoy: () => '2026-12-20' });
   await new Promise<void>((r) => servidor.listen(0, '127.0.0.1', r));
   url = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
 });
@@ -104,5 +109,17 @@ describe('servidor HTTP', () => {
     const canal = await db.transaccion(async (tx) => (await tx.query<{ canal: string }>(
       `select canal from movimientos where motivo = 'traslado'`)).rows[0].canal);
     expect(canal).toBe('whatsapp');
+  });
+
+  it('el agente habla por el usuario y la huella guarda la conversación', async () => {
+    const c = await clienteHttp(await tokenDelAgente('peon'), IDS.biv, 'app', { 'X-Conversacion': 'ses-123' });
+    const nombres = (await c.listTools()).tools.map((t) => t.name);
+    expect(nombres).not.toContain('rentabilidad');
+    const r = await c.callTool({ name: 'mover_animales', arguments: { aretes: ['A1'], zona: 'Bajo 1', fecha: '2026-12-02' } });
+    expect(r.isError).toBeFalsy();
+    await c.close();
+    const huella = await db.transaccion(async (tx) => (await tx.query<{ usuario_id: string; conversacion: string | null }>(
+      `select usuario_id, conversacion from auditoria where tabla = 'movimientos' and accion = 'INSERT' order by id desc limit 1`)).rows[0]);
+    expect(huella).toEqual({ usuario_id: IDS.peon, conversacion: 'ses-123' });
   });
 });

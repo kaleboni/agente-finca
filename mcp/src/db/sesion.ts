@@ -1,10 +1,11 @@
 import type { Canal, Db, Tx } from '../tipos.js';
 
-async function ponerUsuario(tx: Tx, quien: { usuarioId: string; canal: Canal }): Promise<void> {
+async function ponerUsuario(tx: Tx, quien: { usuarioId: string; canal: Canal; conversacion?: string }): Promise<void> {
   await tx.query(`set local role authenticated`);
-  await tx.query(`select set_config('request.jwt.claims', $1, true), set_config('app.canal', $2, true)`, [
+  await tx.query(`select set_config('request.jwt.claims', $1, true), set_config('app.canal', $2, true), set_config('app.conversacion', $3, true)`, [
     JSON.stringify({ sub: quien.usuarioId, role: 'authenticated' }),
     quien.canal,
+    quien.conversacion ?? '',
   ]);
 }
 
@@ -14,7 +15,7 @@ async function ponerUsuario(tx: Tx, quien: { usuarioId: string; canal: Canal }):
  */
 export async function comoUsuario<T>(
   db: Db,
-  quien: { usuarioId: string; canal: Canal },
+  quien: { usuarioId: string; canal: Canal; conversacion?: string },
   fn: (tx: Tx) => Promise<T>,
 ): Promise<T> {
   return db.transaccion(async (tx) => {
@@ -29,7 +30,7 @@ export async function comoUsuario<T>(
  * (por ejemplo, rehacer las mezclas del estabulado cuando un peón anota un traslado con fecha atrasada).
  * Si `fn` falla no se restaura nada: la transacción entera se deshace.
  */
-export async function comoSistema<T>(tx: Tx, volverA: { usuarioId: string; canal: Canal }, fn: () => Promise<T>): Promise<T> {
+export async function comoSistema<T>(tx: Tx, volverA: { usuarioId: string; canal: Canal; conversacion?: string }, fn: () => Promise<T>): Promise<T> {
   await tx.query(`reset role`);
   await tx.query(`select set_config('request.jwt.claims', '', true), set_config('app.canal', 'sistema', true)`);
   const r = await fn();

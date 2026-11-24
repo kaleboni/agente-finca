@@ -6,6 +6,8 @@ export interface Identidad {
   empresaId: string;
   rol: Rol;
   canal: Canal;
+  /** Conversación del agente de donde sale el pedido (queda en la huella). */
+  conversacion?: string;
 }
 
 export interface Tx {

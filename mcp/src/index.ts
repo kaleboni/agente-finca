@@ -17,7 +17,11 @@ const puerto = Number(process.env.PORT ?? 3100);
 const db = process.env.DATABASE_URL
   ? crearDbPg(process.env.DATABASE_URL)
   : await crearDbPglite(process.env.DB_LOCAL ?? DB_LOCAL_POR_DEFECTO);
-const verificar = crearVerificador({ jwksUrl: process.env.SUPABASE_JWKS_URL, secreto: process.env.JWT_SECRET });
+const verificar = crearVerificador({
+  jwksUrl: process.env.SUPABASE_JWKS_URL,
+  secreto: process.env.JWT_SECRET,
+  agenteSecreto: process.env.AGENTE_MCP_SECRETO,
+});
 
 crearApp({ db, verificar }).listen(puerto, () => {
   console.log(`MCP de la finca escuchando en http://localhost:${puerto}/mcp (${process.env.DATABASE_URL ? 'Postgres' : 'base local de desarrollo'})`);

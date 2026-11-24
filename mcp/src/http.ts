@@ -61,6 +61,8 @@ export function crearApp(o: { db: Db; verificar: Verificador; hoy?: () => string
       const canal = (encabezado(req, 'x-canal') ?? 'app') as Canal;
       if (!CANALES.includes(canal)) throw new ErrorPedido(400, `Canal no válido: ${canal}.`);
       const identidad = await resolverIdentidad(o.db, usuarioId, empresa, canal);
+      const conversacion = encabezado(req, 'x-conversacion')?.trim().slice(0, 200);
+      if (conversacion) identidad.conversacion = conversacion;
       const cuerpo = await leerJson(req);
 
       const servidor = crearServidor({ db: o.db, identidad, hoy: o.hoy ?? hoyCR });
