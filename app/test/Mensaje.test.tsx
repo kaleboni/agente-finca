@@ -41,3 +41,15 @@ describe('actividad', () => {
     expect(container.textContent).toBe('');
   });
 });
+
+describe('archivos en el mensaje', () => {
+  it('el archivo que mandó el usuario se ve como ficha con su nombre', () => {
+    const { container } = render(<Mensaje deUsuario partes={[{ type: 'text', text: 'Le mando la factura' }, { type: 'file', mediaType: 'application/pdf', filename: 'factura.pdf' }] as never} />);
+    expect(container.querySelector('.ficha-archivo')?.textContent).toContain('factura.pdf');
+  });
+
+  it('un mensaje con solo un archivo también se ve', () => {
+    const { container } = render(<Mensaje deUsuario partes={[{ type: 'file', mediaType: 'image/jpeg', filename: 'potrero.jpg' }] as never} />);
+    expect(container.textContent).toContain('potrero.jpg');
+  });
+});

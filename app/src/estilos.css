@@ -193,3 +193,18 @@ td { font-variant-numeric: tabular-nums; }
 .consumo.aviso { background: #F6EBD2; color: var(--ambar); font-weight: 600; }
 .consumo.tope { background: #F4DCD7; color: var(--rojo); font-weight: 600; }
 .consumo .frase-tope { font-weight: 400; }
+
+/* ── Adjuntos ── */
+.chat-escribir { flex-direction: column; align-items: stretch; }
+.fila-escribir { display: flex; gap: 0.5rem; align-items: flex-end; }
+.fichas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ficha { display: flex; align-items: center; gap: 0.25rem; background: var(--verde-claro); border-radius: 999px; padding: 0.25rem 0.4rem 0.25rem 0.7rem; font-size: 0.94rem; max-width: 100%; }
+.ficha.error { background: #F4DCD7; }
+.nombre-ficha { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; }
+.quitar { border: 0; background: none; font: inherit; cursor: pointer; padding: 0.2rem 0.4rem; min-width: 32px; min-height: 32px; }
+.adjuntar { position: relative; }
+.clip { border: 1px solid var(--borde); background: #fff; border-radius: 10px; min-width: 48px; min-height: 48px; font-size: 1.2rem; cursor: pointer; }
+.menu-adjuntar { position: absolute; bottom: 54px; left: 0; z-index: 10; background: var(--papel); border: 1px solid var(--borde); border-radius: var(--radio); display: flex; flex-direction: column; min-width: 10rem; box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); }
+.menu-adjuntar button { font: inherit; text-align: left; background: none; border: 0; padding: 0.75rem 0.9rem; cursor: pointer; min-height: 48px; }
+.menu-adjuntar button + button { border-top: 1px solid var(--borde); }
+.ficha-archivo { margin: 0.3rem 0 0; font-size: 0.94rem; opacity: 0.95; }

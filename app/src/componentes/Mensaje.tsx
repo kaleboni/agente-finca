@@ -18,12 +18,19 @@ const SIN_IMAGENES = ['img'];
 /** El texto de un mensaje: el del agente en markdown (con tablas), el del usuario tal como lo escribió. */
 export function Mensaje({ partes, deUsuario }: { partes: EveMessage['parts']; deUsuario: boolean }) {
   const textos = partes.filter((p): p is Extract<typeof p, { type: 'text' }> => p.type === 'text');
-  if (!textos.length) return null;
+  // Los archivos que mandó el usuario (fotos y PDF): una ficha con el nombre; el archivo está en el catálogo.
+  const archivos = deUsuario
+    ? partes.filter((p) => p.type === 'file').map((p) => p as unknown as { filename?: string; mediaType?: string })
+    : [];
+  if (!textos.length && !archivos.length) return null;
   return (
     <div className={deUsuario ? 'burbuja usuario' : 'burbuja agente'}>
       {textos.map((p, i) => deUsuario
         ? <p key={p.id ?? i} className="texto-usuario">{p.text}</p>
         : <Markdown key={p.id ?? i} remarkPlugins={[remarkGfm]} components={COMPONENTES} disallowedElements={SIN_IMAGENES} unwrapDisallowed>{p.text}</Markdown>)}
+      {archivos.map((a, i) => (
+        <p key={`f${i}`} className="ficha-archivo">{a.mediaType?.startsWith('image/') ? '🖼' : '📄'} {a.filename ?? 'archivo'}</p>
+      ))}
     </div>
   );
 }

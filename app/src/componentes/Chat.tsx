@@ -1,9 +1,10 @@
 import { showsActivity } from 'eve/events';
 import { useEveAgent, type EveMessage, type EveToolPart } from 'eve/react';
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { tokenVigente } from '../sesion.js';
 import { Actividad } from './Actividad.js';
 import { Avisos } from './Avisos.js';
+import { Compositor, type Envio } from './Compositor.js';
 import { Confirmacion, datosDeLlamada, nombreLegible } from './Confirmacion.js';
 import { Consumo } from './Consumo.js';
 import { PUESTO, type Finca } from './ElegirFinca.js';
@@ -68,7 +69,6 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }
       if (/venció|401|authentication_required/i.test(e.message)) onSalir();
     },
   });
-  const [texto, setTexto] = useState('');
   const [errorEnvio, setErrorEnvio] = useState('');
   const fin = useRef<HTMLDivElement>(null);
   const ocupado = agente.status === 'busy';
@@ -78,30 +78,20 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }
     fin.current?.scrollIntoView?.({ block: 'end' });
   }, [agente.messages]);
 
-  async function mandar(mensaje: string) {
-    const limpio = mensaje.trim();
-    if (!limpio || reanudando) return;
+  /** Manda al agente: solo texto, o texto con archivos (que el modelo ve) y sus ids de documento en el contexto. */
+  async function mandarEnvio({ partes, documentos }: Envio) {
+    if (reanudando) return;
     setErrorEnvio('');
-    setTexto('');
     try {
-      await agente.send(limpio);
+      const soloTexto = partes.length === 1 && partes[0].type === 'text';
+      await agente.send(soloTexto ? (partes[0] as { text: string }).text : partes, documentos.length ? { clientContext: { documentos } } : undefined);
     } catch (e) {
       setErrorEnvio((e as Error).message);
-      setTexto(limpio);
+      throw e;
     }
   }
 
-  function enviar(e: FormEvent) {
-    e.preventDefault();
-    void mandar(texto);
-  }
-
-  function teclas(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      void mandar(texto);
-    }
-  }
+  const mandar = (texto: string) => mandarEnvio({ partes: [{ type: 'text', text: texto }], documentos: [] }).catch(() => undefined);
 
   function responder(interactionId: string, aprobar: boolean, correccion?: string) {
     const respuesta = aprobar ? { interactionId, optionId: 'approve' } : { interactionId, optionId: 'deny', text: correccion };
@@ -176,19 +166,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }
         <div ref={fin} />
       </div>
 
-      <form className="chat-escribir" onSubmit={enviar}>
-        <label htmlFor="mensaje" className="oculto">Mensaje</label>
-        <textarea
-          id="mensaje"
-          rows={1}
-          placeholder={reanudando ? 'Recuperando la conversación…' : 'Escriba aquí…'}
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          onKeyDown={teclas}
-          disabled={reanudando}
-        />
-        <button type="submit" className="boton" disabled={reanudando || !texto.trim()}>Mandar</button>
-      </form>
+      <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={mandarEnvio} />
     </div>
   );
 }
