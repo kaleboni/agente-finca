@@ -23,6 +23,11 @@ const verificar = crearVerificador({
   agenteSecreto: process.env.AGENTE_MCP_SECRETO,
 });
 
-crearApp({ db, verificar }).listen(puerto, () => {
+// La entrada de desarrollo (sin clave) solo existe con la base local, DEV_LOGIN=1 y el secreto de desarrollo.
+const devLogin = process.env.DEV_LOGIN === '1' && !process.env.DATABASE_URL && process.env.JWT_SECRET
+  ? { secreto: process.env.JWT_SECRET }
+  : undefined;
+
+crearApp({ db, verificar, devLogin, tareasSecreto: process.env.TAREAS_SECRETO }).listen(puerto, () => {
   console.log(`MCP de la finca escuchando en http://localhost:${puerto}/mcp (${process.env.DATABASE_URL ? 'Postgres' : 'base local de desarrollo'})`);
 });

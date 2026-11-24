@@ -17,19 +17,30 @@ const ZONAS: [string, string][] = [
 ];
 
 const db = await crearDbPglite(DB_LOCAL);
+
+/** Un usuario de prueba por puesto (para entrar en desarrollo con su correo). Se puede correr las veces que sea. */
+async function sembrarUsuarios(): Promise<void> {
+  await db.transaccion(async (tx) => {
+    for (const u of DEMO.usuarios) {
+      await tx.query(`insert into auth.users (id, email) values ($1, $2) on conflict do nothing`, [u.id, u.email]);
+      await tx.query(`insert into miembros (empresa_id, usuario_id, rol) values ($1, $2, $3) on conflict do nothing`, [DEMO.empresa, u.id, u.rol]);
+    }
+  });
+}
+
 const yaEsta = await db.transaccion(async (tx) => (await tx.query(`select 1 from empresas where id = $1`, [DEMO.empresa])).rows.length > 0);
 if (yaEsta) {
-  console.log(`La Finca Demo ya está sembrada en ${DB_LOCAL}.`);
+  await sembrarUsuarios();
+  console.log(`La Finca Demo ya está sembrada en ${DB_LOCAL}; usuarios de prueba al día: ${DEMO.usuarios.map((u) => u.email).join(', ')}.`);
   await db.cerrar();
   process.exit(0);
 }
 
 await db.transaccion(async (tx) => {
   await tx.query(`insert into empresas (id, nombre, region, canton) values ($1, 'Finca Demo', 'pacifico_norte', 'Cañas')`, [DEMO.empresa]);
-  await tx.query(`insert into auth.users (id, email) values ($1, 'dueno@demo.local') on conflict do nothing`, [DEMO.dueno]);
-  await tx.query(`insert into miembros (empresa_id, usuario_id, rol) values ($1, $2, 'dueno')`, [DEMO.empresa, DEMO.dueno]);
   for (const [nombre, tipo] of ZONAS) await tx.query(`insert into zonas (empresa_id, nombre, tipo) values ($1, $2, $3)`, [DEMO.empresa, nombre, tipo]);
 });
+await sembrarUsuarios();
 
 const hoy = hoyCR();
 const hace = (n: number) => new Date(Date.parse(`${hoy}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
