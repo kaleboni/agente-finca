@@ -11,6 +11,7 @@ export const PRECIOS: Record<string, { entrada: number; salida: number; cacheLec
 /** Un modelo que no está en la tabla se cobra como Opus 5.5 (el más caro de los que usa el agente). */
 export const MODELO_POR_DEFECTO = 'claude-opus-5-5';
 
+/** Tokens de una llamada, como los cuenta la API de Anthropic: inputTokens es solo la entrada SIN caché (la caché va aparte). */
 export interface Uso {
   inputTokens: number;
   outputTokens: number;
