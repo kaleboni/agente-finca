@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  liquidarLote, parametrosVenta, precioMercadoVigente, precioMinimo, redondear2, rentabilidad, repartir,
+  liquidarLote, parametrosVenta, precioActualizado, precioMercadoVigente, precioMinimo, redondear2, rentabilidad, repartir,
   type PrecioMercado, type VentaLiquidada,
 } from '../src/calculos/dinero.js';
 
@@ -71,6 +71,12 @@ describe('cálculos de dinero', () => {
 
   it('sin precios se usa el de compra', () => {
     expect(precioMercadoVigente(NOVILLO, [])).toEqual({ precioKg: 1450, desde: null, fuente: 'compra' });
+  });
+
+  it('precio actualizado como la app vieja: precio propio de mercado o ya pesado', () => {
+    expect(precioActualizado('compra', false)).toBe(false);
+    expect(precioActualizado('compra', true)).toBe(true);
+    expect(precioActualizado('tipo', false)).toBe(true);
   });
 
   it('rentabilidad', () => {

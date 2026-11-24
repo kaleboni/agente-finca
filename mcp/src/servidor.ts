@@ -1,6 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { registrarHerramientasDinero } from './herramientas/dinero.js';
 import { registrarHerramientasGanado } from './herramientas/ganado.js';
 import { registrarHerramientasInsumos } from './herramientas/insumos.js';
+import { registrarHerramientasResumen } from './herramientas/resumen.js';
 import type { Db, Identidad } from './tipos.js';
 
 export interface Contexto {
@@ -13,7 +15,9 @@ export interface Contexto {
 /** Servidor MCP de la finca con solo las herramientas que el puesto permite. */
 export function crearServidor(ctx: Contexto): McpServer {
   const server = new McpServer({ name: 'finca', version: '0.1.0' });
+  registrarHerramientasResumen(server, ctx);
   registrarHerramientasGanado(server, ctx);
   registrarHerramientasInsumos(server, ctx);
+  registrarHerramientasDinero(server, ctx);
   return server;
 }

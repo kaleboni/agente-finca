@@ -104,6 +104,11 @@ export function precioMercadoVigente(
   return { precioKg: ultimo.precioKg, desde: ultimo.fecha, fuente: ultimo.alcance };
 }
 
+/** Como `valorizado` de la app vieja: tiene precio de mercado propio (no el de compra) o ya se pesó. */
+export function precioActualizado(fuente: string, tienePesas: boolean): boolean {
+  return fuente !== 'compra' || tienePesas;
+}
+
 /** Cuánto vale hoy, cuánto se ganaría y por día en finca. */
 export function rentabilidad(
   a: { totalCompra: number; costos: number; pesoKg: number; precioMercadoKg: number; fechaIngreso: string },
