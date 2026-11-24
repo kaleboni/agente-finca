@@ -1,0 +1,182 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '../src/tipos.js';
+import { crearDbPrueba, moverEnBase, sembrar, sembrarAnimal } from './ayuda/db.js';
+import { llamar as llamarEn, type Usuario } from './ayuda/mcp.js';
+
+let db: Db;
+const HOY = '2026-12-20';
+const llamar = (u: Usuario, h: string, args: Record<string, unknown> = {}, hoy = HOY) => llamarEn(db, u, h, args, hoy);
+
+async function existencia(insumo: string, u: Usuario = 'dueno', hoy = HOY): Promise<number> {
+  const r = await llamar(u, 'existencias_insumos', {}, hoy);
+  return r.datos.insumos.find((i: { insumo: string }) => i.insumo === insumo).existencia;
+}
+
+async function costosAlimento(arete: string): Promise<number> {
+  return db.transaccion(async (tx) => Number((await tx.query<{ t: number | null }>(
+    `select sum(c.monto) as t from costos_animal c join animales a on a.id = c.animal_id
+      where a.arete = $1 and c.concepto = 'alimento_estabulado'`, [arete])).rows[0].t ?? 0));
+}
+
+/** Paca 300 @ 3600 y coquito 1000 kg @ 250 (o sin costo); receta 2 pacas + 50 kg desde el 1 de diciembre;
+ *  E1-E4 entran al Estabulado el 1 de diciembre; E5 estuvo ahí y se vendió el 30 de noviembre. */
+async function escenario(o: { coquitoSinCosto?: boolean } = {}) {
+  await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Paca', unidad: 'paca', fecha: '2026-12-01', cantidad: 300, costoUnitario: 3600 });
+  await llamar('dueno', 'registrar_entrada_insumo', {
+    insumo: 'Coquito', unidad: 'kg', fecha: '2026-12-01', cantidad: 1000, ...(o.coquitoSinCosto ? {} : { costoUnitario: 250 }) });
+  const r = await llamar('dueno', 'cambiar_receta_mixer', {
+    vigenteDesde: '2026-12-01', lineas: [{ insumo: 'paca', cantidadDiaria: 2 }, { insumo: 'Coquito', cantidadDiaria: 50 }] });
+  expect(r.error).toBe(false);
+  for (const arete of ['E1', 'E2', 'E3', 'E4']) {
+    const id = await sembrarAnimal(db, { arete, zona: 'Bajo 1', fecha: '2026-11-01' });
+    await moverEnBase(db, id, 'Estabulado', '2026-12-01');
+  }
+  const e5 = await sembrarAnimal(db, { arete: 'E5', zona: 'Estabulado', fecha: '2026-11-01' });
+  await moverEnBase(db, e5, null, '2026-11-30');
+  await db.transaccion((tx) => tx.query(`update animales set estado = 'vendido' where id = $1`, [e5]));
+}
+
+beforeEach(async () => {
+  db = await crearDbPrueba();
+  await sembrar(db);
+});
+
+describe('insumos y estabulado', () => {
+  it('aplica la receta cada día y reparte el costo', async () => {
+    await escenario();
+    const r = await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    expect(r.error).toBe(false);
+    expect(r.datos.aplicadas).toEqual([
+      { fecha: '2026-12-01', cabezas: 4, costoTotal: 19700, incompleto: false },
+      { fecha: '2026-12-02', cabezas: 4, costoTotal: 19700, incompleto: false },
+      { fecha: '2026-12-03', cabezas: 4, costoTotal: 19700, incompleto: false }]);
+    expect(await existencia('Paca')).toBe(294);
+    expect(await existencia('Coquito')).toBe(850);
+    expect(await costosAlimento('E1')).toBe(14775);
+    expect(await costosAlimento('E5')).toBe(0);
+  });
+
+  it('costo_estabulado da el costo por cabeza por día', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-02' });
+    const r = await llamar('contador', 'costo_estabulado', { desde: '2026-12-01', hasta: '2026-12-31' });
+    expect(r.datos.dias).toEqual([
+      { fecha: '2026-12-01', cabezas: 4, costoTotal: 19700, costoPorCabeza: 4925, incompleto: false, sinCosto: [] },
+      { fecha: '2026-12-02', cabezas: 4, costoTotal: 19700, costoPorCabeza: 4925, incompleto: false, sinCosto: [] }]);
+    expect(r.datos.total).toBe(39400);
+    expect(r.datos.promedioPorCabezaDia).toBe(4925);
+  });
+
+  it('correrlo dos veces no duplica', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    const r = await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    expect(r.datos.aplicadas).toEqual([]);
+    expect(await existencia('Paca')).toBe(294);
+  });
+
+  it('días faltantes se aplican al volver', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    const r = await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-05' });
+    expect(r.datos.aplicadas.map((a: { fecha: string }) => a.fecha)).toEqual(['2026-12-04', '2026-12-05']);
+    expect(await existencia('Paca')).toBe(290);
+  });
+
+  it('por defecto aplica hasta hoy, y no a fechas futuras', async () => {
+    await escenario();
+    const r = await llamar('dueno', 'aplicar_recetas_pendientes', {}, '2026-12-02');
+    expect(r.datos.aplicadas).toHaveLength(2);
+    const futuro = await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-10' }, '2026-12-02');
+    expect(futuro.error).toBe(true);
+  });
+
+  it('sin animales en el estabulado no se gasta nada', async () => {
+    await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Paca', unidad: 'paca', fecha: '2026-12-01', cantidad: 300, costoUnitario: 3600 });
+    await llamar('dueno', 'cambiar_receta_mixer', { vigenteDesde: '2026-12-01', lineas: [{ insumo: 'Paca', cantidadDiaria: 2 }] });
+    const r = await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    expect(r.datos.aplicadas).toEqual([]);
+    expect(await existencia('Paca')).toBe(300);
+  });
+
+  it('anular un día devuelve el insumo y el costo, y no vuelve a aplicarse', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    const r = await llamar('dueno', 'anular_mezcla', { fecha: '2026-12-02' });
+    expect(r.error).toBe(false);
+    expect(await existencia('Paca')).toBe(296);
+    expect(await costosAlimento('E1')).toBe(9850);
+    await llamar('dueno', 'anular_mezcla', { fecha: '2026-12-03' });
+    const otra = await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    expect(otra.datos.aplicadas).toEqual([]);
+    expect(await existencia('Paca')).toBe(298);
+  });
+
+  it('anular un día sin mezcla: error claro', async () => {
+    const r = await llamar('dueno', 'anular_mezcla', { fecha: '2026-12-02' });
+    expect(r.error).toBe(true);
+    expect(r.texto).toMatch(/No hay mezcla del 02\/12\/2026/);
+  });
+
+  it('insumo sin costo: la mezcla se aplica y queda incompleta', async () => {
+    await escenario({ coquitoSinCosto: true });
+    const r = await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-01' });
+    expect(r.datos.aplicadas).toEqual([{ fecha: '2026-12-01', cabezas: 4, costoTotal: 7200, incompleto: true }]);
+    expect(await existencia('Coquito')).toBe(950);
+    const c = await llamar('dueno', 'costo_estabulado', { desde: '2026-12-01', hasta: '2026-12-01' });
+    expect(c.datos.dias[0]).toMatchObject({ incompleto: true, sinCosto: ['Coquito'], costoPorCabeza: 1800 });
+    expect(c.texto).toMatch(/incompleto/i);
+  });
+
+  it('el costo del insumo es el promedio de lo comprado hasta ese día', async () => {
+    await escenario();
+    await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Paca', fecha: '2026-12-02', cantidad: 100, costoUnitario: 3900 });
+    const r = await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-02' });
+    // 1 dic: 2 × 3600 + 12 500; 2 dic: 2 × promedio(300 @ 3600, 100 @ 3900) = 2 × 3675 + 12 500
+    expect(r.datos.aplicadas.map((a: { costoTotal: number }) => a.costoTotal)).toEqual([19700, 19850]);
+  });
+
+  it('conteo físico ajusta', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    const r = await llamar('peon', 'registrar_conteo_insumo', { insumo: 'Paca', fecha: '2026-12-03', cantidadContada: 290 });
+    expect(r.error).toBe(false);
+    expect(r.datos).toMatchObject({ ajuste: -4, existencia: 290 });
+    expect(await existencia('Paca')).toBe(290);
+  });
+
+  it('el peón registra salidas sueltas', async () => {
+    await escenario();
+    const r = await llamar('peon', 'registrar_salida_insumo', { insumo: 'Paca', fecha: '2026-12-05', cantidad: 10, zona: 'Bajo 1' });
+    expect(r.error).toBe(false);
+    expect(await existencia('Paca')).toBe(290);
+  });
+
+  it('el peón ve existencias pero no costos', async () => {
+    await escenario();
+    const peon = await llamar('peon', 'existencias_insumos');
+    expect(peon.datos.insumos[0]).not.toHaveProperty('costoPromedio');
+    expect(peon.texto).not.toMatch(/₡/);
+    const dueno = await llamar('dueno', 'existencias_insumos');
+    expect(dueno.datos.insumos.find((i: { insumo: string }) => i.insumo === 'Paca')).toMatchObject({ costoPromedio: 3600, unidad: 'paca' });
+  });
+
+  it('existencias da consumo diario y días que alcanza', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-14' });
+    const paca = (await llamar('peon', 'existencias_insumos', {}, '2026-12-14')).datos.insumos.find((i: { insumo: string }) => i.insumo === 'Paca');
+    expect(paca).toMatchObject({ existencia: 272, consumoDiario: 2, diasQueAlcanza: 136 });
+  });
+
+  it('un insumo nuevo sin unidad: error', async () => {
+    const r = await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Miel', fecha: '2026-12-01', cantidad: 10 });
+    expect(r.error).toBe(true);
+    expect(r.texto).toMatch(/unidad/);
+  });
+
+  it('una receta con un insumo que no existe: error', async () => {
+    const r = await llamar('dueno', 'cambiar_receta_mixer', { vigenteDesde: '2026-12-01', lineas: [{ insumo: 'Miel', cantidadDiaria: 5 }] });
+    expect(r.error).toBe(true);
+    expect(r.texto).toMatch(/No encontré el insumo Miel/);
+  });
+});

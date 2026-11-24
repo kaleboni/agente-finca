@@ -1,0 +1,257 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import { veDinero } from '../auth/permisos.js';
+import { consumoDiarioPromedio, costoPromedio, diasQueAlcanza, existencias, type MovInsumo } from '../calculos/insumos.js';
+import { redondear2 } from '../calculos/numeros.js';
+import { anularMezcla, aplicarRecetasPendientes } from '../dominio/estabulado.js';
+import { ErrorFinca } from '../errores.js';
+import type { Contexto } from '../servidor.js';
+import type { Tx } from '../tipos.js';
+import { agregar, BORRADO, buscarZona, LECTURA, normalizar, REGISTRO, zFecha } from './comun.js';
+import { colones, fecha, numero, tabla } from './formato.js';
+
+const UNIDADES = ['paca', 'kg', 'saco', 'litro', 'unidad'] as const;
+
+interface Insumo {
+  id: string;
+  nombre: string;
+  unidad: string;
+  aviso_dias: number;
+}
+
+async function insumosDe(tx: Tx, empresaId: string): Promise<Insumo[]> {
+  return (await tx.query<Insumo>(`select id, nombre, unidad, aviso_dias from insumos where empresa_id = $1 order by nombre`, [empresaId])).rows;
+}
+
+async function buscarInsumo(tx: Tx, empresaId: string, nombre: string): Promise<Insumo | null> {
+  return (await insumosDe(tx, empresaId)).find((i) => normalizar(i.nombre) === normalizar(nombre)) ?? null;
+}
+
+async function exigirInsumo(tx: Tx, empresaId: string, nombre: string): Promise<Insumo> {
+  const i = await buscarInsumo(tx, empresaId, nombre);
+  if (!i) {
+    const todos = (await insumosDe(tx, empresaId)).map((x) => x.nombre);
+    throw new ErrorFinca(`No encontré el insumo ${nombre}.${todos.length ? ` Insumos: ${todos.join(', ')}.` : ''}`);
+  }
+  return i;
+}
+
+export async function movimientosInsumo(tx: Tx, empresaId: string, insumoId: string): Promise<MovInsumo[]> {
+  return (await tx.query<MovInsumo>(
+    `select fecha, tipo, cantidad from insumo_movimientos where empresa_id = $1 and insumo_id = $2`, [empresaId, insumoId])).rows;
+}
+
+/** Existencia, consumo y días que alcanza de cada insumo (lo usan también los avisos y el resumen). */
+export async function estadoInsumos(tx: Tx, empresaId: string, hoy: string, conCosto: boolean) {
+  const salida = [];
+  for (const i of await insumosDe(tx, empresaId)) {
+    const movs = await movimientosInsumo(tx, empresaId, i.id);
+    const existencia = existencias(movs, hoy);
+    const consumoDiario = consumoDiarioPromedio(movs, hoy);
+    const fila: Record<string, unknown> & { id: string; insumo: string; existencia: number; diasQueAlcanza: number | null; avisoDias: number } = {
+      id: i.id, insumo: i.nombre, unidad: i.unidad, existencia, consumoDiario, diasQueAlcanza: diasQueAlcanza(existencia, consumoDiario), avisoDias: i.aviso_dias,
+    };
+    if (conCosto) {
+      const compras = (await tx.query<{ cantidad: number; costo_unitario: number }>(
+        `select m.cantidad, c.costo_unitario from insumo_compras c join insumo_movimientos m on m.id = c.movimiento_id
+          where c.empresa_id = $1 and m.insumo_id = $2 and m.fecha <= $3`, [empresaId, i.id, hoy])).rows;
+      fila.costoPromedio = costoPromedio(compras.map((c) => ({ cantidad: c.cantidad, costoUnitario: c.costo_unitario })));
+    }
+    salida.push(fila);
+  }
+  return salida;
+}
+
+export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): void {
+  const { empresaId, rol } = ctx.identidad;
+  const dinero = veDinero(rol);
+
+  agregar(server, ctx, 'existencias_insumos', {
+    description: 'Cuánto hay de cada insumo (pacas, coquito, concentrado, miel...), cuánto se gasta por día (promedio de 14 días) y para cuántos días alcanza'
+      + (dinero ? ', con su costo promedio.' : '.'),
+    inputSchema: {},
+    annotations: LECTURA,
+  }, async (_args, tx) => {
+    const insumos = await estadoInsumos(tx, empresaId, ctx.hoy(), dinero);
+    const filas = insumos.map((i) => [
+      i.insumo, `${numero(i.existencia)} ${i.unidad}`, numero(i.consumoDiario as number),
+      i.diasQueAlcanza === null ? 'sin consumo' : `${i.diasQueAlcanza} días`,
+      ...(dinero ? [i.costoPromedio === null ? 'sin costo' : colones(i.costoPromedio as number)] : []),
+    ]);
+    return {
+      texto: tabla(['Insumo', 'Existencia', 'Consumo diario', 'Alcanza', ...(dinero ? ['Costo promedio'] : [])], filas),
+      datos: { insumos: insumos.map(({ id: _id, avisoDias: _a, ...i }) => i) },
+    };
+  });
+
+  agregar(server, ctx, 'registrar_entrada_insumo', {
+    description: 'Registra que entró un insumo a bodega (compra). Si el insumo no existe se crea y hace falta la unidad. '
+      + 'Si no se sabe el costo, se deja sin costo y el costo del estabulado quedará marcado como incompleto.',
+    inputSchema: {
+      insumo: z.string().min(1),
+      unidad: z.enum(UNIDADES).optional().describe('Solo para un insumo nuevo'),
+      fecha: zFecha,
+      cantidad: z.number().positive(),
+      costoUnitario: z.number().positive().optional().describe('₡ por unidad'),
+      proveedor: z.string().optional(),
+      numeroFactura: z.string().optional(),
+    },
+    annotations: REGISTRO,
+  }, async (args: { insumo: string; unidad?: string; fecha: string; cantidad: number; costoUnitario?: number; proveedor?: string; numeroFactura?: string }, tx) => {
+    let insumo = await buscarInsumo(tx, empresaId, args.insumo);
+    if (!insumo) {
+      if (!args.unidad) throw new ErrorFinca(`No existe el insumo ${args.insumo}; diga la unidad (${UNIDADES.join(', ')}) para crearlo.`);
+      insumo = (await tx.query<Insumo>(
+        `insert into insumos (empresa_id, nombre, unidad) values ($1, $2, $3) returning id, nombre, unidad, aviso_dias`,
+        [empresaId, args.insumo.trim(), args.unidad])).rows[0];
+    }
+    const mov = (await tx.query<{ id: string }>(
+      `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad) values ($1, $2, $3, 'entrada', $4) returning id`,
+      [empresaId, insumo.id, args.fecha, args.cantidad])).rows[0].id;
+    if (args.costoUnitario !== undefined) {
+      await tx.query(`insert into insumo_compras (empresa_id, movimiento_id, costo_unitario, proveedor, numero_factura) values ($1, $2, $3, $4, $5)`,
+        [empresaId, mov, args.costoUnitario, args.proveedor ?? null, args.numeroFactura ?? null]);
+    }
+    const existencia = existencias(await movimientosInsumo(tx, empresaId, insumo.id));
+    return {
+      texto: `Entraron ${numero(args.cantidad)} ${insumo.unidad} de ${insumo.nombre} el ${fecha(args.fecha)}`
+        + (args.costoUnitario !== undefined ? ` a ${colones(args.costoUnitario)} cada una` : ' (sin costo)')
+        + `. Hay ${numero(existencia)} ${insumo.unidad}.`,
+      datos: { insumo: insumo.nombre, unidad: insumo.unidad, existencia, sinCosto: args.costoUnitario === undefined },
+    };
+  });
+
+  agregar(server, ctx, 'registrar_salida_insumo', {
+    description: 'Registra que se sacó un insumo de bodega fuera de la receta del mixer (por ejemplo, pacas a un potrero).',
+    inputSchema: { insumo: z.string().min(1), fecha: zFecha, cantidad: z.number().positive(), zona: z.string().optional() },
+    annotations: REGISTRO,
+  }, async (args: { insumo: string; fecha: string; cantidad: number; zona?: string }, tx) => {
+    const insumo = await exigirInsumo(tx, empresaId, args.insumo);
+    const zona = args.zona ? await buscarZona(tx, empresaId, args.zona) : null;
+    await tx.query(
+      `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad, zona_id) values ($1, $2, $3, 'salida', $4, $5)`,
+      [empresaId, insumo.id, args.fecha, args.cantidad, zona?.id ?? null]);
+    const existencia = existencias(await movimientosInsumo(tx, empresaId, insumo.id));
+    return {
+      texto: `Salieron ${numero(args.cantidad)} ${insumo.unidad} de ${insumo.nombre}${zona ? ` a ${zona.nombre}` : ''}. `
+        + `Quedan ${numero(existencia)} ${insumo.unidad}${existencia < 0 ? ' (negativo: falta registrar una entrada o hacer un conteo)' : ''}.`,
+      datos: { insumo: insumo.nombre, existencia },
+    };
+  });
+
+  agregar(server, ctx, 'registrar_conteo_insumo', {
+    description: 'Registra un conteo físico de un insumo: ajusta la existencia a lo contado.',
+    inputSchema: { insumo: z.string().min(1), fecha: zFecha, cantidadContada: z.number().min(0) },
+    annotations: REGISTRO,
+  }, async (args: { insumo: string; fecha: string; cantidadContada: number }, tx) => {
+    const insumo = await exigirInsumo(tx, empresaId, args.insumo);
+    const antes = existencias(await movimientosInsumo(tx, empresaId, insumo.id), args.fecha);
+    const ajuste = redondear2(args.cantidadContada - antes);
+    if (ajuste !== 0) {
+      await tx.query(
+        `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad, nota) values ($1, $2, $3, 'ajuste', $4, 'conteo físico')`,
+        [empresaId, insumo.id, args.fecha, ajuste]);
+    }
+    return {
+      texto: ajuste === 0
+        ? `El conteo de ${insumo.nombre} cuadra: ${numero(antes)} ${insumo.unidad}.`
+        : `Ajusté ${insumo.nombre}: el sistema decía ${numero(antes)} y se contaron ${numero(args.cantidadContada)} (${ajuste > 0 ? '+' : ''}${numero(ajuste)} ${insumo.unidad}).`,
+      datos: { insumo: insumo.nombre, antes, ajuste, existencia: args.cantidadContada },
+    };
+  });
+
+  agregar(server, ctx, 'cambiar_receta_mixer', {
+    description: 'Define la receta diaria del mixer del estabulado desde una fecha (cantidad por día de cada insumo para todo el estabulado). '
+      + 'Reemplaza la receta que empiece ese mismo día.',
+    inputSchema: {
+      vigenteDesde: zFecha,
+      lineas: z.array(z.object({ insumo: z.string().min(1), cantidadDiaria: z.number().positive() })).min(1),
+      nota: z.string().optional(),
+    },
+    annotations: REGISTRO,
+  }, async (args: { vigenteDesde: string; lineas: { insumo: string; cantidadDiaria: number }[]; nota?: string }, tx) => {
+    const insumos = [];
+    for (const l of args.lineas) insumos.push({ insumo: await exigirInsumo(tx, empresaId, l.insumo), cantidadDiaria: l.cantidadDiaria });
+    let recetaId = (await tx.query<{ id: string }>(
+      `select id from recetas where empresa_id = $1 and vigente_desde = $2`, [empresaId, args.vigenteDesde])).rows[0]?.id;
+    if (recetaId) await tx.query(`delete from receta_lineas where empresa_id = $1 and receta_id = $2`, [empresaId, recetaId]);
+    else {
+      recetaId = (await tx.query<{ id: string }>(
+        `insert into recetas (empresa_id, vigente_desde, nota) values ($1, $2, $3) returning id`,
+        [empresaId, args.vigenteDesde, args.nota ?? null])).rows[0].id;
+    }
+    for (const l of insumos) {
+      await tx.query(`insert into receta_lineas (empresa_id, receta_id, insumo_id, cantidad_diaria) values ($1, $2, $3, $4)`,
+        [empresaId, recetaId, l.insumo.id, l.cantidadDiaria]);
+    }
+    const lineas = insumos.map((l) => ({ insumo: l.insumo.nombre, cantidadDiaria: l.cantidadDiaria, unidad: l.insumo.unidad }));
+    return {
+      texto: `Receta del mixer desde el ${fecha(args.vigenteDesde)}:\n\n`
+        + tabla(['Insumo', 'Por día'], lineas.map((l) => [l.insumo, `${numero(l.cantidadDiaria)} ${l.unidad}`])),
+      datos: { recetaId, vigenteDesde: args.vigenteDesde, lineas },
+    };
+  });
+
+  agregar(server, ctx, 'aplicar_recetas_pendientes', {
+    description: 'Descuenta de bodega la receta del mixer de cada día pendiente (hasta hoy o la fecha dada) y reparte su costo entre los animales '
+      + 'que estaban en el estabulado. No duplica días ya aplicados. Lo corre el recordatorio diario.',
+    inputSchema: { hasta: zFecha.optional().describe('Por defecto, hoy') },
+    annotations: REGISTRO,
+  }, async (args: { hasta?: string }, tx) => {
+    const hoy = ctx.hoy();
+    const hasta = args.hasta ?? hoy;
+    if (hasta > hoy) throw new ErrorFinca(`No se puede aplicar la receta a días que no han pasado (${fecha(hasta)}).`);
+    const aplicadas = (await aplicarRecetasPendientes(tx, empresaId, hasta)).map((a) => ({
+      fecha: a.fecha, cabezas: a.cabezas, costoTotal: a.costo.total, incompleto: a.costo.incompleto, sinCosto: a.costo.sinCosto,
+    }));
+    const texto = aplicadas.length
+      ? `Apliqué la receta a ${aplicadas.length} ${aplicadas.length === 1 ? 'día' : 'días'}.\n\n`
+        + tabla(['Fecha', 'Cabezas', 'Costo del día', 'Por cabeza', 'Nota'], aplicadas.map((a) => [
+          fecha(a.fecha), a.cabezas, colones(a.costoTotal), colones(redondear2(a.costoTotal / a.cabezas)),
+          a.incompleto ? `incompleto: sin costo de ${a.sinCosto.join(', ')}` : null]))
+      : 'No había días pendientes (o no había animales en el estabulado).';
+    return { texto, datos: { aplicadas: aplicadas.map(({ sinCosto: _s, ...a }) => a) } };
+  });
+
+  agregar(server, ctx, 'anular_mezcla', {
+    description: 'Anula la mezcla del mixer de un día (por ejemplo, ese día no se dio): devuelve los insumos a bodega y quita el costo de alimento de ese día. '
+      + 'Ese día no se vuelve a aplicar.',
+    inputSchema: { fecha: zFecha },
+    annotations: BORRADO,
+  }, async (args: { fecha: string }, tx) => {
+    if (!(await anularMezcla(tx, empresaId, args.fecha))) throw new ErrorFinca(`No hay mezcla del ${fecha(args.fecha)} para anular.`);
+    return { texto: `Anulé la mezcla del ${fecha(args.fecha)}: los insumos volvieron a bodega y se quitó el costo de ese día.`, datos: { fecha: args.fecha } };
+  });
+
+  agregar(server, ctx, 'costo_estabulado', {
+    description: 'Costo del alimento del estabulado por día: cabezas, costo del día y costo por cabeza, marcando los días con costo incompleto.',
+    inputSchema: { desde: zFecha, hasta: zFecha },
+    annotations: LECTURA,
+  }, async (args: { desde: string; hasta: string }, tx) => {
+    const dias = (await tx.query<{ fecha: string; cabezas: number; sin_costo: string[]; total: number }>(
+      `select m.fecha, m.cabezas, m.sin_costo, coalesce(sum(c.monto), 0) as total
+         from mezclas m left join costos_animal c on c.mezcla_id = m.id
+        where m.empresa_id = $1 and m.fecha between $2 and $3 and m.cabezas > 0
+        group by m.id order by m.fecha`, [empresaId, args.desde, args.hasta])).rows.map((d) => ({
+      fecha: d.fecha,
+      cabezas: d.cabezas,
+      costoTotal: redondear2(d.total),
+      costoPorCabeza: redondear2(d.total / d.cabezas),
+      incompleto: d.sin_costo.length > 0,
+      sinCosto: d.sin_costo,
+    }));
+    const total = redondear2(dias.reduce((s, d) => s + d.costoTotal, 0));
+    const cabezaDias = dias.reduce((s, d) => s + d.cabezas, 0);
+    const promedioPorCabezaDia = cabezaDias ? redondear2(total / cabezaDias) : null;
+    const incompletos = dias.filter((d) => d.incompleto);
+    const texto = [
+      `Estabulado del ${fecha(args.desde)} al ${fecha(args.hasta)}: ${colones(total)}`
+        + (promedioPorCabezaDia !== null ? ` · ${colones(promedioPorCabezaDia)} por cabeza por día` : ''),
+      '',
+      tabla(['Fecha', 'Cabezas', 'Costo del día', 'Por cabeza', 'Nota'], dias.map((d) => [
+        fecha(d.fecha), d.cabezas, colones(d.costoTotal), colones(d.costoPorCabeza), d.incompleto ? `incompleto: sin costo de ${d.sinCosto.join(', ')}` : null])),
+      ...(incompletos.length ? ['', `Ojo: ${incompletos.length} ${incompletos.length === 1 ? 'día tiene' : 'días tienen'} costo incompleto; anote lo que costaron esos insumos.`] : []),
+    ].join('\n');
+    return { texto, datos: { dias, total, promedioPorCabezaDia } };
+  });
+}
