@@ -2,6 +2,9 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { documentoVisible, guardarDocumento, listarDocumentos, TIPOS_SUBIDA } from '../dominio/documentos.js';
 import { hojasDe, SIN_DATOS, type Exportacion } from '../documentos/exportaciones.js';
+import { slugFinca } from '../documentos/nombres.js';
+import { MIME_PDF } from '../documentos/pdf.js';
+import { pdfCompra, pdfEstadoFinca, pdfInventario } from '../documentos/reportes.js';
 import { armarXlsx, MIME_XLSX } from '../documentos/xlsx.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
@@ -18,10 +21,6 @@ const TIPOS_GENERADOS = ['excel_ingreso', 'excel_gastos', 'excel_ventas', 'excel
   'pdf_compra', 'pdf_estado_finca', 'pdf_inventario'] as const;
 type TipoGenerado = (typeof TIPOS_GENERADOS)[number];
 const VEN_DINERO = ['dueno', 'administrador', 'contador'];
-
-/** "Finca Doña Ana" → "finca-dona-ana" (para el nombre del archivo). */
-export const slugFinca = (nombre: string) =>
-  nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'finca';
 
 /** Documentos para el agente: buscar, clasificar y generar (Excel y PDF). */
 export function registrarHerramientasDocumentos(server: McpServer, ctx: Contexto): void {
@@ -50,8 +49,13 @@ export function registrarHerramientasDocumentos(server: McpServer, ctx: Contexto
       archivo = {
         nombre: `${slugFinca(finca)}_${exp === 'todo' ? 'completo' : exp}_${dia}.xlsx`, bytes: armarXlsx(hojas, finca), mime: MIME_XLSX, dinero: true,
       };
+    } else if (args.tipo === 'pdf_compra') {
+      if (!args.numeroFactura?.trim()) throw new ErrorFinca('Diga el número de factura de la compra.');
+      archivo = { ...(await pdfCompra(tx, empresaId, args.numeroFactura)), mime: MIME_PDF, dinero: true };
+    } else if (args.tipo === 'pdf_estado_finca') {
+      archivo = { ...(await pdfEstadoFinca(tx, empresaId, ctx.hoy(), veDinero)), mime: MIME_PDF };
     } else {
-      return { texto: 'Ese documento llega en el siguiente paso.', datos: { documentoId: null } };
+      archivo = { ...(await pdfInventario(tx, empresaId, ctx.hoy())), mime: MIME_PDF, dinero: false };
     }
     const d = await guardarDocumento(tx, ctx.almacen, {
       empresaId, origen: 'generado', tipo: 'reporte', nombre: archivo.nombre, bytes: archivo.bytes, mime: archivo.mime, dinero: archivo.dinero,
