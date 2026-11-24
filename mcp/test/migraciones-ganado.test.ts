@@ -59,6 +59,18 @@ describe('tablas de ganado', () => {
     await expect(moverComo(IDS.contador, IDS.biv, id, null)).rejects.toThrow(/row-level security/);
   });
 
+  it('el peón agrega movimientos pero no los edita ni los borra', async () => {
+    const id = await altaAnimal(IDS.dueno, { arete: 'A1' });
+    await moverComo(IDS.peon, IDS.biv, id, null);
+    await como(IDS.peon, (tx) => tx.query(`update movimientos set fecha = '2026-12-01'`));
+    await como(IDS.peon, (tx) => tx.query(`delete from movimientos`));
+    const fechas = await como(IDS.peon, async (tx) =>
+      (await tx.query<{ fecha: string }>(`select fecha from movimientos`)).rows.map((f) => f.fecha));
+    expect(fechas).toEqual(['2026-11-02']);
+    await como(IDS.admin, (tx) => tx.query(`delete from movimientos`));
+    expect(await contar(IDS.peon, 'movimientos')).toBe(0);
+  });
+
   it('el peón no borra animales', async () => {
     const id = await altaAnimal(IDS.dueno, { arete: 'A1' });
     await como(IDS.peon, (tx) => tx.query(`delete from animales where id = $1`, [id]));
@@ -103,6 +115,29 @@ describe('tablas de ganado', () => {
     expect(filas).toHaveLength(1);
     expect(filas[0]).toMatchObject({ accion: 'INSERT', usuario_id: IDS.peon, canal: 'prueba' });
     expect(await contar(IDS.peon, 'auditoria')).toBe(0);
+  });
+
+  it('el peón solo cambia estado (a muerto) y observaciones de un animal', async () => {
+    const id = await altaAnimal(IDS.dueno, { arete: 'A1' });
+    await expect(como(IDS.peon, (tx) => tx.query(`update animales set peso_ingreso_kg = 500 where id = $1`, [id])))
+      .rejects.toThrow(/Solo el dueño o el administrador/);
+    await expect(como(IDS.peon, (tx) => tx.query(`update animales set estado = 'vendido' where id = $1`, [id])))
+      .rejects.toThrow(/Solo el dueño o el administrador/);
+    await como(IDS.peon, (tx) => tx.query(`update animales set estado = 'muerto', obs = 'rayo' where id = $1`, [id]));
+    await como(IDS.admin, (tx) => tx.query(`update animales set peso_ingreso_kg = 310, estado = 'en_finca' where id = $1`, [id]));
+  });
+
+  it('nadie falsea quién creó un registro ni lo cambia después', async () => {
+    const id = await altaAnimal(IDS.dueno, { arete: 'A1' });
+    const mov = await como(IDS.peon, async (tx) => (await tx.query<{ id: string }>(
+      `insert into movimientos (empresa_id, animal_id, fecha, motivo, creado_por, canal, creado_en)
+       values ($1, $2, '2026-11-02', 'traslado', $3, 'app', '2020-01-01') returning id`, [IDS.biv, id, IDS.dueno])).rows[0].id);
+    await como(IDS.dueno, (tx) => tx.query(
+      `update movimientos set creado_por = $2, canal = 'whatsapp', fecha = '2026-11-03' where id = $1`, [mov, IDS.admin]));
+    const f = await db.transaccion(async (tx) => (await tx.query<{ creado_por: string; canal: string; creado_en: string; fecha: string }>(
+      `select creado_por, canal, creado_en, fecha from movimientos where id = $1`, [mov])).rows[0]);
+    expect(f).toMatchObject({ creado_por: IDS.peon, canal: 'prueba', fecha: '2026-11-03' });
+    expect(f.creado_en.startsWith('2020')).toBe(false);
   });
 
   it('columnas comunes: quién lo creó y por qué canal', async () => {

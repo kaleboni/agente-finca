@@ -1,30 +1,54 @@
 -- Ganado: zonas, compras, animales, movimientos, pesas y muertes.
 
+-- Sella las columnas comunes: al crear, quién, cuándo y por qué canal los pone la base (no el cliente);
+-- al editar, id, empresa, quién, cuándo y canal no cambian. Sin usuario (tareas del sistema, migración) respeta lo que venga.
+create function sellar() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then
+    if auth.uid() is not null then
+      new.creado_por := auth.uid();
+      new.creado_en := clock_timestamp();
+      new.canal := coalesce(nullif(current_setting('app.canal', true), ''), 'sistema');
+    end if;
+  else
+    new.id := old.id;
+    new.empresa_id := old.empresa_id;
+    new.creado_por := old.creado_por;
+    new.creado_en := old.creado_en;
+    new.canal := old.canal;
+  end if;
+  return new;
+end $$;
+
 -- Ayudantes para las tablas de negocio (los usan también las migraciones siguientes).
--- RLS, permisos explícitos y el disparador de auditoría.
+-- RLS, permisos explícitos, sello de columnas comunes y el disparador de auditoría.
 create function preparar_tabla(t text) returns void
 language plpgsql as $$
 begin
   execute format('alter table %I enable row level security', t);
   execute format('revoke all on %I from anon, authenticated', t);
   execute format('grant select, insert, update, delete on %I to authenticated', t);
+  execute format('create trigger %I before insert or update on %I for each row execute function sellar()',
+    t || '_sellar', t);
   execute format('create trigger %I after insert or update or delete on %I for each row execute function auditar()',
     t || '_auditar', t);
 end $$;
 
 -- Políticas por puesto: `ver` decide quién lee; `escribir` quién agrega, edita y borra;
--- `editar` (opcional) reemplaza a `escribir` solo para editar.
-create function politicas(t text, ver text, escribir text, editar text default null) returns void
+-- `editar` y `agregar` (opcionales) reemplazan a `escribir` solo para editar o solo para agregar.
+create function politicas(t text, ver text, escribir text, editar text default null, agregar text default null) returns void
 language plpgsql as $$
 begin
   execute format('create policy %I on %I for select to authenticated using (%s(empresa_id))', t || '_ver', t, ver);
-  execute format('create policy %I on %I for insert to authenticated with check (%s(empresa_id))', t || '_agregar', t, escribir);
+  execute format('create policy %I on %I for insert to authenticated with check (%s(empresa_id))',
+    t || '_agregar', t, coalesce(agregar, escribir));
   execute format('create policy %I on %I for update to authenticated using (%s(empresa_id)) with check (%s(empresa_id))',
     t || '_editar', t, coalesce(editar, escribir), coalesce(editar, escribir));
   execute format('create policy %I on %I for delete to authenticated using (%s(empresa_id))', t || '_borrar', t, escribir);
 end $$;
 
-revoke all on function preparar_tabla(text), politicas(text, text, text, text) from public, anon, authenticated;
+revoke all on function preparar_tabla(text), politicas(text, text, text, text, text) from public, anon, authenticated;
 
 -- Columnas comunes de toda tabla de negocio:
 --   id, empresa_id, creado_por, creado_en (clock_timestamp para ordenar lo hecho en una misma transacción),
@@ -172,8 +196,28 @@ select preparar_tabla(t) from unnest(array[
 select politicas('zonas', 'es_miembro', 'administra');
 select politicas('compras', 'es_miembro', 'administra');
 select politicas('animales', 'es_miembro', 'administra', editar => 'opera');
+
+-- El peón puede editar un animal (para marcar una muerte), pero solo `estado` (a 'muerto') y `obs`.
+-- El resto (arete, pesos, fechas, compra...) solo el dueño o el administrador.
+-- Corre después de `animales_sellar` (los disparadores van en orden alfabético).
+create function animales_solo_admin() returns trigger
+language plpgsql as $$
+begin
+  if auth.uid() is not null and not administra(new.empresa_id) then
+    if (to_jsonb(new) - array['estado', 'obs']) is distinct from (to_jsonb(old) - array['estado', 'obs'])
+       or (new.estado is distinct from old.estado and new.estado <> 'muerto') then
+      raise exception 'Solo el dueño o el administrador pueden cambiar ese dato del animal.'
+        using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end $$;
+
+create trigger animales_solo_admin before update on animales
+  for each row execute function animales_solo_admin();
 select politicas('compra_lineas', 've_dinero', 'administra');
-select politicas('movimientos', 'es_miembro', 'opera');
-select politicas('pesajes', 'es_miembro', 'opera');
-select politicas('pesaje_lineas', 'es_miembro', 'opera');
-select politicas('defunciones', 'es_miembro', 'opera');
+-- El peón agrega movimientos, pesas y muertes; corregir o borrar es del dueño o el administrador.
+select politicas('movimientos', 'es_miembro', 'administra', agregar => 'opera');
+select politicas('pesajes', 'es_miembro', 'administra', agregar => 'opera');
+select politicas('pesaje_lineas', 'es_miembro', 'administra', agregar => 'opera');
+select politicas('defunciones', 'es_miembro', 'administra', agregar => 'opera');

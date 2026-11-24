@@ -54,6 +54,28 @@ describe('tablas de insumos', () => {
       [IDS.biv, paca]));
   });
 
+  it('el peón no registra entradas ni toca las que tienen costo', async () => {
+    await expect(como(IDS.peon, (tx) => tx.query(
+      `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad) values ($1, $2, '2026-12-02', 'entrada', 5)`,
+      [IDS.biv, paca]))).rejects.toThrow(/row-level security/);
+    await como(IDS.peon, (tx) => tx.query(`update insumo_movimientos set cantidad = 1 where id = $1`, [entrada]));
+    await como(IDS.peon, (tx) => tx.query(`delete from insumo_movimientos where id = $1`, [entrada]));
+    const f = await db.transaccion(async (tx) => (await tx.query<{ cantidad: number }>(
+      `select cantidad from insumo_movimientos where id = $1`, [entrada])).rows[0]);
+    expect(f.cantidad).toBe(300);
+    expect(await contar(IDS.contador, 'insumo_compras')).toBe(1);
+  });
+
+  it('el peón registra salidas sueltas pero no salidas de una mezcla', async () => {
+    const m = await mezcla('2026-12-01');
+    await expect(como(IDS.peon, (tx) => tx.query(
+      `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad, mezcla_id) values ($1, $2, '2026-12-01', 'salida', 2, $3)`,
+      [IDS.biv, paca, m]))).rejects.toThrow(/row-level security/);
+    await como(IDS.peon, (tx) => tx.query(
+      `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad) values ($1, $2, '2026-12-01', 'ajuste', -3)`,
+      [IDS.biv, paca]));
+  });
+
   it('el peón no crea recetas ni registra costos', async () => {
     await expect(como(IDS.peon, (tx) =>
       tx.query(`insert into recetas (empresa_id, vigente_desde) values ($1, '2026-12-01')`, [IDS.biv])))

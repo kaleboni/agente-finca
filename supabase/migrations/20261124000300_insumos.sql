@@ -99,5 +99,10 @@ select politicas('insumos', 'es_miembro', 'administra');
 select politicas('recetas', 'es_miembro', 'administra');
 select politicas('receta_lineas', 'es_miembro', 'administra');
 select politicas('mezclas', 'es_miembro', 'administra');
-select politicas('insumo_movimientos', 'es_miembro', 'opera');
+-- El peón agrega salidas sueltas y conteos (ajustes). Entradas, salidas de una mezcla, correcciones y borrados
+-- son del dueño o el administrador: una entrada lleva su costo y borrarla borraría la compra.
+select politicas('insumo_movimientos', 'es_miembro', 'administra');
+drop policy insumo_movimientos_agregar on insumo_movimientos;
+create policy insumo_movimientos_agregar on insumo_movimientos for insert to authenticated
+  with check (administra(empresa_id) or (opera(empresa_id) and tipo in ('salida', 'ajuste') and mezcla_id is null));
 select politicas('insumo_compras', 've_dinero', 'administra');
