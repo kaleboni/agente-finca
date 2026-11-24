@@ -1,0 +1,106 @@
+/**
+ * Sesión de la app. Con VITE_SUPABASE_URL entra con Supabase Auth (correo y clave, por su API REST:
+ * mismo resultado que signInWithPassword sin cargar el SDK entero en el teléfono). Sin ella, entrada de
+ * desarrollo del MCP: solo el correo de un usuario de prueba.
+ */
+export interface SesionApp {
+  token: string;
+  email: string;
+  usuarioId: string;
+}
+
+interface Renovacion {
+  refresh: string;
+  venceEn: number; // ms desde 1970
+}
+
+const CLAVE_SESION = 'finca.sesion';
+const CLAVE_RENOVAR = 'finca.renovar';
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+const SUPABASE_ANON = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '';
+
+export const conSupabase = (): boolean => Boolean(SUPABASE_URL);
+
+function guardar(s: SesionApp, r?: Renovacion): void {
+  try {
+    localStorage.setItem(CLAVE_SESION, JSON.stringify(s));
+    if (r) localStorage.setItem(CLAVE_RENOVAR, JSON.stringify(r));
+  } catch {
+    // Sin almacenamiento (modo privado): la sesión dura lo que la pestaña.
+  }
+}
+
+function leerJson<T>(clave: string): T | null {
+  try {
+    const v = localStorage.getItem(clave);
+    return v ? (JSON.parse(v) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function mensajeDeError(r: Response, porDefecto: string): Promise<string> {
+  const cuerpo = (await r.json().catch(() => null)) as { error?: string; error_description?: string; msg?: string } | null;
+  return cuerpo?.error_description ?? cuerpo?.msg ?? cuerpo?.error ?? porDefecto;
+}
+
+async function tokenSupabase(grant: 'password' | 'refresh_token', cuerpo: Record<string, string>) {
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=${grant}`, {
+    method: 'POST',
+    headers: { apikey: SUPABASE_ANON, 'Content-Type': 'application/json' },
+    body: JSON.stringify(cuerpo),
+  });
+  if (!r.ok) throw new Error(grant === 'password' ? 'El correo o la clave no coinciden.' : 'Su sesión venció. Vuelva a entrar.');
+  return (await r.json()) as { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email?: string } };
+}
+
+export async function entrar(email: string, clave: string): Promise<SesionApp> {
+  const correo = email.trim().toLowerCase();
+  if (!correo) throw new Error('Escriba su correo.');
+  if (conSupabase()) {
+    const t = await tokenSupabase('password', { email: correo, password: clave });
+    const s = { token: t.access_token, email: correo, usuarioId: t.user.id };
+    guardar(s, { refresh: t.refresh_token, venceEn: t.expires_at * 1000 });
+    return s;
+  }
+  const r = await fetch('/api/dev/entrar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: correo }),
+  });
+  if (!r.ok) throw new Error(await mensajeDeError(r, 'No se pudo entrar.'));
+  const { token, usuarioId } = (await r.json()) as { token: string; usuarioId: string };
+  const s = { token, email: correo, usuarioId };
+  guardar(s);
+  return s;
+}
+
+export function sesionGuardada(): SesionApp | null {
+  return leerJson<SesionApp>(CLAVE_SESION);
+}
+
+export function salir(): void {
+  try {
+    localStorage.removeItem(CLAVE_SESION);
+    localStorage.removeItem(CLAVE_RENOVAR);
+    localStorage.removeItem('finca.empresa');
+  } catch {
+    // nada que borrar
+  }
+}
+
+/** El token para la próxima llamada: con Supabase lo renueva si vence en menos de un minuto. */
+export async function tokenVigente(): Promise<string> {
+  const s = sesionGuardada();
+  if (!s) throw new Error('Su sesión venció. Vuelva a entrar.');
+  const r = leerJson<Renovacion>(CLAVE_RENOVAR);
+  if (!conSupabase() || !r || r.venceEn - Date.now() > 60_000) return s.token;
+  try {
+    const t = await tokenSupabase('refresh_token', { refresh_token: r.refresh });
+    guardar({ ...s, token: t.access_token }, { refresh: t.refresh_token, venceEn: t.expires_at * 1000 });
+    return t.access_token;
+  } catch (e) {
+    salir();
+    throw e;
+  }
+}
