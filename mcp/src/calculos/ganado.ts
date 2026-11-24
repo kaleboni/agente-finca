@@ -1,6 +1,6 @@
 import { redondear2 } from './numeros.js';
 
-/** Un movimiento de un animal. `zonaDestinoId` nulo = salió de la finca (venta o muerte). */
+/** Un movimiento de un animal. `zonaDestinoId` nulo = sin zona; con motivo venta o muerte, salió de la finca. */
 export interface Mov {
   animalId: string;
   fecha: string;
@@ -8,7 +8,11 @@ export interface Mov {
   orden: string;
   zonaOrigenId: string | null;
   zonaDestinoId: string | null;
+  motivo?: 'ingreso' | 'traslado' | 'venta' | 'muerte';
 }
+
+/** Una venta o una muerte es definitiva: lo que se anote después para ese animal no lo devuelve a ninguna zona. */
+const esSalida = (m: Mov) => m.motivo === 'venta' || m.motivo === 'muerte';
 
 const DIA_MS = 86_400_000;
 const ms = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
@@ -27,7 +31,12 @@ function ordenados(movs: Mov[], hasta?: string): Mov[] {
 /** Dónde está cada animal (hasta la fecha dada, incluida). `null` = fuera de la finca. */
 export function ubicacionActual(movs: Mov[], hasta?: string): Map<string, string | null> {
   const donde = new Map<string, string | null>();
-  for (const m of ordenados(movs, hasta)) donde.set(m.animalId, m.zonaDestinoId);
+  const salidos = new Set<string>();
+  for (const m of ordenados(movs, hasta)) {
+    if (salidos.has(m.animalId)) continue;
+    donde.set(m.animalId, esSalida(m) ? null : m.zonaDestinoId);
+    if (esSalida(m)) salidos.add(m.animalId);
+  }
   return donde;
 }
 
@@ -58,10 +67,14 @@ export function estadoZonas(movs: Mov[], zonaIds: string[], hoy: string): Estado
     if (antes === 0 && despues > 0) ocupadaDesde.set(zona, fecha);
     if (antes > 0 && despues === 0) libreDesde.set(zona, fecha);
   };
+  const salidos = new Set<string>();
   for (const m of ordenados(movs, hoy)) {
+    if (salidos.has(m.animalId)) continue;
+    const destino = esSalida(m) ? null : m.zonaDestinoId;
     sumar(donde.get(m.animalId) ?? null, -1, m.fecha);
-    sumar(m.zonaDestinoId, 1, m.fecha);
-    donde.set(m.animalId, m.zonaDestinoId);
+    sumar(destino, 1, m.fecha);
+    donde.set(m.animalId, destino);
+    if (esSalida(m)) salidos.add(m.animalId);
   }
   return zonaIds.map((zonaId) => {
     const n = cabezas.get(zonaId) ?? 0;

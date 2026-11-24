@@ -8,7 +8,7 @@ import { cargarLotes, ventasLiquidadas, type LoteCargado } from '../dominio/vent
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
-import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, REGISTRO, zFecha } from './comun.js';
+import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
 import { colones, fecha, kg, tabla } from './formato.js';
 
 const CATEGORIAS = ['paca', 'alimento', 'empleado', 'veterinario', 'combustible', 'mantenimiento', 'otro'] as const;
@@ -176,7 +176,11 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
         const a = await buscarAnimalPorArete(tx, empresaId, v.arete);
         if (a.estado !== 'en_finca') problemas.push(`${v.arete} no está en finca`);
         else if (args.fecha < a.fecha_ingreso) problemas.push(`la fecha es anterior al ingreso de ${v.arete}`);
-        else elegidos.push({ id: a.id, arete: a.arete, tipo: a.tipo, ingreso: a.fecha_ingreso });
+        else {
+          const tarde = await salidaAntesDeTiempo(tx, empresaId, a.id, args.fecha);
+          if (tarde) problemas.push(`${v.arete}: ${tarde}`);
+          else elegidos.push({ id: a.id, arete: a.arete, tipo: a.tipo, ingreso: a.fecha_ingreso });
+        }
       } catch (e) {
         problemas.push((e as Error).message.replace(/\.$/, ''));
       }

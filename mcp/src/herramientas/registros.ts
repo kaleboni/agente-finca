@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
-import { agregar, BORRADO, LECTURA, REGISTRO, zFecha } from './comun.js';
+import { agregar, BORRADO, LECTURA, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
 import { fecha, tabla } from './formato.js';
 
 /** Tablas y columnas que se pueden corregir. Cualquier otra cosa se rechaza. */
@@ -53,6 +53,20 @@ async function devolverAFinca(tx: Tx, empresaId: string, animalId: string, motiv
   await tx.query(`update animales set estado = 'en_finca' where empresa_id = $1 and id = $2`, [empresaId, animalId]);
 }
 
+/** Al corregir la fecha de una muerte o de un lote, la salida de cada animal se corre a esa fecha (validada como al registrarla). */
+async function moverSalida(tx: Tx, empresaId: string, animales: string[], nueva: string, motivo: 'venta' | 'muerte'): Promise<void> {
+  const problemas: string[] = [];
+  for (const id of animales) {
+    const a = (await tx.query<{ arete: string; fecha_ingreso: string }>(
+      `select arete, fecha_ingreso from animales where empresa_id = $1 and id = $2`, [empresaId, id])).rows[0];
+    if (nueva < a.fecha_ingreso) problemas.push(`${a.arete}: la fecha es anterior a su ingreso`);
+    const tarde = await salidaAntesDeTiempo(tx, empresaId, id, nueva);
+    if (tarde) problemas.push(`${a.arete}: ${tarde}`);
+  }
+  if (problemas.length) throw new ErrorFinca(`No se cambió la fecha: ${problemas.join('; ')}.`);
+  await tx.query(`update movimientos set fecha = $3 where empresa_id = $1 and animal_id = any($2) and motivo = $4`, [empresaId, animales, nueva, motivo]);
+}
+
 type Cambio = { antes: unknown; despues: unknown };
 
 function diferencias(antes: Record<string, unknown> | null, despues: Record<string, unknown> | null): Record<string, Cambio> {
@@ -88,6 +102,14 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
     const malas = claves.filter((c) => !cols.includes(c));
     if (malas.length) throw new ErrorFinca(`No se puede cambiar ${malas.join(', ')} en ${args.tabla}. Columnas que sí: ${cols.join(', ')}.`);
     const antes = await existe(tx, empresaId, args.tabla, args.id, claves);
+    if (args.tabla === 'defunciones' && claves.includes('fecha')) {
+      const d = await existe(tx, empresaId, 'defunciones', args.id, ['animal_id']);
+      await moverSalida(tx, empresaId, [d.animal_id as string], String(args.cambios.fecha), 'muerte');
+    }
+    if (args.tabla === 'ventas_lotes' && claves.includes('fecha')) {
+      const animales = (await tx.query<{ animal_id: string }>(`select animal_id from ventas where empresa_id = $1 and lote_id = $2`, [empresaId, args.id])).rows;
+      await moverSalida(tx, empresaId, animales.map((a) => a.animal_id), String(args.cambios.fecha), 'venta');
+    }
     if (args.tabla === 'compra_lineas') {
       // En una sola sentencia, para que el historial muestre el cambio y el total recalculado juntos.
       await tx.query(

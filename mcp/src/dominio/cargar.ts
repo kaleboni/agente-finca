@@ -3,9 +3,11 @@ import { diasEntre, gananciaPeso, ubicacionActual, type Ganancia, type Mov } fro
 import type { Tx } from '../tipos.js';
 
 export async function cargarMovimientos(tx: Tx, empresaId: string): Promise<Mov[]> {
-  const filas = (await tx.query<{ animal_id: string; fecha: string; creado_en: string; zona_origen_id: string | null; zona_destino_id: string | null }>(
-    `select animal_id, fecha, creado_en, zona_origen_id, zona_destino_id from movimientos where empresa_id = $1`, [empresaId])).rows;
-  return filas.map((f) => ({ animalId: f.animal_id, fecha: f.fecha, orden: f.creado_en, zonaOrigenId: f.zona_origen_id, zonaDestinoId: f.zona_destino_id }));
+  const filas = (await tx.query<{ animal_id: string; fecha: string; creado_en: string; zona_origen_id: string | null; zona_destino_id: string | null; motivo: Mov['motivo'] }>(
+    `select animal_id, fecha, creado_en, zona_origen_id, zona_destino_id, motivo from movimientos where empresa_id = $1`, [empresaId])).rows;
+  return filas.map((f) => ({
+    animalId: f.animal_id, fecha: f.fecha, orden: f.creado_en, zonaOrigenId: f.zona_origen_id, zonaDestinoId: f.zona_destino_id, motivo: f.motivo,
+  }));
 }
 
 export async function cargarPreciosMercado(tx: Tx, empresaId: string): Promise<PrecioMercado[]> {
@@ -44,7 +46,7 @@ export async function cargarAnimales(tx: Tx, empresaId: string, conDinero: boole
   const donde = ubicacionActual(movs, hoy);
   const salida = new Map<string, string>();
   for (const m of movs) {
-    if (m.zonaDestinoId === null && m.fecha <= hoy && (salida.get(m.animalId) ?? '') < m.fecha) salida.set(m.animalId, m.fecha);
+    if ((m.motivo === 'venta' || m.motivo === 'muerte') && m.fecha <= hoy && (salida.get(m.animalId) ?? '') < m.fecha) salida.set(m.animalId, m.fecha);
   }
   const pesas = new Map<string, { fecha: string; pesoKg: number }[]>();
   for (const p of (await tx.query<{ animal_id: string; fecha: string; peso_kg: number }>(

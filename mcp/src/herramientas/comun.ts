@@ -82,6 +82,22 @@ export async function buscarAnimalPorArete(tx: Tx, empresaId: string, arete: str
   return f;
 }
 
+/** El último movimiento del animal que no es su salida (venta o muerte): una salida no puede ir antes que él. */
+export async function ultimoMovimiento(tx: Tx, empresaId: string, animalId: string): Promise<{ fecha: string; zona: string | null } | null> {
+  return (await tx.query<{ fecha: string; zona: string | null }>(
+    `select m.fecha, z.nombre as zona from movimientos m left join zonas z on z.id = m.zona_destino_id
+      where m.empresa_id = $1 and m.animal_id = $2 and m.motivo not in ('venta', 'muerte')
+      order by m.fecha desc, m.creado_en desc limit 1`, [empresaId, animalId])).rows[0] ?? null;
+}
+
+/** Texto del error cuando una salida va antes del último movimiento; null si la fecha sirve. */
+export async function salidaAntesDeTiempo(tx: Tx, empresaId: string, animalId: string, fechaSalida: string): Promise<string | null> {
+  const u = await ultimoMovimiento(tx, empresaId, animalId);
+  if (!u || fechaSalida >= u.fecha) return null;
+  const [a, m, d] = u.fecha.split('-');
+  return `la fecha es anterior a su último movimiento (${d}/${m}/${a}${u.zona ? `, a ${u.zona}` : ''})`;
+}
+
 export interface ZonaBuscada {
   id: string;
   nombre: string;

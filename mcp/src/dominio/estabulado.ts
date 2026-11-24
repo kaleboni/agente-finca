@@ -13,7 +13,7 @@ async function animalesEstabulados(tx: Tx, empresaId: string) {
     `select id from zonas where empresa_id = $1 and tipo = 'estabulado'`, [empresaId])).rows.map((z) => z.id));
   const movs = await cargarMovimientos(tx, empresaId);
   const salida = new Map<string, string>();
-  for (const m of movs) if (m.zonaDestinoId === null && (salida.get(m.animalId) ?? '') < m.fecha) salida.set(m.animalId, m.fecha);
+  for (const m of movs) if ((m.motivo === 'venta' || m.motivo === 'muerte') && (salida.get(m.animalId) ?? '') < m.fecha) salida.set(m.animalId, m.fecha);
   const fueraSinSalida = new Set((await tx.query<{ id: string }>(
     `select id from animales where empresa_id = $1 and estado <> 'en_finca'`, [empresaId])).rows
     .map((a) => a.id).filter((id) => !salida.has(id)));

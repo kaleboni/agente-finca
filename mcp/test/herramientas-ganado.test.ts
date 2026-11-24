@@ -138,6 +138,16 @@ describe('registros de ganado', () => {
     expect(r.datos.perdida).toBe(455000);
   });
 
+  it('una muerte con fecha anterior a su último movimiento se rechaza', async () => {
+    await compraCanas();
+    await llamar('peon', 'mover_animales', { aretes: ['T2'], zona: 'Estabulado', fecha: '2026-12-10' });
+    const r = await llamar('peon', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-08' });
+    expect(r.error).toBe(true);
+    expect(r.texto).toMatch(/anterior a su último movimiento \(10\/12\/2026, a Estabulado\)/);
+    expect(await cabezasEn('Estabulado')).toBe(1);
+    expect((await llamar('peon', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-10' })).error).toBe(false);
+  });
+
   it('un animal muerto no se puede volver a matar ni mover', async () => {
     await compraCanas();
     await llamar('peon', 'registrar_muerte', { arete: 'T1', fecha: '2026-12-01' });

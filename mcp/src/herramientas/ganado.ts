@@ -7,7 +7,7 @@ import { cargarAnimales, cargarMovimientos, type AnimalCargado } from '../domini
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
-import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, REGISTRO, zFecha } from './comun.js';
+import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
 import { colones, fecha, kg, numero, tabla } from './formato.js';
 
 const ESTADOS = ['en_finca', 'vendido', 'muerto'] as const;
@@ -252,6 +252,8 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     const a = await buscarAnimalPorArete(tx, empresaId, args.arete);
     if (a.estado !== 'en_finca') throw new ErrorFinca(`${args.arete} no está en finca.`);
     if (args.fecha < a.fecha_ingreso) throw new ErrorFinca(`La fecha es anterior al ingreso de ${args.arete} (${fecha(a.fecha_ingreso)}).`);
+    const tarde = await salidaAntesDeTiempo(tx, empresaId, a.id, args.fecha);
+    if (tarde) throw new ErrorFinca(`No se guardó la muerte de ${args.arete}: ${tarde}.`);
     const zonaActual = ubicacionActual(await cargarMovimientos(tx, empresaId)).get(a.id) ?? null;
     await tx.query(`insert into defunciones (empresa_id, animal_id, fecha, lugar, motivo, obs) values ($1, $2, $3, $4, $5, $6)`,
       [empresaId, a.id, args.fecha, args.lugar ?? null, args.motivo ?? null, args.obs ?? null]);

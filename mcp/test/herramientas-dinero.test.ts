@@ -137,6 +137,15 @@ describe('ventas', () => {
     expect(r.texto).toMatch(/T1 no está en finca/);
   });
 
+  it('una venta con fecha anterior al último movimiento del animal se rechaza', async () => {
+    const t1 = await sembrarAnimal(db, { arete: 'T1', zona: 'Bajo 1', fecha: '2026-11-01' });
+    const { moverEnBase } = await import('./ayuda/db.js');
+    await moverEnBase(db, t1, 'Bajo 2', '2026-12-10');
+    const r = await llamar('admin', 'crear_lote_venta', { fecha: '2026-12-05', subasta: 'Cañas', comisionPct: 3.5, animales: [{ arete: 'T1', pesoKg: 320, precioKg: 1400 }] });
+    expect(r.error).toBe(true);
+    expect(r.texto).toMatch(/T1: la fecha es anterior a su último movimiento/);
+  });
+
   it('liquidación recalcula el neto', async () => {
     await sembrarAnimal(db, { arete: 'T1', zona: 'Bajo 1', precioKg: 1500, pesoKg: 400 });
     await sembrarAnimal(db, { arete: 'T2', zona: 'Bajo 1', precioKg: 1625, pesoKg: 400 });

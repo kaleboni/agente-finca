@@ -55,6 +55,15 @@ describe('cálculos de ganado', () => {
     expect(animalesEnZona(movs, 'panama', '2026-03-01')).toEqual([]);
   });
 
+  it('una salida es definitiva aunque después haya un traslado con fecha mayor', () => {
+    const movs = [ingreso('A1', 'panama', '2026-02-01'), traslado('A1', 'panama', 'estab', '2026-03-10'),
+      { ...traslado('A1', 'panama', null, '2026-03-08'), motivo: 'muerte' as const }];
+    expect(ubicacionActual(movs).get('A1')).toBeNull();
+    expect(ubicacionActual(movs, '2026-03-09').get('A1')).toBeNull();
+    expect(estadoZonas(movs, ['estab', 'panama'], '2026-03-20').map((z) => z.cabezas)).toEqual([0, 0]);
+    expect(animalesEnZona(movs, 'estab', '2026-03-15')).toEqual([]);
+  });
+
   it('época por región', () => {
     expect(epoca('pacifico_norte', '2027-01-15')).toBe('seca');
     expect(epoca('pacifico_norte', '2026-12-01')).toBe('seca');

@@ -88,6 +88,34 @@ describe('editar y eliminar', () => {
     expect((await llamar('peon', 'buscar_animales', { texto: 'T2' })).datos.animales[0]).toMatchObject({ estado: 'en_finca', zona: 'Bajo 1' });
   });
 
+  it('corregir la fecha de una muerte mueve su salida', async () => {
+    await llamar('peon', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-10' });
+    const d = await uno<{ id: string }>(`select id from defunciones`);
+    const r = await llamar('admin', 'editar_registro', { tabla: 'defunciones', id: d.id, cambios: { fecha: '2026-12-05' } });
+    expect(r.error).toBe(false);
+    await llamar('admin', 'registrar_gasto', { fecha: '2026-12-08', categoria: 'veterinario', monto: 1000, asignacion: 'zona', zona: 'Bajo 1' });
+    const t2 = await uno<{ t: number | null }>(`select sum(c.monto) as t from costos_animal c join animales a on a.id = c.animal_id where a.arete = 'T2'`);
+    expect(t2.t ?? 0).toBe(0);
+    expect((await llamar('dueno', 'lista_defunciones')).datos.defunciones[0]).toMatchObject({ fecha: '2026-12-05', diasEnFinca: 12 });
+    expect((await llamar('dueno', 'buscar_animales', { estado: 'muerto' })).datos.animales[0].diasEnFinca).toBe(12);
+  });
+
+  it('corregir la fecha de una muerte a antes de su último movimiento: error', async () => {
+    await llamar('peon', 'mover_animales', { aretes: ['T2'], zona: 'Bajo 2', fecha: '2026-12-03' });
+    await llamar('peon', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-10' });
+    const d = await uno<{ id: string }>(`select id from defunciones`);
+    const r = await llamar('admin', 'editar_registro', { tabla: 'defunciones', id: d.id, cambios: { fecha: '2026-12-01' } });
+    expect(r.error).toBe(true);
+    expect(r.texto).toMatch(/anterior a su último movimiento/);
+  });
+
+  it('corregir la fecha de un lote mueve la salida de sus animales', async () => {
+    const lote = await llamar('admin', 'crear_lote_venta', { fecha: '2026-12-15', subasta: 'Cañas', comisionPct: 3.5, animales: [{ arete: 'T1', pesoKg: 400, precioKg: 1600 }] });
+    await llamar('admin', 'editar_registro', { tabla: 'ventas_lotes', id: lote.datos.loteId, cambios: { fecha: '2026-12-12' } });
+    const m = await uno<{ fecha: string }>(`select fecha from movimientos where motivo = 'venta'`);
+    expect(m.fecha).toBe('2026-12-12');
+  });
+
   it('una salida de la mezcla no se borra suelta', async () => {
     await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Paca', unidad: 'paca', fecha: '2026-12-01', cantidad: 300, costoUnitario: 3600 });
     await llamar('dueno', 'cambiar_receta_mixer', { vigenteDesde: '2026-12-01', lineas: [{ insumo: 'Paca', cantidadDiaria: 2 }] });
