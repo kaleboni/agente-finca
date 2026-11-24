@@ -4,6 +4,7 @@ import { parametrosVenta, precioActualizado, precioMinimo, rentabilidad, reparti
 import { diasEntre, ubicacionActual } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
 import { cargarAnimales, cargarMovimientos } from '../dominio/cargar.js';
+import { comoSistema } from '../db/sesion.js';
 import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
 import { cargarLotes, ventasLiquidadas, type LoteCargado } from '../dominio/ventas.js';
 import { ErrorFinca } from '../errores.js';
@@ -104,10 +105,11 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       [empresaId, args.fecha, args.categoria, args.descripcion ?? null, args.monto, args.asignacion, zonaId])).rows[0].id;
     const porAnimal = animales.length ? repartir(args.monto, animales.length) : 0;
     if (animales.length) {
-      await tx.query(
+      // El reparto lo escribe el sistema: el gasto (auditado, a nombre del usuario) es su origen.
+      await comoSistema(tx, ctx.identidad, () => tx.query(
         `insert into costos_animal (empresa_id, animal_id, fecha, concepto, monto, gasto_id)
          select $1, animal, $2, 'gasto', $3, $4 from unnest($5::uuid[]) as a(animal)`,
-        [empresaId, args.fecha, porAnimal, gastoId, animales]);
+        [empresaId, args.fecha, porAnimal, gastoId, animales]));
     }
     return {
       texto: `Gasto de ${args.categoria} por ${colones(args.monto)} el ${fecha(args.fecha)} a ${destino}`

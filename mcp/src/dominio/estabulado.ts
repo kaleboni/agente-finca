@@ -146,12 +146,14 @@ export async function recalcularMezclas(tx: Tx, empresaId: string, desde: string
  * Anula la mezcla de un día: devuelve los insumos y quita el costo de alimento de ese día.
  * El día queda marcado como anulado para que no se vuelva a aplicar. Devuelve false si no había mezcla.
  */
-export async function anularMezcla(tx: Tx, empresaId: string, fecha: string): Promise<boolean> {
+export async function anularMezcla(tx: Tx, quien: Identidad, fecha: string): Promise<boolean> {
+  const empresaId = quien.empresaId;
   const m = (await tx.query<{ id: string; anulada: boolean }>(
     `select id, anulada from mezclas where empresa_id = $1 and fecha = $2`, [empresaId, fecha])).rows[0];
   if (!m || m.anulada) return false;
   await tx.query(`delete from insumo_movimientos where empresa_id = $1 and mezcla_id = $2`, [empresaId, m.id]);
-  await tx.query(`delete from costos_animal where empresa_id = $1 and mezcla_id = $2`, [empresaId, m.id]);
+  // El costo por animal solo lo toca el sistema; la anulación (abajo) queda a nombre de quien anula.
+  await comoSistema(tx, quien, () => tx.query(`delete from costos_animal where empresa_id = $1 and mezcla_id = $2`, [empresaId, m.id]));
   await tx.query(`update mezclas set anulada = true, cabezas = 0, sin_costo = '{}' where id = $1`, [m.id]);
   return true;
 }

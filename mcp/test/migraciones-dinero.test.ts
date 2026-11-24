@@ -14,21 +14,24 @@ const TABLAS_DINERO = ['gastos', 'costos_animal', 'precios_mercado', 'referencia
 beforeEach(async () => {
   db = await crearDbPrueba();
   await sembrar(db);
-  await como(IDS.dueno, async (tx) => {
+  const { animal, gasto } = await como(IDS.dueno, async (tx) => {
     const animal = (await tx.query<{ id: string }>(
       `insert into animales (empresa_id, arete, tipo, fecha_ingreso, peso_ingreso_kg) values ($1, 'A1', 'Novillo', '2026-08-01', 300) returning id`,
       [IDS.biv])).rows[0].id;
     const gasto = (await tx.query<{ id: string }>(
       `insert into gastos (empresa_id, fecha, categoria, monto, asignacion) values ($1, '2026-11-01', 'veterinario', 1000, 'animales') returning id`,
       [IDS.biv])).rows[0].id;
-    await tx.query(`insert into costos_animal (empresa_id, animal_id, fecha, concepto, monto, gasto_id) values ($1, $2, '2026-11-01', 'gasto', 1000, $3)`,
-      [IDS.biv, animal, gasto]);
     await tx.query(`insert into precios_mercado (empresa_id, fecha, alcance, tipo, precio_kg) values ($1, '2026-11-01', 'tipo', 'Novillo', 1500)`, [IDS.biv]);
     await tx.query(`insert into referencias_precio (empresa_id, fecha, fuente, lugar, tipo, base, precio_kg) values ($1, '2026-11-01', 'subasta', 'Cañas', 'Novillo', 'en_pie', 1450)`, [IDS.biv]);
     const lote = (await tx.query<{ id: string }>(
       `insert into ventas_lotes (empresa_id, fecha, subasta, comision_pct) values ($1, '2026-11-10', 'Cañas', 3.5) returning id`, [IDS.biv])).rows[0].id;
     await tx.query(`insert into ventas (empresa_id, lote_id, animal_id, peso_venta_kg, precio_kg) values ($1, $2, $3, 450, 1500)`, [IDS.biv, lote, animal]);
+    return { animal, gasto };
   });
+  // El reparto lo escribe el sistema (nadie escribe costos_animal directo).
+  await db.transaccion((sis) => sis.query(
+    `insert into costos_animal (empresa_id, animal_id, fecha, concepto, monto, gasto_id) values ($1, $2, '2026-11-01', 'gasto', 1000, $3)`,
+    [IDS.biv, animal, gasto]));
 });
 
 describe('tablas de dinero', () => {
@@ -57,6 +60,17 @@ describe('tablas de dinero', () => {
     await expect(como(IDS.admin, (tx) => tx.query(
       `insert into gastos (empresa_id, fecha, categoria, monto, asignacion) values ($1, '2026-11-02', 'otro', 0, 'general')`, [IDS.biv])))
       .rejects.toThrow(/check constraint/);
+  });
+
+  it('nadie escribe ni borra el costo por animal directo (sale de gastos y mezclas auditados)', async () => {
+    for (const u of [IDS.dueno, IDS.admin]) {
+      await expect(como(u, (tx) => tx.query(`update costos_animal set monto = 1`))).rejects.toThrow(/permission denied/);
+      await expect(como(u, (tx) => tx.query(`delete from costos_animal`))).rejects.toThrow(/permission denied/);
+      await expect(como(u, async (tx) => {
+        const a = (await tx.query<{ id: string }>(`select id from animales limit 1`)).rows[0].id;
+        await tx.query(`insert into costos_animal (empresa_id, animal_id, fecha, concepto, monto) values ($1, $2, '2026-11-02', 'gasto', 5)`, [IDS.biv, a]);
+      })).rejects.toThrow(/permission denied/);
+    }
   });
 
   it('borrar un gasto borra su reparto', async () => {

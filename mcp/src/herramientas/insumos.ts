@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { veDinero } from '../auth/permisos.js';
 import { consumoDiarioPromedio, costoPromedio, diasQueAlcanza, existencias, type MovInsumo } from '../calculos/insumos.js';
 import { redondear2 } from '../calculos/numeros.js';
+import { comoSistema } from '../db/sesion.js';
 import { anularMezcla, aplicarRecetasPendientes, notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
@@ -255,7 +256,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
     const hoy = ctx.hoy();
     const hasta = args.hasta ?? hoy;
     if (hasta > hoy) throw new ErrorFinca(`No se puede aplicar la receta a días que no han pasado (${fecha(hasta)}).`);
-    const aplicadas = (await aplicarRecetasPendientes(tx, empresaId, hasta)).map((a) => ({
+    const aplicadas = (await comoSistema(tx, ctx.identidad, () => aplicarRecetasPendientes(tx, empresaId, hasta))).map((a) => ({
       fecha: a.fecha, cabezas: a.cabezas, costoTotal: a.costo.total, incompleto: a.costo.incompleto, sinCosto: a.costo.sinCosto,
     }));
     const texto = aplicadas.length
@@ -273,7 +274,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
     inputSchema: { fecha: zFecha },
     annotations: BORRADO,
   }, async (args: { fecha: string }, tx) => {
-    if (!(await anularMezcla(tx, empresaId, args.fecha))) throw new ErrorFinca(`No hay mezcla del ${fecha(args.fecha)} para anular.`);
+    if (!(await anularMezcla(tx, ctx.identidad, args.fecha))) throw new ErrorFinca(`No hay mezcla del ${fecha(args.fecha)} para anular.`);
     return { texto: `Anulé la mezcla del ${fecha(args.fecha)}: los insumos volvieron a bodega y se quitó el costo de ese día.`, datos: { fecha: args.fecha } };
   });
 
