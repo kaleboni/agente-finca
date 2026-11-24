@@ -1,0 +1,62 @@
+# Agente de la finca
+
+Un chat donde el dueño, el administrador, el contador y los peones de una finca ganadera de engorde le hablan a un
+agente que lleva el ganado, los potreros, el estabulado, los insumos, los gastos y las ventas. Cada quien ve solo lo
+de su puesto; el peón nunca ve plata.
+
+| Carpeta | Qué es |
+| --- | --- |
+| `mcp/` | El servidor de la finca: base de datos, cálculos, permisos y herramientas MCP. Lo único que toca la base. |
+| `agente/` | El agente (eve + Claude): instrucciones, guías de Costa Rica, conexión al MCP como cada usuario, consumo de IA y recordatorios programados. |
+| `app/` | La app web (React, instalable en el teléfono): entrar, elegir finca, chat con tarjetas de confirmación, avisos y consumo de IA. |
+| `supabase/migrations/` | Tablas y permisos por puesto (RLS). Sirven igual en desarrollo y en Supabase. |
+| `docs/superpowers/` | Diseño y planes de cada etapa. |
+
+## Probarlo en esta PC
+
+1. **La llave de Anthropic** (lo único que se paga: lo que consume la IA). Abra `agente\.env` con el Bloc de notas
+   y péguela después de `ANTHROPIC_API_KEY=`. No la pegue en un chat ni la suba a git.
+2. **Arrancar todo:** en esta carpeta, `.\iniciar-dev.ps1`. Crea los secretos que falten, siembra la Finca Demo la
+   primera vez y abre tres ventanas: MCP (3100), agente (2000) y app (5173).
+3. **Entrar:** abra http://localhost:5173. En desarrollo la clave no se usa; entre con uno de estos correos:
+
+| Correo | Puesto | Qué ve |
+| --- | --- | --- |
+| `dueno@demo.local` | Dueño | Todo, incluido el consumo de IA |
+| `admin@demo.local` | Administrador | Ganado, potreros, insumos, gastos y ventas |
+| `contador@demo.local` | Contador | Gastos, precios y ventas |
+| `peon@demo.local` | Peón | Ganado, potreros e insumos, sin montos |
+
+Pruebe, por ejemplo: "¿cómo está la finca?", "¿cuántas pacas quedan?", "pasé D09 a Panamá Adentro hoy" (sale una
+tarjeta para confirmar antes de guardar) y, como peón, "¿cuánto costó D09?" (no da montos).
+
+## Recordatorios a mano
+
+En la nube corren solos (todos los días a las 6 a. m. y el resumen los lunes a las 7 a. m.). En desarrollo, con el
+agente corriendo:
+
+```bash
+curl -X POST http://localhost:2000/eve/v1/dev/schedules/recordatorios
+curl -X POST http://localhost:2000/eve/v1/dev/schedules/resumen-semanal
+```
+
+Los avisos aparecen en la campana de la app. No gastan IA.
+
+## Consumo de IA
+
+Cada respuesta del agente queda anotada por finca (modelo y tokens). El dueño lo ve arriba del chat; al 80 % del tope
+mensual le llega un aviso y, al llegar al tope, el agente sigue con un modelo más barato y respuestas breves. Para ver
+todas las fincas (proveedor), con el MCP corriendo: `cd mcp; npx tsx scripts/consumo.ts 2026-11`.
+
+## Pruebas
+
+```bash
+cd mcp; npx vitest run; npx tsc --noEmit
+cd agente; npx vitest run; npx eve build
+cd app; npx vitest run; npx vite build
+```
+
+## Secretos
+
+`mcp/.env` y `agente/.env` nunca se suben a git. `scripts/preparar-env.mjs` genera los secretos compartidos
+(`AGENTE_MCP_SECRETO`, `TAREAS_SECRETO`) y los deja iguales en los dos archivos sin mostrarlos.

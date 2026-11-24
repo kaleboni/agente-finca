@@ -1,5 +1,6 @@
 import { extractBearerToken, ForbiddenError, UnauthenticatedError, withAuthChallenges, type AuthFn } from 'eve/channels/auth';
 import { llamarComoUsuario } from './mcp.js';
+import { duenoDeSesion, olvidarSesiones } from './sesiones.js';
 
 export interface ContextoFinca {
   authenticator: 'finca';
@@ -18,14 +19,28 @@ const cache = new Map<string, { contexto: ContextoFinca; vence: number }>();
 
 export function limpiarCache(): void {
   cache.clear();
+  olvidarSesiones();
 }
 
 /**
  * Quién escribe y en qué finca: verifica el token con el MCP (`GET /yo`) y la finca del encabezado X-Empresa.
  * Sin token o vencido → 401; finca ausente o ajena → 403. Guarda el resultado 60 s por token y finca.
  */
-export async function autenticarConMcp(request: Request, opciones: { ahora?: () => number } = {}): Promise<ContextoFinca> {
-  const ahora = (opciones.ahora ?? Date.now)();
+export async function autenticarConMcp(request: Request, opciones: { ahora?: () => number; esperaSesionMs?: number[] } = {}): Promise<ContextoFinca> {
+  const contexto = await identidad(request, opciones.ahora ?? Date.now);
+  // Una conversación solo la usa (y la lee) quien la abrió, en la misma finca: eve no lo controla por su cuenta.
+  const enSesion = /^\/eve\/v1\/session\/([^/]+)/.exec(new URL(request.url).pathname);
+  if (enSesion) {
+    const dueno = await duenoDeSesion(decodeURIComponent(enSesion[1]), opciones.esperaSesionMs);
+    if (!dueno || dueno.usuarioId !== contexto.principalId || dueno.empresaId !== contexto.attributes.empresaId) {
+      throw new ForbiddenError({ message: 'Esa conversación no es suya.' });
+    }
+  }
+  return contexto;
+}
+
+async function identidad(request: Request, reloj: () => number): Promise<ContextoFinca> {
+  const ahora = reloj();
   const token = extractBearerToken(request.headers.get('authorization'));
   if (!token) throw new UnauthenticatedError({ code: 'authentication_required', message: 'Entre a la app para hablar con el agente.' });
   const empresaId = request.headers.get('x-empresa')?.trim() ?? '';

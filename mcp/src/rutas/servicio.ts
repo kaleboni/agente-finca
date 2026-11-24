@@ -64,6 +64,34 @@ export async function atenderServicio(ruta: string, req: IncomingMessage, res: S
     return true;
   }
 
+  if (ruta === '/sesiones' && metodo === 'POST') {
+    exigirSecreto(req, o.tareasSecreto);
+    const b = (await leerJson(req)) as Partial<{ sesionId: string; empresaId: string; usuarioId: string }>;
+    if (typeof b.sesionId !== 'string' || !b.sesionId || b.sesionId.length > 200 || !UUID.test(b.empresaId ?? '') || !UUID.test(b.usuarioId ?? '')) {
+      throw new ErrorPedido(400, 'Faltan datos de la conversación.');
+    }
+    responder(res, 200, await o.db.transaccion(async (tx) => {
+      await tx.query(
+        `insert into sesiones_agente (sesion_id, empresa_id, usuario_id) values ($1, $2, $3) on conflict (sesion_id) do nothing`,
+        [b.sesionId, b.empresaId, b.usuarioId]);
+      return (await tx.query<{ sesionId: string; empresaId: string; usuarioId: string }>(
+        `select sesion_id as "sesionId", empresa_id as "empresaId", usuario_id as "usuarioId" from sesiones_agente where sesion_id = $1`,
+        [b.sesionId])).rows[0];
+    }));
+    return true;
+  }
+
+  const sesion = /^\/sesiones\/([^/]{1,200})$/.exec(ruta);
+  if (sesion && metodo === 'GET') {
+    exigirSecreto(req, o.tareasSecreto);
+    const fila = await o.db.transaccion(async (tx) => (await tx.query<{ sesionId: string; empresaId: string; usuarioId: string }>(
+      `select sesion_id as "sesionId", empresa_id as "empresaId", usuario_id as "usuarioId" from sesiones_agente where sesion_id = $1`,
+      [decodeURIComponent(sesion[1])])).rows[0]);
+    if (!fila) throw new ErrorPedido(404, 'No existe esa conversación.');
+    responder(res, 200, fila);
+    return true;
+  }
+
   if (ruta === '/consumo/resumen' && metodo === 'GET') {
     exigirSecreto(req, o.tareasSecreto);
     const mes = new URL(req.url ?? '/', 'http://localhost').searchParams.get('mes') ?? (o.hoy ?? hoyCR)().slice(0, 7);

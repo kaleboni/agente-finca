@@ -6,6 +6,8 @@ costo del estabulado, gastos, precios, ventas, muertes y avisos. Cada usuario ve
 
 ## Arrancar en desarrollo (esta PC)
 
+Para arrancar el MCP, el agente y la app juntos, use `..iniciar-dev.ps1` (vea el `LEAME.md` de la raíz). Solo el MCP:
+
 Desde la carpeta `mcp/`:
 
 ```bash
@@ -54,6 +56,9 @@ El token dura una semana; para quitar la conexión: `claude mcp remove finca-dev
 | `DATABASE_URL` | Producción: la base de Supabase. Con esto no se usa `DB_LOCAL` |
 | `JWT_SECRET` | Desarrollo: secreto de los tokens de prueba |
 | `SUPABASE_JWKS_URL` | Producción: llaves públicas de Supabase. Con esto no se usa `JWT_SECRET` |
+| `DEV_LOGIN` | Desarrollo: `1` habilita `POST /dev/entrar` (entrar con solo el correo). Solo con la base local y `JWT_SECRET` |
+| `AGENTE_MCP_SECRETO` | El agente firma con esto un token corto por cada usuario (el mismo en `agente/.env`) |
+| `TAREAS_SECRETO` | Rutas de servicio: tareas programadas y consumo de IA (el mismo en `agente/.env`) |
 
 ## Migraciones en producción
 
