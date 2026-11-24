@@ -1,0 +1,111 @@
+# Plan 1: decisiones tomadas y pendientes
+
+Copia del registro de ejecución del plan 1 (rama `plan1-nucleo-mcp`). Cada línea `Ruling:` es una decisión tomada durante la construcción o la revisión final, con lo que cuesta si estuvo mal; las `minor (deferred)` son detalles que el revisor encontró y quedan para después.
+
+- Spec: docs/superpowers/specs/2026-11-23-agente-finca-design.md (reachable).
+- Setup: Ruling: repo nuevo; docs commiteados en main (e6227e9) y el trabajo va en la rama plan1-nucleo-mcp — el plan pedía git init en la tarea 1; sin rama aparte no habría main limpio — costo si está mal: ninguno, se fusiona al final.
+- Pre-flight:
+- - T6 Mov.orden ↔ T11 cargarMovimientos: orden = creado_en ISO. OK.
+- - T7 CostoMezcla ↔ T9 mezclasIncompletas ↔ T13/T14: la tabla mezclas (T4) no guarda si el costo quedó incompleto. Ruling: T4 agrega `sin_costo text[] not null default '{}'` a mezclas (nombres de insumo, sin montos, el peón puede leerlo) — así avisos y costo_estabulado leen lo que se usó al aplicar, no un recálculo que cambie si luego llega una factura con fecha vieja — costo si está mal: una columna de más.
+- - T8 repartir/precioMercadoVigente ↔ T11 cargarAnimales/T13/T14: firmas coinciden. OK.
+- - T10 resolverIdentidad ↔ T2 mi_rol: mi_rol usa auth.uid(), así que resolverIdentidad lo llama dentro de comoUsuario. OK.
+- - T11 agregar/clienteComo ↔ T12–T16: Contexto.hoy; clienteComo(db, usuario, hoy?). OK.
+- - Cuña T1 ↔ columnas comunes: Ruling: auth.uid() y el default de canal usan nullif(current_setting(...,true),'') porque Postgres devuelve '' (no null) después de que un set_config local termina — sin esto ''::json revienta y el canal quedaría '' — costo si está mal: ninguno, es como lo hace Supabase.
+- Task 1: Ruling: Tx gana `exec(sql)` para guiones de varias sentencias — PGlite.query no acepta varias sentencias y las migraciones las necesitan — costo si está mal: un método más en la interfaz.
+- Task 1: Ruling: PGlite carga la extensión pgcrypto (la migración base la crea) y lee numeric/int8 como number, date y timestamptz como texto, igual que pg en la tarea 10 — costo si está mal: montos >2^53 perderían precisión (imposible en colones de una finca).
+- Task 1: Ruling: test extra 'fuera de una sesión auth.uid() es nulo y no revienta' para pinchar el nullif de la cuña.
+- Task 1: complete (commits e6227e9..e176e08, tests: npx vitest run →    Duration  3.15s (tests 98%, import 1%, transform 1%))
+- Task 2: Ruling: las migraciones hacen `revoke all ... from anon, authenticated` antes de cada grant — Supabase da ALL por defecto a anon/authenticated en public, y sin el revoke la auditoría quedaría escribible (solo la frenaría RLS) — costo si está mal: ninguno.
+- Task 2: Ruling: pruebas extra: dueño de otra finca no agrega miembros en BIV, nadie crea empresas, nadie escribe la auditoría a mano.
+- Task 2: complete (commits e176e08..6476f20, tests: npx vitest run →    Duration  6.56s (tests 99%, import 1%))
+- Task 3: Ruling: llaves foráneas compuestas (empresa_id, x_id) con unique (empresa_id, id) en cada tabla — una FK simple deja que otra finca cuelgue filas de un animal de BIV (las FK no pasan por RLS); prueba 'otra finca no puede colgar registros de un animal de BIV' — costo si está mal: esquema algo más verboso.
+- Task 3: Ruling: creado_en usa clock_timestamp() en vez de now() — now() es igual para todo lo hecho en una transacción y Mov.orden necesita desempatar movimientos del mismo día — costo si está mal: ninguno.
+- Task 3: Ruling: ayudantes SQL preparar_tabla(t) y politicas(t, ver, escribir, editar) (sin execute para anon/authenticated) en vez de repetir RLS/grants/auditoría por tabla; pesaje_lineas con unique (pesaje_id, animal_id).
+- Task 3: Ruling (revisión de seguridad automática): empresas solo deja editar (nombre, region, canton, lat, lon, perfil) — el dueño podía subirse el tope_ia_usd; prueba 'el dueño edita los datos de su finca pero no el tope de IA' RED→GREEN — costo si está mal: el dueño no cambia el tope desde la app (lo hace la plataforma).
+- Task 3: complete (commits 6476f20..cf17d36, tests: npx vitest run →    Duration  13.76s (tests 100%))
+- Task 4: mezclas lleva sin_costo text[] (ruling del pre-flight); pruebas extra: cantidad negativa en salida rechazada / ajuste negativo aceptado; el peón no registra costos.
+- Task 4: complete (commits cf17d36..6601f09, tests: npx vitest run →    Duration  16.42s (tests 100%))
+- Security (entre T4 y T5): Ruling (revisión de seguridad automática): disparador sellar() en toda tabla de negocio (creado_por/creado_en/canal los pone la base cuando hay usuario; id, empresa y sello no cambian al editar) — pruebas 'nadie falsea quién creó un registro ni lo cambia después' RED→GREEN — costo si está mal: una carga con usuario no puede fijar creado_en (la migración de BIV corre sin usuario).
+- Security: Ruling: animales_solo_admin(): quien no administra solo cambia estado (a 'muerto') y obs — prueba 'el peón solo cambia estado (a muerto) y observaciones' RED→GREEN — costo si está mal: el peón no corrige un arete (lo hace el administrador).
+- Security: Ruling: el peón solo AGREGA (movimientos, pesajes, pesaje_lineas, defunciones; salidas sin mezcla y ajustes de insumo); editar/borrar = administra — el plan decía escritura 'opera' completa, pero editar_registro/eliminar_registro ya eran solo dueño/admin y un peón podía borrar una entrada con costo (y su compra en cascada) — pruebas 'el peón agrega movimientos pero no los edita ni los borra', 'el peón no registra entradas ni toca las que tienen costo', 'el peón registra salidas sueltas pero no salidas de una mezcla' RED→GREEN — costo si está mal: un peón no corrige su propio error; lo corrige el administrador.
+- Task 5: pruebas extra: gasto ≤ 0 rechazado, borrar un gasto borra su reparto, otra finca no ve el dinero; precios_mercado exige animal_id o tipo según alcance.
+- Task 5: complete (commits 9ba17ae..f5deeaf, tests: npx vitest run →    Duration  31.45s (tests 99%))
+- Task 6: Ruling: redondear2 vive en calculos/numeros.ts (ganado lo necesita antes de que exista dinero.ts); dinero.ts lo reexporta en la tarea 8 — costo si está mal: ninguno. Pruebas extra: zona nunca ocupada, zona sigue ocupada con un animal, movimientos futuros, empate del mismo día, una sola pesa.
+- Task 6: complete (commits f5deeaf..f240b89, tests: npx vitest run →    Duration  29.84s (tests 100%))
+- Task 7: complete (commits f240b89..b870f60, tests: npx vitest run →    Duration  32.75s (tests 99%))
+- Task 8: Ruling: liquidación guarda montos con 2 decimales (comisión por animal 24937.5, neto 5062.5) como pide el plan, aunque la app vieja redondea a colones al guardar (ventas.js:132-135) y a veces recalcula con la comisión ya redondeada (ventas.js:406) — al mostrarlos con 0 decimales sale igual; diferencia máx. ₡1 por animal — costo si está mal: un colón de diferencia en un reporte comparado contra la app vieja.
+- Task 8: complete (commits b870f60..770d3b7, tests: npx vitest run →    Duration  37.69s (tests 99%))
+- Task 9: Ruling: calcularAvisos no filtra por tipo de zona; quien lo llama (tarea 14) decide qué zonas pasar — costo si está mal: avisos de descanso en corrales si se pasan todas. fechaCR vive en calculos/numeros.ts y formato.fecha lo reutiliza.
+- Task 9: complete (commits 770d3b7..da6ec75, tests: npx vitest run →    Duration  34.94s (tests 99%))
+- Task 10: crearDbPg sin prueba contra Postgres real (no hay Docker; el plan lo deja para el plan 5), solo tsc. Pruebas extra: audiencia distinta, token basura, verificador sin configuración, empresa que no es uuid.
+- Task 10: complete (commits da6ec75..36e8bc5, tests: npx vitest run →    Duration  34.49s (tests 99%, import 1%))
+- Task 11: Ruling: cargarAnimales(tx, empresaId, conDinero, hoy) lleva `hoy` — sin él no se pueden calcular los días en finca ni ignorar movimientos con fecha futura — costo si está mal: ninguno (tareas 12-14 lo llaman así).
+- Task 11: Ruling: la prueba "el peón ve mover_animales" del plan no puede pasar en la tarea 11 (mover_animales es de la 12); aquí se prueba que el peón solo recibe herramientas que PERMISOS le da y ninguna de dinero, y la lista con mover_animales se prueba en la tarea 12 — costo si está mal: ninguno.
+- Task 11: Ruling: agregar() lanza si la herramienta no está en PERMISOS (nadie registra una herramienta sin permiso); los errores inesperados vuelven como isError con 'no se guardó nada' y el detalle; 42501 → 'No tiene permiso para eso.'
+- Task 11: Ruling: ganado_por_zona devuelve todas las zonas activas (también las vacías) en datos; el texto solo muestra las que tienen ganado.
+- Task 11: Nota: un heredoc de bash se comió una barra invertida en formato.ts (prueba de la tabla RED lo atrapó); desde aquí el código se escribe con Write, no con heredocs.
+- Task 11: complete (commits 36e8bc5..ea8539a, tests: npx vitest run →    Duration  38.94s (tests 97%, import 3%))
+- Task 12: Ruling: aretes se comparan sin distinguir mayúsculas (t1 = T1) al comprar, mover, pesar y buscar; mover y pesar juntan todos los problemas en un solo mensaje y no guardan nada; un arete repetido dentro de una misma compra también se rechaza — costo si está mal: dos animales con aretes 'a1' y 'A1' no pueden convivir.
+- Task 12: complete (commits ea8539a..cf2a328, tests: npx vitest run →    Duration  48.01s (tests 96%, import 4%))
+- Task 13: Ruling: anular_mezcla no borra la mezcla: quita sus salidas y costos y la deja con 0 cabezas — si se borrara, el siguiente aplicar_recetas_pendientes volvería a aplicar ese día (si era el último) y la anulación no duraría — costo si está mal: para reaplicar un día anulado hay que borrar la mezcla a mano.
+- Task 13: Ruling: un animal cuenta en el estabulado un día si su ubicación ese día es una zona estabulado; un animal vendido/muerto deja de contar desde su movimiento de salida, y uno marcado vendido/muerto sin movimiento de salida no cuenta nunca — así ponerse al día con días viejos no pierde animales vendidos después — costo si está mal: un animal mal registrado (sin salida) no suma alimento.
+- Task 13: Ruling: la prueba del plan 'avisos incluye mezcla_sin_costo' necesita la herramienta avisos (tarea 14); aquí se prueba que la mezcla guarda sin_costo y que costo_estabulado la marca incompleta; el aviso se prueba en la tarea 14.
+- Task 13: Ruling: una salida que deja la existencia negativa se acepta y el texto lo advierte (puede faltar registrar la entrada) — costo si está mal: existencias negativas hasta que alguien cuente.
+- Task 13: Ruling: aplicar_recetas_pendientes no acepta fechas futuras; salidas de la mezcla llevan zona_id del estabulado si hay uno solo.
+- Task 13: complete (commits cf2a328..158719b, tests: npx vitest run →    Duration  55.69s (tests 96%, import 4%))
+- Task 14: Ruling: 'precio actualizado' = como valorizado() de la app vieja (nucleo.js:108): tiene precio de mercado propio o ya se pesó; función pura precioActualizado en calculos/dinero.ts con prueba. en_perdida solo para animales con precio actualizado (como panel.js:44).
+- Task 14: Ruling: gananciaEstimada = suma por animal en finca de (valor − compra − sus costos); la app vieja resta TODOS los gastos acumulados (panel.js:12, incluye los de animales vendidos y los generales) — costo si está mal: el número no coincide con la tarjeta vieja; inversionTotal sí es igual (solo compra).
+- Task 14: Ruling: gananciaMes suma el neto de todos los lotes del mes, liquidados o estimados (la vieja suma ganNeta de todas las ventas del mes).
+- Task 14: Ruling: bajoMinimo usa la comisión del propio lote y el flete del animal (o el flete promedio si no viene), no la comisión histórica — el lote ya trae su comisión real — costo si está mal: avisos distintos a la pantalla de precios vieja.
+- Task 14: Ruling: sinDocumentos cuenta CD/IV desconocidos (null) como faltantes.
+- Task 14: Ruling: avisos de descanso/rotación solo para zonas tipo potrero activas; mezcla_sin_costo solo de los últimos 30 días (la mezcla no se recalcula si luego llega la factura; ver deferred) — costo si está mal: un día viejo sin costo deja de avisar.
+- Task 14: Ruling: fijar_precio_mercado y referencias guardan el tipo como ya está escrito en los animales ('novillo' → 'Novillo') para que el precio por tipo calce.
+- Task 14: Ruling: registrar_liquidacion_venta busca el lote por id o por número de liquidación; crear_lote_venta devuelve loteId.
+- Task 14: complete (commits 158719b..7016b06, tests: npx vitest run →    Duration  67.89s (tests 95%, import 5%))
+- Task 15: Ruling: eliminar una venta (o un lote) o una defunción devuelve el animal a la finca (estado en_finca y se borra su movimiento de salida); si no, el animal quedaría 'vendido' sin venta — costo si está mal: si el arete ya se reusó, la eliminación falla con 'ya existe'.
+- Task 15: Ruling: una salida de insumo que es parte de una mezcla no se elimina suelta (se pide anular_mezcla); cambiar fecha_ingreso de un animal mueve también su movimiento de ingreso.
+- Task 15: Ruling: editar compra_lineas recalcula en la MISMA sentencia (así el historial muestra precio y total juntos); 'quién' del historial es el puesto del miembro (Supabase no deja leer auth.users al usuario) — costo si está mal: el historial no muestra nombres hasta el plan 2.
+- Task 15: Ruling: error 23503 (dependencias) → 'No se puede borrar: otros registros dependen de este'.
+- Task 15: complete (commits 7016b06..eacabaf, tests: npx vitest run →    Duration  70.49s (tests 95%, import 5%))
+- Task 16: Ruling: falta X-Empresa, canal desconocido o JSON roto → 400 (el plan solo pedía 401/403); cuerpo > 1 MB → 413; GET/DELETE /mcp → 405.
+- Task 16: Ruling: index.ts y los scripts leen mcp/.env con process.loadEnvFile; se creó un mcp/.env local (ignorado por git) con un JWT_SECRET aleatorio y se sembró ../.datos-dev.
+- Task 16: Prueba manual: semilla-dev + token-dev + npm run dev; por HTTP (curl, mismo protocolo que Claude Code) resumen_finca devolvió 20 animales/7 048,2 kg y existencias_insumos 238 pacas (119 días). NO se corrió `claude mcp add` (cambia la configuración de Claude Code del usuario): queda para Kalid con el comando de token-dev.
+- Task 16: complete (commits eacabaf..23c51e9, tests: npx vitest run →    Duration  72.80s (tests 94%, import 6%))
+- Final review: revisor nuevo (opus) sobre e6227e9..23c51e9 — veredicto "With fixes": 1 crítico (C1), 7 importantes (I1-I7), 12 menores.
+- Final: minor (deferred): M1 la lista blanca de tablas acepta claves del prototipo (constructor/__proto__) — no explotable, usar Object.hasOwn.
+- Final: minor (deferred): M2 errores crudos de Postgres llegan al usuario (inglés); zFecha acepta 2026-02-30; esFecha sin uso; 23503 en insert dice "no se puede borrar".
+- Final: minor (deferred): M3 el índice único de arete distingue mayúsculas (usar upper(arete)).
+- Final: minor (deferred): M4 orden de movimientos con localeCompare sobre timestamp en texto ('…:56+00' vs '…:56.5+00').
+- Final: minor (deferred): M5 borrar una empresa con datos falla (auditar() inserta filas que apuntan a la empresa que se borra).
+- Final: minor (deferred): M6 por la API de datos el peón puede insertar movimientos 'venta'/'ingreso' o marcar 'muerto' sin defunción.
+- Final: minor (deferred): M7 cambios en miembros y empresas no se auditan.
+- Final: minor (deferred): M8 X-Canal lo pone el cliente; escrituras directas quedan como 'sistema'.
+- Final: minor (deferred): M9 historial_cambios muestra horas UTC (6 h adelante de Costa Rica).
+- Final: minor (deferred): M10 editar fecha_ingreso no se valida contra movimientos posteriores.
+- Final: minor (deferred): M11 preparar_tabla/politicas quedan en public y los disparadores no fijan search_path (el asesor de Supabase lo marcará).
+- Final: minor (deferred): M12 "hoy no se dio" solo se puede anular cuando ya existe la mezcla del día.
+- Final: Ruling: (declinado) id de conversación en la huella — va con la identidad del plan 2; se mantiene.
+- Final: Ruling: (declinado) crearDbPg y si el rol postgres de Supabase puede hacer set role authenticated — se verifica en el plan 5 con un rol de base propio de bajo privilegio — costo si está mal: el despliegue del plan 5 necesita ese rol.
+- Final: Ruling: (declinado) montos escritos a mano en obs/nota/perfil que el peón puede leer — es política de contenido, no esquema; se mantiene.
+- Final: Ruling: (declinado) oráculo de unique(animal_id) entre fincas — exige adivinar un uuid aleatorio; despreciable.
+- Final: Ruling: (declinado) planilla, documentos, medidor de IA, recordatorios — planes 2-4.
+- Final: Ruling: (declinado) números exactos de paridad contra la app vieja — verificación del plan 5 (con tolerancia de ₡1 por la regla T8).
+- Final: Ruling: (declinado) opciones anti DNS-rebinding del SDK — la autenticación es por token y el MCP no queda expuesto por el proxy; se mantiene.
+- Final: Ruling: (declinado) gasto por aretes rechaza animales ya vendidos — razonable; se mantiene.
+- Final: Ruling: (declinado) avisos repetidos cada día sin deduplicar — es del recordatorio del plan 2.
+- Final: Ruling: (declinado) el contador ve precios de compra y costos por animal — el plan lo pone en ve_dinero; se mantiene.
+- Final: fixed C1 (una muerte/venta con fecha anterior a un traslado revivía al animal) — 'una salida es definitiva aunque después haya un traslado con fecha mayor', 'una muerte con fecha anterior a su último movimiento se rechaza', 'una venta con fecha anterior al último movimiento del animal se rechaza' RED→GREEN, suite 183/183. Ruling: la salida se reconoce por motivo (venta/muerte), no por destino nulo — un ingreso sin zona no es salida.
+- Final: fixed I4 (corregir fecha de muerte/lote no movía la salida) — 'corregir la fecha de una muerte mueve su salida', '...a antes de su último movimiento: error', 'corregir la fecha de un lote mueve la salida de sus animales' RED→GREEN, suite 183/183.
+- Final: fixed I1 (lo anotado con fecha atrasada no rehacía las mezclas) — 'una venta con fecha atrasada recalcula…', 'un traslado o una muerte con fecha atrasada…', 'cambiar la receta con fecha atrasada rehace las salidas', 'vender todo el estabulado y deshacer la venta rehace los días', 'una factura con fecha atrasada cambia el costo…' RED→GREEN; 'al recalcular se respetan los días anulados' pasaba antes del cambio (vacuamente) y queda como guardia; suite 192/192.
+- Final: fixed I3 (mezcla sin costo sin forma de arreglarla y aviso que vencía a los 30 días) — 'anotar el costo que faltaba completa las mezclas y quita el aviso', 'anotar un costo donde no hay entrada sin costo: error', 'varias mezclas sin costo dan un solo aviso', aviso a los 3 meses en 'mezcla sin costo avisa al dueño…' RED→GREEN; suite 192/192.
+- Final: Ruling: el recálculo corre como sistema dentro de la transacción del usuario (comoSistema: reset role, sin claims, canal 'sistema', y vuelve al usuario) — el peón que anota un traslado atrasado no tiene permiso sobre mezclas/costos y el recálculo es derivado y limitado a su finca — costo si está mal: en Supabase el rol de conexión debe poder saltarse RLS (verificar en el plan 5 con el rol propio de la base).
+- Final: Ruling: cada día revisado deja su fila en mezclas (0 cabezas si no había animales) y la anulación pasa a la columna mezclas.anulada (migración 0500, nueva porque .datos-dev ya tenía aplicadas las anteriores) — sin la fila, vender todo con fecha atrasada y deshacerlo no rehacía esos días — costo si está mal: una fila por día de más.
+- Final: Ruling: nueva herramienta registrar_costo_insumo (dueño y administrador) en PERMISOS; I6a se hizo solo donde pesa (mezclas por lote con unnest); registrar_pesa/gasto/compra siguen fila por fila (ver I6).
+- Final: fixed I2 (ids que no salían de ninguna consulta) — 'los ids salen de historial_animal y sirven para corregir', 'los ids de gastos, insumos, defunciones, ventas y zonas salen de sus consultas' RED→GREEN; tres pruebas viejas que comparaban filas exactas pasaron a objectContaining porque las filas ahora traen id; suite 197/197.
+- Final: fixed I5 (el peón leía tope_ia_usd) — 'el tope de IA en dólares solo lo ve el dueño' RED→GREEN; suite 197/197. Ruling: select por columnas en empresas (sin tope_ia_usd) + tope_ia(e) security definer que solo responde al dueño.
+- Final: fixed I6b (RLS por fila) — verificado por medición, no por prueba: 922 ms → 38 ms (sin RLS 26 ms) leyendo 110 mil costos_animal como dueño (scratchpad/perf-rls.mts); las 37 pruebas de RLS siguen en verde. Ruling: una prueba de tiempo sería inestable; la corrección la cuidan las pruebas de permisos — costo si está mal: una regresión de rendimiento no la atrapa la suite.
+- Final: fixed I6c (auditoría duplicaba el volumen) — 'el costo diario por animal no llena la auditoría' RED→GREEN.
+- Final: fixed I6a parcial — mezclas, gastos repartidos y líneas de pesa por lote (unnest); refactor bajo la suite en verde. Ruling: registrar_compra sigue fila por fila (≈4 consultas por animal; una compra de 30 animales ≈ 120 consultas) — costo si está mal: una compra grande por la red de Supabase tarda unos segundos.
+- Final: fixed I7 (compras de insumos fuera de los gastos) — 'las compras de insumos se ven junto a los gastos' RED→GREEN; suite 197/197. Ruling: se muestran aparte (no se suman a gastosMes) para no contarlas dos veces si alguien también las anota como gasto; la etiqueta de ganancia estimada ahora dice que no resta los gastos generales — decisión de fondo (sumarlas o no) para Kalid.
+- Final: Ruling: migración nueva 20261124000500_ajustes_revision.sql (no se editaron las anteriores porque .datos-dev ya las tenía); LEAME explica que en producción se aplican con `supabase db push`.
+- Task final: complete (commits 23c51e9..0ab8490, tests: npx vitest run →    Duration  86.28s (tests 93%, import 6%))
