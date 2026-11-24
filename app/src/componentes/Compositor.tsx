@@ -25,8 +25,10 @@ let siguiente = 0;
  * al catálogo (las fotos reducidas) y después entrega al chat el texto, los archivos para el agente y los ids de documento.
  * Si una subida falla, no se manda nada y la ficha lo dice.
  */
-export function Compositor({ empresaId, conversacion, deshabilitado, onMandar }: {
+export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, yaSubidos = [], onQuitarYaSubido }: {
   empresaId: string; conversacion?: string; deshabilitado: boolean; onMandar: (e: Envio) => Promise<void> | void;
+  /** Documentos del catálogo que se mandan por su id (el agente los puede vincular; no se vuelven a subir). */
+  yaSubidos?: { id: string; nombre: string }[]; onQuitarYaSubido?(id: string): void;
 }) {
   const [texto, setTexto] = useState('');
   const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]);
@@ -44,11 +46,11 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar }:
 
   async function mandar() {
     const limpio = texto.trim();
-    if ((!limpio && !adjuntos.length) || deshabilitado || mandando) return;
+    if ((!limpio && !adjuntos.length && !yaSubidos.length) || deshabilitado || mandando) return;
     setMandando(true);
     try {
       const partes: ParteMensaje[] = [{ type: 'text', text: limpio || 'Le mando este documento.' }];
-      const documentos: Envio['documentos'] = [];
+      const documentos: Envio['documentos'] = [...yaSubidos];
       for (const a of adjuntos) {
         cambiar(a.clave, { estado: 'subiendo', error: undefined });
         try {
@@ -70,6 +72,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar }:
       await onMandar({ partes, documentos });
       setTexto('');
       setAdjuntos([]);
+      for (const d of yaSubidos) onQuitarYaSubido?.(d.id);
     } finally {
       setMandando(false);
     }
@@ -88,6 +91,16 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar }:
 
   return (
     <form className="chat-escribir" onSubmit={enviar}>
+      {yaSubidos.length > 0 && (
+        <ul className="fichas">
+          {yaSubidos.map((d) => (
+            <li key={d.id} className="ficha">
+              <span aria-hidden="true">📁 </span><span className="nombre-ficha">{d.nombre}</span>
+              <button type="button" className="quitar" aria-label={`Quitar ${d.nombre}`} onClick={() => onQuitarYaSubido?.(d.id)}>✕</button>
+            </li>
+          ))}
+        </ul>
+      )}
       {adjuntos.length > 0 && (
         <ul className="fichas">
           {adjuntos.map((a) => (
@@ -123,7 +136,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar }:
           onKeyDown={teclas}
           disabled={deshabilitado}
         />
-        <button type="submit" className="boton" disabled={deshabilitado || mandando || (!texto.trim() && !adjuntos.length)}>Mandar</button>
+        <button type="submit" className="boton" disabled={deshabilitado || mandando || (!texto.trim() && !adjuntos.length && !yaSubidos.length)}>Mandar</button>
       </div>
     </form>
   );

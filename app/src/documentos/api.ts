@@ -54,3 +54,55 @@ export function aDataUrl(b: Blob): Promise<string> {
     lector.readAsDataURL(b);
   });
 }
+
+export interface DetalleDocumento extends DocumentoResumen {
+  nota: string | null;
+  vinculos: { tabla: string; id: string; texto: string }[];
+  envios: { para: string; email: string; creadoEn: string }[];
+}
+
+export async function listarDocumentos(token: string, empresaId: string, f: { pestana: Pestana; texto?: string; tipo?: string }): Promise<DocumentoResumen[]> {
+  const q = new URLSearchParams({ pestana: f.pestana });
+  if (f.texto?.trim()) q.set('texto', f.texto.trim());
+  if (f.tipo) q.set('tipo', f.tipo);
+  const r = await revisar(await fetch(`/api/documentos?${q}`, { headers: cabeceras(token, empresaId) }));
+  return ((await r.json()) as { documentos: DocumentoResumen[] }).documentos;
+}
+
+export async function detalleDocumento(token: string, empresaId: string, id: string): Promise<DetalleDocumento> {
+  const r = await revisar(await fetch(`/api/documentos/${encodeURIComponent(id)}`, { headers: cabeceras(token, empresaId) }));
+  return (await r.json()) as DetalleDocumento;
+}
+
+/** Los bytes del documento (con el token: nunca hay una URL pública). */
+export async function bajarArchivo(token: string, empresaId: string, id: string, miniatura = false): Promise<Blob> {
+  const r = await revisar(await fetch(`/api/documentos/${encodeURIComponent(id)}/${miniatura ? 'miniatura' : 'archivo'}`, { headers: cabeceras(token, empresaId) }));
+  return r.blob();
+}
+
+export async function enviarDocumento(token: string, empresaId: string, id: string, usuarioId: string): Promise<void> {
+  await revisar(await fetch(`/api/documentos/${encodeURIComponent(id)}/enviar`, {
+    method: 'POST', headers: cabeceras(token, empresaId, { 'Content-Type': 'application/json' }), body: JSON.stringify({ usuarioId }),
+  }));
+}
+
+export async function borrarDocumento(token: string, empresaId: string, id: string): Promise<void> {
+  await revisar(await fetch(`/api/documentos/${encodeURIComponent(id)}`, { method: 'DELETE', headers: cabeceras(token, empresaId) }));
+}
+
+export async function miembros(token: string, empresaId: string): Promise<{ usuarioId: string; email: string; rol: string }[]> {
+  const r = await revisar(await fetch('/api/miembros', { headers: cabeceras(token, empresaId) }));
+  return ((await r.json()) as { miembros: { usuarioId: string; email: string; rol: string }[] }).miembros;
+}
+
+/** Si la salida de una herramienta trae un documento (por ejemplo generar_documento), su id y nombre. Busca hasta 3 niveles. */
+export function documentoDeSalida(salida: unknown, nivel = 0): { documentoId: string; nombre: string } | null {
+  if (!salida || typeof salida !== 'object' || nivel > 2) return null;
+  const o = salida as Record<string, unknown>;
+  if (typeof o.documentoId === 'string' && o.documentoId) return { documentoId: o.documentoId, nombre: typeof o.nombre === 'string' ? o.nombre : 'documento' };
+  for (const v of Object.values(o)) {
+    const d = documentoDeSalida(v, nivel + 1);
+    if (d) return d;
+  }
+  return null;
+}

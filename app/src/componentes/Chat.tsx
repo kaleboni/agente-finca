@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { tokenVigente } from '../sesion.js';
 import { Actividad } from './Actividad.js';
 import { Avisos } from './Avisos.js';
+import { Catalogo } from './Catalogo.js';
 import { Compositor, type Envio } from './Compositor.js';
+import { DocumentoChip } from './DocumentoChip.js';
 import { Confirmacion, datosDeLlamada, nombreLegible } from './Confirmacion.js';
 import { Consumo } from './Consumo.js';
 import { PUESTO, type Finca } from './ElegirFinca.js';
@@ -70,6 +72,8 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }
     },
   });
   const [errorEnvio, setErrorEnvio] = useState('');
+  const [catalogo, setCatalogo] = useState<{ abrirId?: string } | null>(null);
+  const [yaSubidos, setYaSubidos] = useState<{ id: string; nombre: string }[]>([]);
   const fin = useRef<HTMLDivElement>(null);
   const ocupado = agente.status === 'busy';
   const reanudando = agente.status === 'resuming';
@@ -121,6 +125,10 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }
       );
     }
     if (p.state === 'rejected') return <p key={p.callId ?? i} className="actividad">· no se guardó {nombreLegible(nombre)}</p>;
+    const salida = 'output' in p ? p.output : undefined;
+    if (p.state === 'completed' && salida) {
+      return <DocumentoChip key={p.callId ?? i} salida={salida} onAbrir={(id) => setCatalogo({ abrirId: id })} />;
+    }
     return <Actividad key={p.callId ?? i} nombre={nombre} estado={p.state} />;
   });
 
@@ -133,6 +141,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }
           <strong>{finca.nombre}</strong>
           <span className="suave"> · {PUESTO[finca.rol] ?? finca.rol}</span>
         </div>
+        <button type="button" className="campana" aria-label="Documentos" onClick={() => setCatalogo({})}>📁</button>
         <Avisos empresaId={finca.empresaId} />
         <nav className="chat-menu">
           <button type="button" className="enlace" onClick={nuevaConversacion}>Nueva conversación</button>
@@ -166,7 +175,14 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }
         <div ref={fin} />
       </div>
 
-      <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={mandarEnvio} />
+      <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={mandarEnvio}
+        yaSubidos={yaSubidos} onQuitarYaSubido={(id) => setYaSubidos((l) => l.filter((d) => d.id !== id))} />
+      {catalogo && (
+        <div className="capa-catalogo">
+          <Catalogo empresaId={finca.empresaId} abrirId={catalogo.abrirId} onCerrar={() => setCatalogo(null)}
+            onUsarEnChat={(d) => setYaSubidos((l) => (l.some((x) => x.id === d.id) ? l : [...l, d]))} />
+        </div>
+      )}
     </div>
   );
 }

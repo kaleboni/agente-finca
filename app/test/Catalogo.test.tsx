@@ -1,0 +1,86 @@
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Catalogo } from '../src/componentes/Catalogo.js';
+import { documentoDeSalida } from '../src/documentos/api.js';
+
+const json = (estado: number, cuerpo?: unknown) => new Response(cuerpo === undefined ? null : JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
+const doc = (id: string, nombre: string, extra: Record<string, unknown> = {}) => ({
+  id, nombre, tipo: 'foto', origen: 'subido', mime: 'image/jpeg', tamano: 2048, creadoEn: '2026-11-24T15:00:00Z', subidoPor: 'u-1',
+  propio: true, recibido: false, conMiniatura: true, conversacion: null, ...extra,
+});
+
+let pedidos: { url: string; metodo: string; cuerpo?: string }[] = [];
+function servidor(rutas: (url: string, metodo: string) => Response | undefined) {
+  pedidos = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    pedidos.push({ url, metodo: init?.method ?? 'GET', cuerpo: typeof init?.body === 'string' ? init.body : undefined });
+    return rutas(url, init?.method ?? 'GET') ?? json(404, { error: 'no' });
+  }));
+}
+
+beforeEach(() => {
+  localStorage.setItem('finca.sesion', JSON.stringify({ token: 'tok', email: 'a@b.c', usuarioId: 'u-1' }));
+  vi.stubGlobal('URL', Object.assign(globalThis.URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+const abrir = () => render(<Catalogo empresaId="e-1" onCerrar={vi.fn()} onUsarEnChat={vi.fn()} />);
+
+describe('catálogo', () => {
+  it('la pestaña Fotos pide sus documentos y muestra las miniaturas', async () => {
+    servidor((url) => {
+      if (url.startsWith('/api/documentos?')) return json(200, { documentos: [doc('d1', 'potrero.jpg')] });
+      if (url === '/api/documentos/d1/miniatura') return new Response(new Blob(['x'], { type: 'image/jpeg' }));
+      return undefined;
+    });
+    abrir();
+    await userEvent.click(screen.getByRole('tab', { name: 'Fotos' }));
+    await waitFor(() => expect(pedidos.some((p) => p.url === '/api/documentos?pestana=fotos')).toBe(true));
+    expect(await screen.findByAltText('potrero.jpg')).toBeTruthy();
+  });
+
+  it('buscar manda el texto', async () => {
+    servidor((url) => (url.startsWith('/api/documentos?') ? json(200, { documentos: [] }) : undefined));
+    abrir();
+    await userEvent.type(screen.getByLabelText('Buscar'), 'factura');
+    await waitFor(() => expect(pedidos.some((p) => p.url.includes('texto=factura'))).toBe(true));
+  });
+
+  it('mandar a otro miembro; si no puede ver ese tipo, lo dice', async () => {
+    servidor((url, metodo) => {
+      if (url.startsWith('/api/documentos?')) return json(200, { documentos: [doc('d2', 'factura.pdf', { tipo: 'factura_compra', mime: 'application/pdf', conMiniatura: false })] });
+      if (url === '/api/documentos/d2') return json(200, { ...doc('d2', 'factura.pdf', { mime: 'application/pdf' }), vinculos: [{ tabla: 'compras', id: 'c1', texto: 'Compra en Cañas del 23/11/2026' }], envios: [], nota: null });
+      if (url === '/api/documentos/d2/archivo') return new Response(new Blob(['%PDF'], { type: 'application/pdf' }));
+      if (url === '/api/miembros') return json(200, { miembros: [{ usuarioId: 'u-3', email: 'contador@demo.local', rol: 'contador' }, { usuarioId: 'u-4', email: 'peon@demo.local', rol: 'peon' }] });
+      if (url === '/api/documentos/d2/enviar' && metodo === 'POST') {
+        return pedidos.at(-1)!.cuerpo!.includes('u-4') ? json(403, { error: 'Esa persona no puede ver ese tipo de documento.' }) : json(204);
+      }
+      return undefined;
+    });
+    abrir();
+    await userEvent.click(await screen.findByRole('button', { name: /factura\.pdf/ }));
+    expect(await screen.findByText('Compra en Cañas del 23/11/2026')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar a…' }));
+    await userEvent.click(await screen.findByRole('button', { name: /contador@demo\.local/ }));
+    await waitFor(() => expect(pedidos.some((p) => p.url === '/api/documentos/d2/enviar' && p.cuerpo === JSON.stringify({ usuarioId: 'u-3' }))).toBe(true));
+    expect(await screen.findByText(/Mandado a contador@demo\.local/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar a…' }));
+    await userEvent.click(await screen.findByRole('button', { name: /peon@demo\.local/ }));
+    expect(await screen.findByText('Esa persona no puede ver ese tipo de documento.')).toBeTruthy();
+  });
+});
+
+describe('documento en la salida de una herramienta', () => {
+  it('encuentra documentoId hasta tres niveles', () => {
+    expect(documentoDeSalida({ structuredContent: { documentoId: 'd1', nombre: 'x.xlsx' } })).toEqual({ documentoId: 'd1', nombre: 'x.xlsx' });
+    expect(documentoDeSalida({ documentoId: 'd2', nombre: 'y.pdf' })).toEqual({ documentoId: 'd2', nombre: 'y.pdf' });
+    expect(documentoDeSalida({ a: 1 })).toBeNull();
+    expect(documentoDeSalida({ structuredContent: { documentoId: null } })).toBeNull();
+    expect(documentoDeSalida('texto')).toBeNull();
+  });
+});
