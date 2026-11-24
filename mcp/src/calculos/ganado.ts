@@ -1,0 +1,122 @@
+import { redondear2 } from './numeros.js';
+
+/** Un movimiento de un animal. `zonaDestinoId` nulo = salió de la finca (venta o muerte). */
+export interface Mov {
+  animalId: string;
+  fecha: string;
+  /** Desempata movimientos del mismo día (el `creado_en` en ISO). */
+  orden: string;
+  zonaOrigenId: string | null;
+  zonaDestinoId: string | null;
+}
+
+const DIA_MS = 86_400_000;
+const ms = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+
+/** Días entre dos fechas como la app vieja: max(0, round((b - a) / 86400000)). */
+export function diasEntre(desde: string, hasta: string): number {
+  return Math.max(0, Math.round((ms(hasta) - ms(desde)) / DIA_MS));
+}
+
+function ordenados(movs: Mov[], hasta?: string): Mov[] {
+  return movs
+    .filter((m) => hasta === undefined || m.fecha <= hasta)
+    .sort((a, b) => (a.fecha === b.fecha ? a.orden.localeCompare(b.orden) : a.fecha.localeCompare(b.fecha)));
+}
+
+/** Dónde está cada animal (hasta la fecha dada, incluida). `null` = fuera de la finca. */
+export function ubicacionActual(movs: Mov[], hasta?: string): Map<string, string | null> {
+  const donde = new Map<string, string | null>();
+  for (const m of ordenados(movs, hasta)) donde.set(m.animalId, m.zonaDestinoId);
+  return donde;
+}
+
+export function animalesEnZona(movs: Mov[], zonaId: string, fecha: string): string[] {
+  return [...ubicacionActual(movs, fecha)].filter(([, z]) => z === zonaId).map(([a]) => a);
+}
+
+export interface EstadoZona {
+  zonaId: string;
+  cabezas: number;
+  ocupadaDesde: string | null;
+  diasOcupada: number | null;
+  libreDesde: string | null;
+  diasDescanso: number | null;
+}
+
+/** Cabezas por zona y desde cuándo está ocupada o en descanso. */
+export function estadoZonas(movs: Mov[], zonaIds: string[], hoy: string): EstadoZona[] {
+  const donde = new Map<string, string | null>();
+  const cabezas = new Map<string, number>();
+  const ocupadaDesde = new Map<string, string>();
+  const libreDesde = new Map<string, string>();
+  const sumar = (zona: string | null, d: number, fecha: string) => {
+    if (zona === null) return;
+    const antes = cabezas.get(zona) ?? 0;
+    const despues = antes + d;
+    cabezas.set(zona, despues);
+    if (antes === 0 && despues > 0) ocupadaDesde.set(zona, fecha);
+    if (antes > 0 && despues === 0) libreDesde.set(zona, fecha);
+  };
+  for (const m of ordenados(movs, hoy)) {
+    sumar(donde.get(m.animalId) ?? null, -1, m.fecha);
+    sumar(m.zonaDestinoId, 1, m.fecha);
+    donde.set(m.animalId, m.zonaDestinoId);
+  }
+  return zonaIds.map((zonaId) => {
+    const n = cabezas.get(zonaId) ?? 0;
+    const desde = n > 0 ? ocupadaDesde.get(zonaId) ?? null : null;
+    const libre = n === 0 ? libreDesde.get(zonaId) ?? null : null;
+    return {
+      zonaId,
+      cabezas: n,
+      ocupadaDesde: desde,
+      diasOcupada: desde === null ? null : diasEntre(desde, hoy),
+      libreDesde: libre,
+      diasDescanso: libre === null ? null : diasEntre(libre, hoy),
+    };
+  });
+}
+
+export type Region = 'pacifico_norte' | 'pacifico_central' | 'pacifico_sur' | 'valle_central' | 'zona_norte' | 'caribe';
+
+/** Caribe y Zona Norte llueven todo el año; el resto: seca de diciembre a abril, lluviosa de mayo a noviembre. */
+export function epoca(region: Region, fecha: string): 'seca' | 'lluviosa' {
+  if (region === 'caribe' || region === 'zona_norte') return 'lluviosa';
+  const mes = Number(fecha.slice(5, 7));
+  return mes === 12 || mes <= 4 ? 'seca' : 'lluviosa';
+}
+
+export interface Pesada {
+  fecha: string;
+  pesoKg: number;
+}
+
+export interface Ganancia {
+  pesoActualKg: number;
+  gananciaTotalKg: number;
+  kgDiaTotal: number | null;
+  gananciaUltimaKg: number | null;
+  kgDiaUltima: number | null;
+}
+
+const porDia = (kg: number, dias: number) => (dias > 0 ? redondear2(kg / dias) : null);
+
+/** Ganancia desde el ingreso y desde la pesa anterior. */
+export function gananciaPeso(ingreso: Pesada, pesadas: Pesada[]): Ganancia {
+  const serie = [ingreso, ...[...pesadas].sort((a, b) => a.fecha.localeCompare(b.fecha))];
+  const ultima = serie[serie.length - 1];
+  const total = redondear2(ultima.pesoKg - ingreso.pesoKg);
+  if (serie.length === 1) {
+    return { pesoActualKg: ingreso.pesoKg, gananciaTotalKg: 0, kgDiaTotal: null, gananciaUltimaKg: null, kgDiaUltima: null };
+  }
+  const previa = serie[serie.length - 2];
+  const ultimaKg = redondear2(ultima.pesoKg - previa.pesoKg);
+  return {
+    pesoActualKg: ultima.pesoKg,
+    gananciaTotalKg: total,
+    kgDiaTotal: porDia(total, diasEntre(ingreso.fecha, ultima.fecha)),
+    gananciaUltimaKg: ultimaKg,
+    kgDiaUltima: porDia(ultimaKg, diasEntre(previa.fecha, ultima.fecha)),
+  };
+}
