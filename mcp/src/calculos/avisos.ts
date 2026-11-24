@@ -1,0 +1,66 @@
+import { epoca, type EstadoZona, type Region } from './ganado.js';
+import { fechaCR } from './numeros.js';
+
+export type TipoAviso =
+  | 'mas_90_dias' | 'en_perdida' | 'sin_precio' | 'sin_ubicacion'
+  | 'zona_lista' | 'rotar_zona' | 'insumo_bajo' | 'mezcla_sin_costo';
+
+export interface Aviso {
+  tipo: TipoAviso;
+  refId: string;
+  texto: string;
+  /** Habla de plata: solo para quien ve dinero. */
+  dinero: boolean;
+}
+
+export interface EntradaAvisos {
+  region: Region;
+  animales: { id: string; arete: string; diasEnFinca: number; zonaId: string | null; ganancia: number | null; precioActualizado: boolean }[];
+  zonas: { estado: EstadoZona; nombre: string; descansoLluviosaDias: number; descansoSecaDias: number; ocupacionMaxDias: number | null }[];
+  insumos: { id: string; nombre: string; diasQueAlcanza: number | null; avisoDias: number }[];
+  mezclasIncompletas: { fecha: string; sinCosto: string[] }[];
+}
+
+const dias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
+
+export function calcularAvisos(e: EntradaAvisos, hoy: string): Aviso[] {
+  const avisos: Aviso[] = [];
+  const agregar = (tipo: TipoAviso, refId: string, texto: string, dinero = false) => avisos.push({ tipo, refId, texto, dinero });
+
+  for (const a of e.animales) {
+    const nombre = a.arete || 'sin arete';
+    if (a.diasEnFinca > 90) agregar('mas_90_dias', a.id, `El animal ${nombre} lleva ${dias(a.diasEnFinca)} en la finca.`);
+    if (a.ganancia !== null && a.ganancia < 0) agregar('en_perdida', a.id, `El animal ${nombre} está en pérdida al precio de hoy.`, true);
+    if (!a.precioActualizado) agregar('sin_precio', a.id, `El animal ${nombre} no tiene precio de mercado actualizado.`, true);
+    if (a.zonaId === null) agregar('sin_ubicacion', a.id, `El animal ${nombre} no tiene ubicación: ¿en qué zona está?`);
+  }
+
+  const objetivo = (z: EntradaAvisos['zonas'][number]) =>
+    epoca(e.region, hoy) === 'seca' ? z.descansoSecaDias : z.descansoLluviosaDias;
+  for (const z of e.zonas) {
+    const { diasDescanso, diasOcupada, zonaId } = z.estado;
+    if (diasDescanso !== null && diasDescanso >= objetivo(z)) {
+      agregar('zona_lista', zonaId, `${z.nombre} ya cumplió ${dias(diasDescanso)} de descanso: está lista para entrar.`);
+    }
+    if (z.ocupacionMaxDias !== null && diasOcupada !== null && diasOcupada > z.ocupacionMaxDias) {
+      agregar('rotar_zona', zonaId, `${z.nombre} lleva ${dias(diasOcupada)} ocupada (máximo ${z.ocupacionMaxDias}): conviene rotar.`);
+    }
+  }
+
+  for (const i of e.insumos) {
+    if (i.diasQueAlcanza !== null && i.diasQueAlcanza < i.avisoDias) {
+      agregar('insumo_bajo', i.id, `${i.nombre} alcanza para ${dias(i.diasQueAlcanza)}: toca comprar.`);
+    }
+  }
+
+  for (const m of e.mezclasIncompletas) {
+    agregar('mezcla_sin_costo', m.fecha,
+      `La mezcla del ${fechaCR(m.fecha)} quedó sin costo de ${m.sinCosto.join(', ')}: anote lo que costó para completar el costo por cabeza.`, true);
+  }
+  return avisos;
+}
+
+/** Quita los avisos de plata a quien no ve dinero. */
+export function avisosPara(avisos: Aviso[], veDinero: boolean): Aviso[] {
+  return veDinero ? avisos : avisos.filter((a) => !a.dinero);
+}
