@@ -29,5 +29,25 @@ export async function sembrar(db: Db): Promise<void> {
       `insert into miembros (empresa_id, usuario_id, rol) values
          ($1, $2, 'dueno'), ($1, $3, 'administrador'), ($1, $4, 'contador'), ($1, $5, 'peon'), ($6, $7, 'dueno')`,
       [IDS.biv, IDS.dueno, IDS.admin, IDS.contador, IDS.peon, IDS.otra, IDS.dueno2]);
+    for (const [nombre, tipo] of ZONAS_BIV) {
+      await tx.query(`insert into zonas (empresa_id, nombre, tipo) values ($1, $2, $3)`, [IDS.biv, nombre, tipo]);
+    }
+    await tx.query(`insert into zonas (empresa_id, nombre, tipo) values ($1, 'Potrero Uno', 'potrero')`, [IDS.otra]);
+  });
+}
+
+/** Las zonas de la app vieja de BIV, más el estabulado. */
+export const ZONAS_BIV: [string, string][] = [
+  ['Chiquero', 'corral'], ['Centro', 'corral'], ['Chilimate', 'corral'], ['Corral Pequeño', 'corral'],
+  ['Romana', 'corral'], ['Corralón', 'corral'], ['Embudo', 'corral'],
+  ['Panamá Afuera', 'potrero'], ['Panamá Adentro', 'potrero'], ['Bajo 1', 'potrero'], ['Bajo 2', 'potrero'],
+  ['Estabulado', 'estabulado'],
+];
+
+export async function zonaId(db: Db, empresa: string, nombre: string): Promise<string> {
+  return db.transaccion(async (tx) => {
+    const f = (await tx.query<{ id: string }>(`select id from zonas where empresa_id = $1 and nombre = $2`, [empresa, nombre])).rows[0];
+    if (!f) throw new Error(`zona ${nombre} no existe`);
+    return f.id;
   });
 }

@@ -52,6 +52,14 @@ describe('empresas y puestos', () => {
     await expect(insertarMiembro(IDS.dueno2, IDS.biv, NUEVO, 'dueno')).rejects.toThrow(/row-level security/);
   });
 
+  it('el dueño edita los datos de su finca pero no el tope de IA', async () => {
+    await como(IDS.dueno, (tx) => tx.query(`update empresas set perfil = 'engorde', canton = 'Cañas' where id = $1`, [IDS.biv]));
+    await expect(como(IDS.dueno, (tx) => tx.query(`update empresas set tope_ia_usd = 9999 where id = $1`, [IDS.biv])))
+      .rejects.toThrow(/permission denied/);
+    await expect(como(IDS.dueno, (tx) => tx.query(`update empresas set id = gen_random_uuid() where id = $1`, [IDS.biv])))
+      .rejects.toThrow(/permission denied/);
+  });
+
   it('nadie crea empresas desde la app', async () => {
     await expect(como(IDS.dueno, (tx) => tx.query(`insert into empresas (nombre, region) values ('X', 'caribe')`)))
       .rejects.toThrow(/row-level security|permission denied/);
@@ -63,7 +71,7 @@ describe('empresas y puestos', () => {
       .rejects.toThrow(/permission denied/);
     await db.transaccion((tx) =>
       tx.query(`insert into auditoria (empresa_id, tabla, accion) values ($1, 'x', 'INSERT')`, [IDS.biv]));
-    const n = (u: string) => como(u, async (tx) => (await tx.query(`select 1 from auditoria`)).rows.length);
+    const n = (u: string) => como(u, async (tx) => (await tx.query(`select 1 from auditoria where tabla = 'x'`)).rows.length);
     expect(await n(IDS.dueno)).toBe(1);
     expect(await n(IDS.admin)).toBe(0);
   });

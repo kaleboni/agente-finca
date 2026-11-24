@@ -66,7 +66,9 @@ create policy miembros_editar on miembros for update to authenticated using (es_
 create policy miembros_quitar on miembros for delete to authenticated using (es_dueno(empresa_id));
 
 revoke all on empresas, miembros from anon, authenticated;
-grant select, update on empresas to authenticated;
+grant select on empresas to authenticated;
+-- El dueño edita los datos de su finca; el tope de IA lo fija la plataforma (service_role).
+grant update (nombre, region, canton, lat, lon, perfil) on empresas to authenticated;
 grant select, insert, update, delete on miembros to authenticated;
 
 -- Auditoría: quién cambió qué, cuándo y por qué canal. Solo la lee el dueño; nadie la escribe a mano.
