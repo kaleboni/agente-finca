@@ -1,6 +1,7 @@
 /** Cómo habla el agente con las rutas HTTP del MCP (además de la conexión MCP de las herramientas). */
 
-export const MCP_URL = (process.env.MCP_URL ?? 'http://127.0.0.1:3100').replace(/\/$/, '');
+/** Dónde corre el MCP (se lee en cada llamada: MCP_URL o el puerto de desarrollo). */
+export const mcpUrl = (): string => (process.env.MCP_URL ?? 'http://127.0.0.1:3100').replace(/\/$/, '');
 
 async function leer<T>(r: Response, ruta: string): Promise<T> {
   if (!r.ok) {
@@ -14,7 +15,7 @@ async function leer<T>(r: Response, ruta: string): Promise<T> {
 export async function llamarServicio<T>(ruta: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const secreto = process.env.TAREAS_SECRETO;
   if (!secreto) throw new Error('Falta TAREAS_SECRETO en agente/.env.');
-  const r = await fetch(`${MCP_URL}${ruta}`, {
+  const r = await fetch(`${mcpUrl()}${ruta}`, {
     method: init.method ?? 'GET',
     headers: { Authorization: `Bearer ${secreto}`, ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
@@ -24,7 +25,7 @@ export async function llamarServicio<T>(ruta: string, init: { method?: string; b
 
 /** Rutas de la app del MCP con el token de un usuario (del navegador o firmado por el agente). */
 export async function llamarComoUsuario<T>(ruta: string, token: string, empresaId?: string): Promise<T> {
-  const r = await fetch(`${MCP_URL}${ruta}`, {
+  const r = await fetch(`${mcpUrl()}${ruta}`, {
     headers: { Authorization: `Bearer ${token}`, ...(empresaId ? { 'X-Empresa': empresaId } : {}) },
   });
   return leer<T>(r, ruta);
