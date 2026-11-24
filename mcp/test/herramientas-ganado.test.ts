@@ -35,7 +35,7 @@ describe('registros de ganado', () => {
     expect(await cabezasEn('Bajo 1')).toBe(2);
     const t1 = (await llamar('dueno', 'historial_animal', { arete: 'T1' })).datos;
     expect(t1.compra).toMatchObject({ subasta: 'Cañas', numeroFactura: 'F-100', monto: 450000, flete: 5000, totalCompra: 455000 });
-    expect(t1.movimientos).toEqual([{ fecha: '2026-11-23', de: null, a: 'Bajo 1', motivo: 'ingreso' }]);
+    expect(t1.movimientos).toEqual([expect.objectContaining({ fecha: '2026-11-23', de: null, a: 'Bajo 1', motivo: 'ingreso' })]);
   });
 
   it('arete repetido en finca: error y nada guardado', async () => {

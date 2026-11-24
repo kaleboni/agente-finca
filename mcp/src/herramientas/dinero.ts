@@ -21,6 +21,22 @@ async function tipoCanonico(tx: Tx, empresaId: string, tipo: string): Promise<st
   return tipos.find((t) => normalizar(t) === normalizar(tipo)) ?? tipo.trim();
 }
 
+/** Lo que se pagó por insumos que entraron entre dos fechas (cantidad × costo), y los que entraron sin costo. */
+export async function comprasDeInsumos(tx: Tx, empresaId: string, desde: string, hasta: string) {
+  const filas = (await tx.query<{ insumo: string; cantidad: number; costo_unitario: number | null }>(
+    `select i.nombre as insumo, m.cantidad, c.costo_unitario from insumo_movimientos m join insumos i on i.id = m.insumo_id
+       left join insumo_compras c on c.movimiento_id = m.id
+      where m.empresa_id = $1 and m.tipo = 'entrada' and m.fecha between $2 and $3`, [empresaId, desde, hasta])).rows;
+  const porInsumo = new Map<string, number>();
+  const sinCosto = new Set<string>();
+  for (const f of filas) {
+    if (f.costo_unitario === null) sinCosto.add(f.insumo);
+    else porInsumo.set(f.insumo, redondear2((porInsumo.get(f.insumo) ?? 0) + f.cantidad * f.costo_unitario));
+  }
+  const lista = [...porInsumo].map(([insumo, monto]) => ({ insumo, monto })).sort((a, b) => b.monto - a.monto);
+  return { total: redondear2(lista.reduce((s, c) => s + c.monto, 0)), porInsumo: lista, sinCosto: [...sinCosto].sort() };
+}
+
 function buscarLote(lotes: LoteCargado[], ref: string): LoteCargado {
   const lote = UUID.test(ref) ? lotes.find((l) => l.id === ref)
     : lotes.find((l) => l.nLiquidacion !== null && normalizar(l.nLiquidacion) === normalizar(ref));
@@ -87,10 +103,11 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       `insert into gastos (empresa_id, fecha, categoria, descripcion, monto, asignacion, zona_id) values ($1, $2, $3, $4, $5, $6, $7) returning id`,
       [empresaId, args.fecha, args.categoria, args.descripcion ?? null, args.monto, args.asignacion, zonaId])).rows[0].id;
     const porAnimal = animales.length ? repartir(args.monto, animales.length) : 0;
-    for (const a of animales) {
+    if (animales.length) {
       await tx.query(
-        `insert into costos_animal (empresa_id, animal_id, fecha, concepto, monto, gasto_id) values ($1, $2, $3, 'gasto', $4, $5)`,
-        [empresaId, a, args.fecha, porAnimal, gastoId]);
+        `insert into costos_animal (empresa_id, animal_id, fecha, concepto, monto, gasto_id)
+         select $1, animal, $2, 'gasto', $3, $4 from unnest($5::uuid[]) as a(animal)`,
+        [empresaId, args.fecha, porAnimal, gastoId, animales]);
     }
     return {
       texto: `Gasto de ${args.categoria} por ${colones(args.monto)} el ${fecha(args.fecha)} a ${destino}`
@@ -320,10 +337,21 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
     }
     const lista = [...grupos.values()].sort((a, b) => b.monto - a.monto || a.grupo.localeCompare(b.grupo));
     const total = redondear2(lista.reduce((s, g) => s + g.monto, 0));
+    // Cada gasto con su id, para corregirlo o borrarlo.
+    const gastos = (await tx.query<{ id: string; fecha: string; categoria: string; descripcion: string | null; monto: number; asignacion: string; zona: string | null }>(
+      `select g.id, g.fecha, g.categoria, g.descripcion, g.monto, g.asignacion, z.nombre as zona from gastos g left join zonas z on z.id = g.zona_id
+        where g.empresa_id = $1 and g.fecha between $2 and $3 order by g.fecha desc, g.creado_en desc`, [empresaId, args.desde, args.hasta])).rows;
+    // Las compras de insumos (pacas, coquito...) no son gastos: entran a bodega y su costo pasa al animal cuando se consume.
+    const comprasInsumos = await comprasDeInsumos(tx, empresaId, args.desde, args.hasta);
     return {
       texto: `Gastos del ${fecha(args.desde)} al ${fecha(args.hasta)}: ${colones(total)}\n\n`
-        + tabla([agrupar === 'categoria' ? 'Categoría' : agrupar === 'zona' ? 'Zona' : 'Animal', 'Monto', 'Registros'], lista.map((g) => [g.grupo, colones(g.monto), g.n])),
-      datos: { total, grupos: lista },
+        + tabla([agrupar === 'categoria' ? 'Categoría' : agrupar === 'zona' ? 'Zona' : 'Animal', 'Monto', 'Registros'], lista.map((g) => [g.grupo, colones(g.monto), g.n]))
+        + (comprasInsumos.total || comprasInsumos.sinCosto.length
+          ? `\n\nCompras de insumos en esas fechas (aparte de los gastos): ${colones(comprasInsumos.total)}`
+            + (comprasInsumos.porInsumo.length ? ` (${comprasInsumos.porInsumo.map((c) => `${c.insumo} ${colones(c.monto)}`).join(', ')})` : '')
+            + (comprasInsumos.sinCosto.length ? `; sin costo anotado: ${comprasInsumos.sinCosto.join(', ')}` : '')
+          : ''),
+      datos: { total, grupos: lista, gastos, comprasInsumos },
     };
   });
 
@@ -355,6 +383,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
     const ventas = lotes.slice().reverse().flatMap((l) => l.ventas.map((v, i) => ({ l, v, q: l.liquidacion.porAnimal[i] })))
       .filter(({ l, v }) => coincideLote(l) || normalizar(v.arete).includes(buscado!))
       .map(({ l, v, q }) => ({
+        ventaId: v.id, loteId: l.id,
         arete: v.arete, tipo: v.tipo, fecha: l.fecha, subasta: l.subasta, estado: l.estado, diasEnFinca: diasEntre(v.fechaIngreso, l.fecha),
         pesoCompraKg: v.pesoCompraKg, pesoVentaKg: v.pesoVentaKg, precioKgCompra: v.precioKgCompra, precioKgVenta: v.precioKg,
         monto: q.monto, comision: q.comision, adelanto: q.adelanto, flete: v.flete, costos: v.costos, totalCompra: v.totalCompra, ganancia: q.neto,

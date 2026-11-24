@@ -6,6 +6,7 @@ import { redondear2 } from '../calculos/numeros.js';
 import { veDinero } from '../auth/permisos.js';
 import { cargarAnimales, cargarMovimientos, type AnimalCargado } from '../dominio/cargar.js';
 import { cargarLotes } from '../dominio/ventas.js';
+import { comprasDeInsumos } from './dinero.js';
 import type { Contexto } from '../servidor.js';
 import { agregar, LECTURA, zFecha } from './comun.js';
 import { colones, fecha, kg, tabla } from './formato.js';
@@ -58,15 +59,19 @@ export function registrarHerramientasResumen(server: McpServer, ctx: Contexto): 
       const muertos = animales.filter((a) => a.estado === 'muerto');
       const perdidaDefunciones = redondear2(muertos.reduce((s, a) => s + (a.totalCompra ?? 0) + (a.costos ?? 0), 0));
       const conPrecioActualizado = enFinca.filter(actualizado).length;
+      const comprasInsumosMes = (await comprasDeInsumos(tx, empresaId, `${mes}-01`, hoy)).total;
+      const comprasInsumosAcumuladas = (await comprasDeInsumos(tx, empresaId, '0001-01-01', hoy)).total;
       Object.assign(datos, {
         inversionTotal, inversionPromedio: enFinca.length ? redondear2(inversionTotal / enFinca.length) : 0, valorMercado, conPrecioActualizado,
-        gananciaEstimada, gastosMes, gastosAcumulados, gananciaMes, vendidosMes, defunciones: muertos.length, perdidaDefunciones,
+        gananciaEstimada, gastosMes, gastosAcumulados, comprasInsumosMes, comprasInsumosAcumuladas, gananciaMes, vendidosMes,
+        defunciones: muertos.length, perdidaDefunciones,
       });
       lineas.push(
         `Inversión: ${colones(inversionTotal)} (promedio ${colones(enFinca.length ? inversionTotal / enFinca.length : 0)} por animal)`,
         `Valor de mercado: ${colones(valorMercado)} (${conPrecioActualizado} de ${enFinca.length} con precio actualizado)`,
-        `Ganancia estimada: ${colones(gananciaEstimada)} (valor menos compra y costos)`,
+        `Ganancia estimada: ${colones(gananciaEstimada)} (valor menos compra y costos de cada animal; no resta los gastos generales)`,
         `Gastos del mes: ${colones(gastosMes)} · acumulados ${colones(gastosAcumulados)}`,
+        `Compras de insumos del mes: ${colones(comprasInsumosMes)} · acumuladas ${colones(comprasInsumosAcumuladas)}`,
         `Ganancia del mes: ${colones(gananciaMes)} (${vendidosMes} vendidos)`,
         `Defunciones: ${muertos.length} · pérdida ${colones(perdidaDefunciones)}`,
       );
@@ -111,12 +116,12 @@ export function registrarHerramientasResumen(server: McpServer, ctx: Contexto): 
     annotations: LECTURA,
   }, async (args: { desde?: string; hasta?: string }, tx) => {
     const animales = new Map((await cargarAnimales(tx, empresaId, dinero, ctx.hoy())).map((a) => [a.id, a]));
-    const filas = (await tx.query<{ animal_id: string; fecha: string; lugar: string | null; motivo: string | null }>(
-      `select animal_id, fecha, lugar, motivo from defunciones where empresa_id = $1 order by fecha desc`, [empresaId])).rows
+    const filas = (await tx.query<{ id: string; animal_id: string; fecha: string; lugar: string | null; motivo: string | null }>(
+      `select id, animal_id, fecha, lugar, motivo from defunciones where empresa_id = $1 order by fecha desc`, [empresaId])).rows
       .filter((d) => (!args.desde || d.fecha >= args.desde) && (!args.hasta || d.fecha <= args.hasta))
       .map((d) => {
         const a = animales.get(d.animal_id)!;
-        const fila: Record<string, unknown> = { fecha: d.fecha, arete: a.arete, tipo: a.tipo, lugar: d.lugar, motivo: d.motivo, diasEnFinca: diasEntre(a.fechaIngreso, d.fecha) };
+        const fila: Record<string, unknown> = { id: d.id, fecha: d.fecha, arete: a.arete, tipo: a.tipo, lugar: d.lugar, motivo: d.motivo, diasEnFinca: diasEntre(a.fechaIngreso, d.fecha) };
         if (dinero) fila.perdida = redondear2((a.totalCompra ?? 0) + (a.costos ?? 0));
         return fila;
       });

@@ -69,18 +69,37 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
   agregar(server, ctx, 'existencias_insumos', {
     description: 'Cuánto hay de cada insumo (pacas, coquito, concentrado, miel...), cuánto se gasta por día (promedio de 14 días) y para cuántos días alcanza'
       + (dinero ? ', con su costo promedio.' : '.'),
-    inputSchema: {},
+    inputSchema: { insumo: z.string().optional().describe('Para ver además las últimas entradas, salidas y ajustes de ese insumo (con su id)') },
     annotations: LECTURA,
-  }, async (_args, tx) => {
+  }, async (args: { insumo?: string }, tx) => {
     const insumos = await estadoInsumos(tx, empresaId, ctx.hoy(), dinero);
     const filas = insumos.map((i) => [
       i.insumo, `${numero(i.existencia)} ${i.unidad}`, numero(i.consumoDiario as number),
       i.diasQueAlcanza === null ? 'sin consumo' : `${i.diasQueAlcanza} días`,
       ...(dinero ? [i.costoPromedio === null ? 'sin costo' : colones(i.costoPromedio as number)] : []),
     ]);
+    const datos: Record<string, unknown> = { insumos: insumos.map(({ id: _id, avisoDias: _a, ...i }) => i) };
+    let detalle = '';
+    if (args.insumo) {
+      const insumo = await exigirInsumo(tx, empresaId, args.insumo);
+      const movs = (await tx.query<{ id: string; fecha: string; tipo: string; cantidad: number; nota: string | null; mezcla_id: string | null }>(
+        `select id, fecha, tipo, cantidad, nota, mezcla_id from insumo_movimientos where empresa_id = $1 and insumo_id = $2
+          order by fecha desc, creado_en desc limit 100`, [empresaId, insumo.id])).rows;
+      const compras = dinero ? new Map((await tx.query<{ id: string; movimiento_id: string; costo_unitario: number }>(
+        `select c.id, c.movimiento_id, c.costo_unitario from insumo_compras c join insumo_movimientos m on m.id = c.movimiento_id
+          where c.empresa_id = $1 and m.insumo_id = $2`, [empresaId, insumo.id])).rows.map((c) => [c.movimiento_id, c])) : new Map();
+      const movimientos = movs.map((m) => ({
+        id: m.id, fecha: m.fecha, tipo: m.tipo, cantidad: m.cantidad, nota: m.nota, deMezcla: m.mezcla_id !== null,
+        ...(dinero && m.tipo === 'entrada' ? { costoUnitario: compras.get(m.id)?.costo_unitario ?? null, compraId: compras.get(m.id)?.id ?? null } : {}),
+      }));
+      datos.movimientos = movimientos;
+      detalle = `\n\nÚltimos movimientos de ${insumo.nombre}\n` + tabla(['Fecha', 'Tipo', 'Cantidad', 'Nota', ...(dinero ? ['Costo'] : [])], movimientos.map((m) => [
+        fecha(m.fecha), m.deMezcla ? 'salida (mixer)' : m.tipo, numero(m.cantidad), m.nota,
+        ...(dinero ? [m.tipo === 'entrada' ? ('costoUnitario' in m && m.costoUnitario !== null ? colones(m.costoUnitario as number) : 'sin costo') : null] : [])]));
+    }
     return {
-      texto: tabla(['Insumo', 'Existencia', 'Consumo diario', 'Alcanza', ...(dinero ? ['Costo promedio'] : [])], filas),
-      datos: { insumos: insumos.map(({ id: _id, avisoDias: _a, ...i }) => i) },
+      texto: tabla(['Insumo', 'Existencia', 'Consumo diario', 'Alcanza', ...(dinero ? ['Costo promedio'] : [])], filas) + detalle,
+      datos,
     };
   });
 

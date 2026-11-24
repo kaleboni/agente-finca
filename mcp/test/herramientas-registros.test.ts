@@ -134,6 +134,41 @@ describe('editar y eliminar', () => {
     expect(r.texto).toMatch(/dependen/);
   });
 
+  it('los ids salen de historial_animal y sirven para corregir', async () => {
+    const h = (await llamar('admin', 'historial_animal', { arete: 'T1' })).datos;
+    expect(h.compra.id).toBeTruthy();
+    expect((await llamar('admin', 'editar_registro', { tabla: 'compra_lineas', id: h.compra.id, cambios: { precio_kg: 1600 } })).error).toBe(false);
+    expect(await lineaDe('T1')).toMatchObject({ total_compra: 485000 });
+    const mov = h.movimientos[0];
+    expect(mov.id).toBeTruthy();
+    await llamar('peon', 'registrar_pesa', { fecha: '2026-12-08', pesos: [{ arete: 'T1', pesoKg: 315 }] });
+    const pesa = (await llamar('peon', 'historial_animal', { arete: 'T1' })).datos.pesas[0];
+    expect((await llamar('admin', 'editar_registro', { tabla: 'pesaje_lineas', id: pesa.id, cambios: { peso_kg: 318 } })).error).toBe(false);
+    expect((await llamar('peon', 'historial_animal', { arete: 'T1' })).datos.pesas[0].pesoKg).toBe(318);
+  });
+
+  it('los ids de gastos, insumos, defunciones, ventas y zonas salen de sus consultas', async () => {
+    await llamar('admin', 'registrar_gasto', { fecha: '2026-12-01', categoria: 'combustible', monto: 5000, asignacion: 'general' });
+    const gasto = (await llamar('admin', 'resumen_gastos', { desde: '2026-12-01', hasta: HOY })).datos.gastos[0];
+    expect(gasto).toMatchObject({ fecha: '2026-12-01', categoria: 'combustible', monto: 5000 });
+    expect((await llamar('admin', 'eliminar_registro', { tabla: 'gastos', id: gasto.id })).error).toBe(false);
+
+    await llamar('admin', 'registrar_entrada_insumo', { insumo: 'Paca', unidad: 'paca', fecha: '2026-12-01', cantidad: 100, costoUnitario: 3600 });
+    const ent = (await llamar('admin', 'existencias_insumos', { insumo: 'Paca' })).datos.movimientos[0];
+    expect(ent).toMatchObject({ tipo: 'entrada', cantidad: 100, costoUnitario: 3600 });
+    expect((await llamar('admin', 'editar_registro', { tabla: 'insumo_compras', id: ent.compraId, cambios: { costo_unitario: 3700 } })).error).toBe(false);
+    expect((await llamar('peon', 'existencias_insumos', { insumo: 'Paca' })).datos.movimientos[0]).not.toHaveProperty('costoUnitario');
+
+    await llamar('peon', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-05' });
+    expect((await llamar('peon', 'lista_defunciones')).datos.defunciones[0].id).toBeTruthy();
+    await llamar('admin', 'crear_lote_venta', { fecha: '2026-12-15', subasta: 'Cañas', comisionPct: 3.5, animales: [{ arete: 'T1', pesoKg: 400, precioKg: 1600 }] });
+    const venta = (await llamar('contador', 'historial_ventas', { agrupar: 'animal' })).datos.ventas[0];
+    expect(venta.ventaId).toBeTruthy();
+    expect(venta.loteId).toBeTruthy();
+    const zona = (await llamar('peon', 'estado_zonas')).datos.zonas.find((z: { zona: string }) => z.zona === 'Bajo 2');
+    expect((await llamar('dueno', 'editar_registro', { tabla: 'zonas', id: zona.id, cambios: { hectareas: 4.5 } })).error).toBe(false);
+  });
+
   it('historial_cambios muestra antes, después, quién y por dónde', async () => {
     const l = await lineaDe('T1');
     await llamar('admin', 'editar_registro', { tabla: 'compra_lineas', id: l.id, cambios: { precio_kg: 1600 } });

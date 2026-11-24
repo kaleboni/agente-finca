@@ -40,6 +40,18 @@ describe('resumen de la finca', () => {
     expect((await llamar('peon', 'resumen_finca')).texto).not.toMatch(/₡/);
   });
 
+  it('las compras de insumos se ven junto a los gastos', async () => {
+    await finca();
+    await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Paca', unidad: 'paca', fecha: '2026-12-02', cantidad: 10, costoUnitario: 3600 });
+    await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Paca', fecha: '2026-11-02', cantidad: 5, costoUnitario: 3500 });
+    await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Coquito', unidad: 'kg', fecha: '2026-12-03', cantidad: 100 });
+    const d = (await llamar('dueno', 'resumen_finca')).datos;
+    expect(d).toMatchObject({ gastosMes: 30000, comprasInsumosMes: 36000, comprasInsumosAcumuladas: 53500 });
+    const g = (await llamar('contador', 'resumen_gastos', { desde: '2026-12-01', hasta: HOY })).datos;
+    expect(g.comprasInsumos).toEqual({ total: 36000, porInsumo: [{ insumo: 'Paca', monto: 36000 }], sinCosto: ['Coquito'] });
+    expect((await llamar('peon', 'resumen_finca')).datos).not.toHaveProperty('comprasInsumosMes');
+  });
+
   it('resumen_finca: ganancia del mes y defunciones', async () => {
     await finca();
     await llamar('dueno', 'crear_lote_venta', { fecha: '2026-12-15', subasta: 'Cañas', comisionPct: 0, animales: [{ arete: 'T2', pesoKg: 400, precioKg: 1500 }] });
@@ -94,7 +106,8 @@ describe('defunciones', () => {
     await finca();
     await llamar('peon', 'registrar_muerte', { arete: 'T1', fecha: '2026-12-18', lugar: 'Bajo 1', motivo: 'rayo' });
     const peon = (await llamar('peon', 'lista_defunciones')).datos.defunciones;
-    expect(peon).toEqual([{ fecha: '2026-12-18', arete: 'T1', tipo: 'Toro', lugar: 'Bajo 1', motivo: 'rayo', diasEnFinca: 25 }]);
+    expect(peon).toEqual([expect.objectContaining({ fecha: '2026-12-18', arete: 'T1', tipo: 'Toro', lugar: 'Bajo 1', motivo: 'rayo', diasEnFinca: 25 })]);
+    expect(peon[0]).not.toHaveProperty('perdida');
     const dueno = (await llamar('dueno', 'lista_defunciones')).datos.defunciones;
     expect(dueno[0].perdida).toBe(465000);
   });

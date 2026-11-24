@@ -55,6 +55,12 @@ El token dura una semana; para quitar la conexión: `claude mcp remove finca-dev
 | `JWT_SECRET` | Desarrollo: secreto de los tokens de prueba |
 | `SUPABASE_JWKS_URL` | Producción: llaves públicas de Supabase. Con esto no se usa `JWT_SECRET` |
 
+## Migraciones en producción
+
+En desarrollo, el servidor aplica solo las migraciones que falten en la base embebida. En Supabase no: se aplican
+con la CLI de Supabase (`supabase db push`) desde la raíz del repositorio, antes de arrancar el servidor (plan 5).
+Una migración ya aplicada no se edita; los cambios van en una migración nueva.
+
 ## Pruebas
 
 ```bash

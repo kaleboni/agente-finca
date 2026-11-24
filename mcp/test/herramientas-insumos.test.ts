@@ -67,6 +67,13 @@ describe('insumos y estabulado', () => {
     expect(r.datos.promedioPorCabezaDia).toBe(4925);
   });
 
+  it('el costo diario por animal no llena la auditoría', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    const n = await db.transaccion(async (tx) => (await tx.query(`select 1 from auditoria where tabla = 'costos_animal'`)).rows.length);
+    expect(n).toBe(0);
+  });
+
   it('correrlo dos veces no duplica', async () => {
     await escenario();
     await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });

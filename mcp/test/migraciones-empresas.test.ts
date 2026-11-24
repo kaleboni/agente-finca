@@ -60,6 +60,16 @@ describe('empresas y puestos', () => {
       .rejects.toThrow(/permission denied/);
   });
 
+  it('el tope de IA en dólares solo lo ve el dueño', async () => {
+    await db.transaccion((tx) => tx.query(`update empresas set tope_ia_usd = 25 where id = $1`, [IDS.biv]));
+    await expect(como(IDS.peon, (tx) => tx.query(`select tope_ia_usd from empresas`))).rejects.toThrow(/permission denied/);
+    await expect(como(IDS.admin, (tx) => tx.query(`select * from empresas`))).rejects.toThrow(/permission denied/);
+    expect(await rpc(IDS.dueno, 'tope_ia', IDS.biv)).toBe(25);
+    expect(await rpc(IDS.peon, 'tope_ia', IDS.biv)).toBeNull();
+    expect(await rpc(IDS.dueno2, 'tope_ia', IDS.biv)).toBeNull();
+    expect(await nombresEmpresas(IDS.peon)).toEqual(['BIV']);
+  });
+
   it('nadie crea empresas desde la app', async () => {
     await expect(como(IDS.dueno, (tx) => tx.query(`insert into empresas (nombre, region) values ('X', 'caribe')`)))
       .rejects.toThrow(/row-level security|permission denied/);

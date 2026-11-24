@@ -107,7 +107,8 @@ describe('consultas de ganado', () => {
     });
     const peon = await llamar(db, 'peon', 'historial_animal', { arete: 'A1' });
     expect(peon.datos.movimientos.map((m: { a: string }) => m.a)).toEqual(['Bajo 1', 'Bajo 2']);
-    expect(peon.datos.pesas).toEqual([{ fecha: '2026-11-16', pesoKg: 315, diferenciaKg: 15, kgDia: 1 }]);
+    expect(peon.datos.pesas).toEqual([expect.objectContaining({ fecha: '2026-11-16', pesoKg: 315, diferenciaKg: 15, kgDia: 1 })]);
+    expect(peon.datos.pesas[0].id).toBeTruthy();
     expect(peon.datos).not.toHaveProperty('compra');
     const dueno = await llamar(db, 'dueno', 'historial_animal', { arete: 'A1' });
     expect(dueno.datos.compra).toMatchObject({ precioKg: 1500, totalCompra: 450000 });
