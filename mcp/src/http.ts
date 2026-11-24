@@ -23,7 +23,7 @@ export function crearApp(o: OpcionesApp): Server {
         if (req.method !== 'POST') return responder(res, 405, { error: 'Use POST.' }, { Allow: 'POST' });
         const identidad = await identidadDePedido(req, o);
         const cuerpo = await leerJson(req);
-        const servidor = crearServidor({ db: o.db, identidad, hoy: o.hoy ?? hoyCR });
+        const servidor = crearServidor({ db: o.db, identidad, hoy: o.hoy ?? hoyCR, almacen: o.almacen });
         const transporte = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
         res.on('close', () => {
           void transporte.close();

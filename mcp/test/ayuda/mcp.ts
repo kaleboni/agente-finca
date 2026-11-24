@@ -1,4 +1,5 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { Almacen } from '../../src/documentos/almacen.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { resolverIdentidad } from '../../src/auth/identidad.js';
 import { crearServidor } from '../../src/servidor.js';
@@ -10,10 +11,10 @@ export const HOY = '2026-11-23';
 export type Usuario = Exclude<keyof typeof IDS, 'biv' | 'otra'>;
 
 /** Cliente MCP en memoria, como ese usuario (en BIV; dueno2 en OTRA). */
-export async function clienteComo(db: Db, usuario: Usuario, hoy: string = HOY): Promise<Client> {
+export async function clienteComo(db: Db, usuario: Usuario, hoy: string = HOY, almacen?: Almacen): Promise<Client> {
   const empresa = usuario === 'dueno2' ? IDS.otra : IDS.biv;
   const identidad = await resolverIdentidad(db, IDS[usuario], empresa, 'prueba');
-  const servidor = crearServidor({ db, identidad, hoy: () => hoy });
+  const servidor = crearServidor({ db, identidad, hoy: () => hoy, almacen });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await servidor.connect(a);
   const cliente = new Client({ name: 'prueba', version: '0' });

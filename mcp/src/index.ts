@@ -3,6 +3,7 @@ import { revisarSecretos } from './auth/secretos.js';
 import { crearVerificador } from './auth/token.js';
 import { crearDbPg } from './db/pg.js';
 import { crearDbPglite } from './db/pglite.js';
+import { crearAlmacen } from './documentos/almacen.js';
 import { crearApp } from './http.js';
 
 try {
@@ -35,6 +36,6 @@ const devLogin = process.env.DEV_LOGIN === '1' && !process.env.DATABASE_URL && p
   ? { secreto: process.env.JWT_SECRET }
   : undefined;
 
-crearApp({ db, verificar, devLogin, tareasSecreto: process.env.TAREAS_SECRETO }).listen(puerto, () => {
+crearApp({ db, verificar, devLogin, tareasSecreto: process.env.TAREAS_SECRETO, almacen: crearAlmacen(process.env) }).listen(puerto, () => {
   console.log(`MCP de la finca escuchando en http://localhost:${puerto}/mcp (${process.env.DATABASE_URL ? 'Postgres' : 'base local de desarrollo'})`);
 });

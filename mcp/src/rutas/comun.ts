@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Almacen } from '../documentos/almacen.js';
 import { resolverIdentidad } from '../auth/identidad.js';
 import type { Verificador } from '../auth/token.js';
 import { ErrorToken } from '../errores.js';
@@ -16,6 +17,8 @@ export interface OpcionesApp {
   devLogin?: { secreto: string };
   /** Secreto de las rutas de servicio (tareas programadas, consumo de IA). */
   tareasSecreto?: string;
+  /** Dónde se guardan los archivos de los documentos. */
+  almacen?: Almacen;
 }
 
 export class ErrorPedido extends Error {

@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Almacen } from './documentos/almacen.js';
 import { registrarHerramientasConsumo } from './herramientas/consumo.js';
 import { registrarHerramientasDinero } from './herramientas/dinero.js';
 import { registrarHerramientasGanado } from './herramientas/ganado.js';
@@ -13,6 +14,8 @@ export interface Contexto {
   identidad: Identidad;
   /** Fecha de hoy (AAAA-MM-DD); en producción, la de Costa Rica. */
   hoy: () => string;
+  /** Dónde se guardan los archivos (documentos generados). */
+  almacen?: Almacen;
 }
 
 /** Servidor MCP de la finca con solo las herramientas que el puesto permite. */
