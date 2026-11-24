@@ -59,6 +59,9 @@ El token dura una semana; para quitar la conexión: `claude mcp remove finca-dev
 | `DEV_LOGIN` | Desarrollo: `1` habilita `POST /dev/entrar` (entrar con solo el correo). Solo con la base local y `JWT_SECRET` |
 | `AGENTE_MCP_SECRETO` | El agente firma con esto un token corto por cada usuario (el mismo en `agente/.env`) |
 | `TAREAS_SECRETO` | Rutas de servicio: tareas programadas y consumo de IA (el mismo en `agente/.env`) |
+| `ARCHIVOS_DIR` | Desarrollo: carpeta de los archivos de documentos (por defecto `../.datos-dev/archivos`) |
+| `ALMACEN` | `supabase` para guardar los archivos en Supabase Storage (producción) |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET` | Producción: Storage. La llave de servicio solo vive aquí; nunca en la app ni en el agente. Bucket privado (por defecto `documentos`) |
 
 ## Migraciones en producción
 

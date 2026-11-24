@@ -42,6 +42,17 @@ curl -X POST http://localhost:2000/eve/v1/dev/schedules/resumen-semanal
 
 Los avisos aparecen en la campana de la app. No gastan IA.
 
+## Documentos
+
+- **Adjuntar:** en el chat, 📎 → Cámara o Foto o PDF. Las fotos se reducen en el teléfono antes de subir (1600 px) y el
+  agente las ve: lee la factura, arma la tabla, marca lo dudoso y, al confirmar, la deja vinculada al registro.
+- **Catálogo (📁):** Documentos, Fotos, Generados y Recibidos. Cada quien ve lo que subió o generó, lo que le mandaron y
+  lo vinculado a registros que su puesto puede ver (el peón nunca ve facturas ni montos). Desde el visor: descargar,
+  compartir (menú del teléfono, incluye WhatsApp), mandar a otro miembro, usar en el chat o ir a la conversación.
+- **Generar:** pídale al agente «el Excel de ventas» (o ingreso, gastos, salidas, defunciones, todo) o «el PDF de la
+  compra F-100», «el estado de la finca», «el inventario». Quedan en Generados.
+- **Dónde se guardan:** en desarrollo, en `.datos-dev/archivos`; en producción, en Supabase Storage (vea `mcp/LEAME.md`).
+
 ## Consumo de IA
 
 Cada respuesta del agente queda anotada por finca (modelo y tokens). El dueño lo ve arriba del chat; al 80 % del tope
