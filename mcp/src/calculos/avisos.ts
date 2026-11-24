@@ -9,6 +9,8 @@ export type TipoAviso =
 export interface Aviso {
   tipo: TipoAviso;
   refId: string;
+  /** Solo en los avisos de un animal. */
+  arete?: string;
   texto: string;
   /** Habla de plata: solo para quien ve dinero. */
   dinero: boolean;
@@ -27,13 +29,15 @@ const dias = (n: number) => `${n} ${n === 1 ? 'día' : 'días'}`;
 export function calcularAvisos(e: EntradaAvisos, hoy: string): Aviso[] {
   const avisos: Aviso[] = [];
   const agregar = (tipo: TipoAviso, refId: string, texto: string, dinero = false) => avisos.push({ tipo, refId, texto, dinero });
+  const deAnimal = (tipo: TipoAviso, a: { id: string; arete: string }, texto: string, dinero = false) =>
+    avisos.push({ tipo, refId: a.id, arete: a.arete || 'sin arete', texto, dinero });
 
   for (const a of e.animales) {
     const nombre = a.arete || 'sin arete';
-    if (a.diasEnFinca > 90) agregar('mas_90_dias', a.id, `El animal ${nombre} lleva ${dias(a.diasEnFinca)} en la finca.`);
-    if (a.ganancia !== null && a.ganancia < 0) agregar('en_perdida', a.id, `El animal ${nombre} está en pérdida al precio de hoy.`, true);
-    if (!a.precioActualizado) agregar('sin_precio', a.id, `El animal ${nombre} no tiene precio de mercado actualizado.`, true);
-    if (a.zonaId === null) agregar('sin_ubicacion', a.id, `El animal ${nombre} no tiene ubicación: ¿en qué zona está?`);
+    if (a.diasEnFinca > 90) deAnimal('mas_90_dias', a, `El animal ${nombre} lleva ${dias(a.diasEnFinca)} en la finca.`);
+    if (a.ganancia !== null && a.ganancia < 0) deAnimal('en_perdida', a, `El animal ${nombre} está en pérdida al precio de hoy.`, true);
+    if (!a.precioActualizado) deAnimal('sin_precio', a, `El animal ${nombre} no tiene precio de mercado actualizado.`, true);
+    if (a.zonaId === null) deAnimal('sin_ubicacion', a, `El animal ${nombre} no tiene ubicación: ¿en qué zona está?`);
   }
 
   const objetivo = (z: EntradaAvisos['zonas'][number]) =>

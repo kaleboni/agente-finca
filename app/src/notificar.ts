@@ -13,7 +13,9 @@ const hayNotificaciones = () => typeof globalThis.Notification !== 'undefined';
 /** Una notificación del sistema por aviso, solo si la persona ya dio permiso. */
 export function notificarSistema(textos: string[]): void {
   if (!hayNotificaciones() || Notification.permission !== 'granted') return;
-  for (const body of textos) {
+  // Muchos a la vez (por ejemplo, el lunes): uno solo de resumen; el detalle está en la campana.
+  const cuerpos = textos.length > 3 ? [`Tiene ${textos.length} avisos nuevos de la finca.`] : textos;
+  for (const body of cuerpos) {
     try {
       new Notification('Agente de la finca', { body, icon: '/icono.svg', tag: body.slice(0, 60) });
     } catch {

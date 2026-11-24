@@ -60,3 +60,12 @@ describe('encabezados de cada llamada', () => {
     expect(encabezadosFinca({ id: 's', auth: { current: null } })).toEqual({ 'X-Canal': 'app', 'X-Conversacion': 's' });
   });
 });
+
+describe('secreto de ejemplo', () => {
+  it('con el secreto de ejemplo o uno corto, el agente no firma', async () => {
+    process.env.AGENTE_MCP_SECRETO = 'cambie-este-secreto-del-agente';
+    await expect(firmarTokenAgente(USUARIO)).rejects.toThrow(/ejemplo o muy corto/);
+    process.env.AGENTE_MCP_SECRETO = 'corto';
+    await expect(firmarTokenAgente(USUARIO)).rejects.toThrow(/ejemplo o muy corto/);
+  });
+});

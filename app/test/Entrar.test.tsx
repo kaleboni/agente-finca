@@ -42,6 +42,9 @@ describe('pantalla de entrar', () => {
 
 describe('elegir finca', () => {
   const sesion = { token: 'tok', email: 'a@b.c', usuarioId: 'u-1' };
+  beforeEach(() => {
+    localStorage.setItem('finca.sesion', JSON.stringify(sesion));
+  });
 
   it('con una sola finca, entra directo sin mostrar la lista', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => respuesta(200, { usuarioId: 'u-1', empresas: [{ empresaId: 'e-1', nombre: 'BIV', rol: 'dueno' }] })));
@@ -59,6 +62,15 @@ describe('elegir finca', () => {
     render(<ElegirFinca sesion={sesion} onElegir={onElegir} />);
     await userEvent.click(await screen.findByRole('button', { name: /La Otra.*contador/ }));
     expect(onElegir).toHaveBeenCalledWith({ empresaId: 'e-2', nombre: 'La Otra', rol: 'contador' });
+  });
+
+  it('pregunta las fincas con el token vigente, no con el de cuando entró', async () => {
+    localStorage.setItem('finca.sesion', JSON.stringify({ ...sesion, token: 'tok-nuevo' }));
+    const f = vi.fn(async () => respuesta(200, { usuarioId: 'u-1', empresas: [{ empresaId: 'e-1', nombre: 'BIV', rol: 'dueno' }] }));
+    vi.stubGlobal('fetch', f);
+    render(<ElegirFinca sesion={{ ...sesion, token: 'tok-viejo' }} onElegir={vi.fn()} />);
+    await waitFor(() => expect(f).toHaveBeenCalled());
+    expect((f.mock.calls[0] as unknown as [string, RequestInit])[1].headers).toMatchObject({ Authorization: 'Bearer tok-nuevo' });
   });
 
   it('sin fincas, lo dice', async () => {

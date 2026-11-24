@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  agruparPorAnimal,
   claveRecordatorio, destinatarios, pesasPendientes, semanaIso, sugerencias, textoPesa, textoResumenSemanal,
 } from '../src/calculos/recordatorios.js';
 import { colones, kg } from '../src/herramientas/formato.js';
@@ -63,5 +64,31 @@ describe('recordatorios', () => {
   it('sin datos completos del estabulado no se compara', () => {
     expect(sugerencias({ region: 'pacifico_norte', hoy: '2026-11-24', estabulado: { cabezas: 5, costoCabezaDia: 3140, gananciaKgDia: null, precioKg: 1600 }, potrerosListos: [] })).toEqual([]);
     expect(sugerencias({ region: 'pacifico_norte', hoy: '2026-11-24', estabulado: null, potrerosListos: ['Panamá Afuera'] })).toEqual([]);
+  });
+});
+
+describe('avisos por animal, agrupados para el teléfono', () => {
+  const porAnimal = (tipo: 'mas_90_dias' | 'en_perdida', aretes: string[]) =>
+    aretes.map((arete, i) => ({ tipo, refId: `a${i}`, arete, texto: `El animal ${arete} …`, dinero: tipo === 'en_perdida' }));
+
+  it('varios animales del mismo tipo: un solo aviso con los aretes', () => {
+    const r = agruparPorAnimal([...porAnimal('mas_90_dias', ['D09', 'D11', 'D16']),
+      { tipo: 'zona_lista', refId: 'z1', texto: 'Panamá está lista.', dinero: false }]);
+    expect(r).toEqual([
+      { tipo: 'zona_lista', refId: 'z1', texto: 'Panamá está lista.', dinero: false },
+      { tipo: 'mas_90_dias', refId: 'finca', texto: '3 animales llevan más de 90 días en la finca: D09, D11 y D16.', dinero: false },
+    ]);
+  });
+
+  it('muchos: los primeros 8 y cuántos más; conserva si es de plata', () => {
+    const aretes = Array.from({ length: 12 }, (_, i) => `A${i + 1}`);
+    const [a] = agruparPorAnimal(porAnimal('en_perdida', aretes));
+    expect(a.texto).toBe('12 animales están en pérdida al precio de hoy: A1, A2, A3, A4, A5, A6, A7, A8 y 4 más.');
+    expect(a.dinero).toBe(true);
+  });
+
+  it('uno solo queda como estaba', () => {
+    expect(agruparPorAnimal(porAnimal('mas_90_dias', ['D09']))).toEqual([
+      { tipo: 'mas_90_dias', refId: 'a0', arete: 'D09', texto: 'El animal D09 …', dinero: false }]);
   });
 });

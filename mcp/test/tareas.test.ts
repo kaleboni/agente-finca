@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { crearVerificador } from '../src/auth/token.js';
-import { ejecutarResumenSemanal, ejecutarTareasDiarias } from '../src/dominio/tareas.js';
+import { ejecutarResumenSemanal, ejecutarTareasDiarias, porEmpresa } from '../src/dominio/tareas.js';
 import { crearApp } from '../src/http.js';
 import type { Db } from '../src/tipos.js';
 import { crearDbPrueba, IDS, moverEnBase, sembrar, sembrarAnimal } from './ayuda/db.js';
@@ -66,6 +66,16 @@ describe('tarea diaria', () => {
     expect(n1EnPerdida).toHaveLength(2);
     expect((await avisosDe('dueno')).filter((a) => a.tipo === 'zona_lista')).toHaveLength(1);
   });
+
+  it('un hato grande no inunda el teléfono: un aviso por tipo por semana', async () => {
+    for (let i = 1; i <= 6; i++) await sembrarAnimal(db, { arete: `V${i}`, zona: 'Bajo 2', fecha: '2026-07-01', precioKg: 1500 });
+    await ejecutarTareasDiarias(db, HOY);
+    const mas90 = (await avisosDe('dueno')).filter((a) => a.tipo === 'mas_90_dias');
+    expect(mas90).toHaveLength(1);
+    expect(mas90[0].texto).toMatch(/^\d+ animales llevan más de 90 días en la finca: .*V1/);
+    const enPerdida = (await avisosDe('dueno')).filter((a) => a.tipo === 'en_perdida');
+    expect(enPerdida).toHaveLength(1);
+  });
 });
 
 describe('resumen de los lunes', () => {
@@ -101,5 +111,22 @@ describe('rutas de servicio', () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toMatchObject({ empresas: 2, mezclas: 5 });
     expect((await post('/tareas/resumen-semanal', 'secreto-de-tareas-de-prueba')).status).toBe(200);
+  });
+});
+
+describe('una finca con problemas no frena a las demás', () => {
+  it('cada finca corre aparte y la que falla queda anotada', async () => {
+    const hechas: string[] = [];
+    const r = await porEmpresa(['e1', 'e2', 'e3'], async (id) => {
+      if (id === 'e2') throw new Error('datos raros');
+      hechas.push(id);
+      return 1;
+    });
+    expect(hechas).toEqual(['e1', 'e3']);
+    expect(r).toEqual({ total: 2, fallidas: [{ empresaId: 'e2', error: 'datos raros' }] });
+  });
+
+  it('la tarea diaria informa las fincas que fallaron', async () => {
+    expect(await ejecutarTareasDiarias(db, HOY)).toMatchObject({ fallidas: [] });
   });
 });

@@ -1,6 +1,6 @@
 import { redondear2 } from '../calculos/numeros.js';
 import {
-  claveRecordatorio, destinatarios, pesasPendientes, semanaIso, textoPesa, textoResumenSemanal, type TipoRecordatorio, type ZonaParaPesa,
+  agruparPorAnimal, claveRecordatorio, destinatarios, pesasPendientes, semanaIso, textoPesa, textoResumenSemanal, type TipoRecordatorio, type ZonaParaPesa,
 } from '../calculos/recordatorios.js';
 import type { Db, Rol, Tx } from '../tipos.js';
 import { avisosDeEmpresa, gananciaDe } from './avisos.js';
@@ -46,22 +46,47 @@ async function zonasParaPesa(tx: Tx, empresaId: string, hoy: string): Promise<Zo
   return [...zonas.values()].sort((x, y) => x.nombre.localeCompare(y.nombre));
 }
 
+export interface Fallida {
+  empresaId: string;
+  error: string;
+}
+
+/**
+ * Corre la tarea de cada finca por aparte: si una falla (datos raros, un error), las demás siguen
+ * y la que falló queda en el resultado y en el log. Suma lo que devuelve cada una.
+ */
+export async function porEmpresa(ids: string[], fn: (empresaId: string) => Promise<number>): Promise<{ total: number; fallidas: Fallida[] }> {
+  let total = 0;
+  const fallidas: Fallida[] = [];
+  for (const id of ids) {
+    try {
+      total += await fn(id);
+    } catch (e) {
+      fallidas.push({ empresaId: id, error: (e as Error).message });
+      console.error(`[tareas] la finca ${id} falló:`, (e as Error).message);
+    }
+  }
+  return { total, fallidas };
+}
+
+const idsDeEmpresas = async (db: Db) =>
+  (await db.transaccion(async (tx) => (await tx.query<{ id: string }>(`select id from empresas order by id`)).rows)).map((e) => e.id);
+
 /**
  * La tarea de cada mañana, finca por finca, como el sistema: aplica la receta del mixer de los días pendientes,
  * calcula avisos y pesas pendientes y deja a cada persona las notificaciones de su puesto.
  * Correrla dos veces no duplica (clave por episodio); si el servidor estuvo caído, solo avisa lo vigente hoy.
  */
-export async function ejecutarTareasDiarias(db: Db, hoy: string): Promise<{ empresas: number; mezclas: number; notificaciones: number }> {
-  const empresas = await db.transaccion(async (tx) => (await tx.query<{ id: string }>(`select id from empresas order by id`)).rows);
+export async function ejecutarTareasDiarias(db: Db, hoy: string): Promise<{ empresas: number; mezclas: number; notificaciones: number; fallidas: Fallida[] }> {
+  const empresas = await idsDeEmpresas(db);
   let mezclas = 0;
-  let notificaciones = 0;
-  for (const { id } of empresas) {
+  const { total: notificaciones, fallidas } = await porEmpresa(empresas, async (id) => {
     mezclas += (await db.transaccion((tx) => aplicarRecetasPendientes(tx, id, hoy))).length;
-    notificaciones += await db.transaccion(async (tx) => {
+    return db.transaccion(async (tx) => {
       const miembros = await miembrosDe(tx, id);
       const nuevas: Nueva[] = [];
       const { avisos, episodios } = await avisosDeEmpresa(tx, id, hoy, true);
-      for (const a of avisos) {
+      for (const a of agruparPorAnimal(avisos, id)) {
         const clave = claveRecordatorio(a.tipo, a.refId, episodios.get(`${a.tipo}:${a.refId}`) ?? semanaIso(hoy));
         for (const usuarioId of destinatarios(a.tipo, a.dinero, miembros)) nuevas.push({ usuarioId, tipo: a.tipo, clave, texto: a.texto, dinero: a.dinero });
       }
@@ -71,16 +96,15 @@ export async function ejecutarTareasDiarias(db: Db, hoy: string): Promise<{ empr
       }
       return insertarNotificaciones(tx, id, nuevas);
     });
-  }
-  return { empresas: empresas.length, mezclas, notificaciones };
+  });
+  return { empresas: empresas.length, mezclas, notificaciones, fallidas };
 }
 
 /** El resumen de los lunes para el dueño de cada finca. */
-export async function ejecutarResumenSemanal(db: Db, hoy: string): Promise<{ empresas: number; notificaciones: number }> {
-  const empresas = await db.transaccion(async (tx) => (await tx.query<{ id: string }>(`select id from empresas order by id`)).rows);
-  let notificaciones = 0;
-  for (const { id } of empresas) {
-    notificaciones += await db.transaccion(async (tx) => {
+export async function ejecutarResumenSemanal(db: Db, hoy: string): Promise<{ empresas: number; notificaciones: number; fallidas: Fallida[] }> {
+  const empresas = await idsDeEmpresas(db);
+  const { total: notificaciones, fallidas } = await porEmpresa(empresas, (id) =>
+    db.transaccion(async (tx) => {
       const enFinca = (await cargarAnimales(tx, id, true, hoy)).filter((a) => a.estado === 'en_finca');
       const gastosMes = (await tx.query<{ total: number }>(
         `select coalesce(sum(monto), 0) as total from gastos where empresa_id = $1 and fecha between $2 and $3`,
@@ -97,7 +121,6 @@ export async function ejecutarResumenSemanal(db: Db, hoy: string): Promise<{ emp
       const nuevas = destinatarios('resumen_semanal', false, await miembrosDe(tx, id))
         .map((usuarioId): Nueva => ({ usuarioId, tipo: 'resumen_semanal', clave, texto, dinero: true }));
       return insertarNotificaciones(tx, id, nuevas);
-    });
-  }
-  return { empresas: empresas.length, notificaciones };
+    }));
+  return { empresas: empresas.length, notificaciones, fallidas };
 }

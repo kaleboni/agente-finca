@@ -109,3 +109,41 @@ export function sugerencias(e: {
   }
   return avisos;
 }
+
+const FRASE_GRUPO: Partial<Record<TipoAviso, string>> = {
+  mas_90_dias: 'llevan más de 90 días en la finca',
+  en_perdida: 'están en pérdida al precio de hoy',
+  sin_precio: 'no tienen precio de mercado actualizado',
+  sin_ubicacion: 'no tienen ubicación',
+};
+
+const listaAretes = (aretes: string[]): string => {
+  const vistos = aretes.slice(0, 8);
+  if (aretes.length > 8) return `${vistos.join(', ')} y ${aretes.length - 8} más`;
+  return vistos.length === 1 ? vistos[0] : `${vistos.slice(0, -1).join(', ')} y ${vistos[vistos.length - 1]}`;
+};
+
+/**
+ * Para las notificaciones: los avisos de un mismo tipo sobre varios animales se juntan en uno solo
+ * (un hato grande no debe sonar 100 veces el lunes). Con referencia `refId` (la finca) se repiten por semana.
+ * Un solo animal queda como estaba. Los demás avisos (zonas, insumos) no cambian.
+ */
+export function agruparPorAnimal(avisos: Aviso[], refId = 'finca'): Aviso[] {
+  const otros: Aviso[] = [];
+  const grupos = new Map<TipoAviso, Aviso[]>();
+  for (const a of avisos) {
+    if (a.arete !== undefined && FRASE_GRUPO[a.tipo]) grupos.set(a.tipo, [...(grupos.get(a.tipo) ?? []), a]);
+    else otros.push(a);
+  }
+  for (const [tipo, lista] of grupos) {
+    if (lista.length === 1) {
+      otros.push(lista[0]);
+      continue;
+    }
+    otros.push({
+      tipo, refId, dinero: lista.some((a) => a.dinero),
+      texto: `${lista.length} animales ${FRASE_GRUPO[tipo]}: ${listaAretes(lista.map((a) => a.arete!))}.`,
+    });
+  }
+  return otros;
+}

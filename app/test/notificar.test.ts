@@ -31,3 +31,13 @@ describe('notificación del sistema', () => {
     expect(N).not.toHaveBeenCalled();
   });
 });
+
+describe('muchos avisos a la vez', () => {
+  it('más de 3 nuevos: una sola notificación de resumen', () => {
+    const N = vi.fn();
+    vi.stubGlobal('Notification', Object.assign(N, { permission: 'granted' }));
+    notificarSistema(['a', 'b', 'c', 'd', 'e']);
+    expect(N).toHaveBeenCalledTimes(1);
+    expect(N).toHaveBeenCalledWith('Agente de la finca', expect.objectContaining({ body: 'Tiene 5 avisos nuevos de la finca.' }));
+  });
+});
