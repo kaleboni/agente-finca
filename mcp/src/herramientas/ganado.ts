@@ -1,12 +1,13 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { veDinero } from '../auth/permisos.js';
-import { diasEntre, epoca, estadoZonas, type Region } from '../calculos/ganado.js';
+import { diasEntre, epoca, estadoZonas, ubicacionActual, type Region } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
 import { cargarAnimales, cargarMovimientos, type AnimalCargado } from '../dominio/cargar.js';
+import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
-import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, zFecha } from './comun.js';
+import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, REGISTRO, zFecha } from './comun.js';
 import { colones, fecha, kg, numero, tabla } from './formato.js';
 
 const ESTADOS = ['en_finca', 'vendido', 'muerto'] as const;
@@ -32,6 +33,244 @@ function filasAnimales(animales: AnimalCargado[], dinero: boolean) {
 }
 
 export function registrarHerramientasGanado(server: McpServer, ctx: Contexto): void {
+  registrarConsultasGanado(server, ctx);
+  registrarRegistrosGanado(server, ctx);
+}
+
+/** Lo que costó un animal más sus costos: lo que se pierde si muere. */
+async function inversionDe(tx: Tx, empresaId: string, animalId: string): Promise<number> {
+  const f = (await tx.query<{ total: number }>(
+    `select coalesce((select total_compra from compra_lineas where empresa_id = $1 and animal_id = $2), 0)
+          + coalesce((select sum(monto) from costos_animal where empresa_id = $1 and animal_id = $2), 0) as total`,
+    [empresaId, animalId])).rows[0];
+  return redondear2(f.total);
+}
+
+const sinPunto = (s: string) => s.replace(/\.$/, '');
+
+function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
+  const { empresaId, rol } = ctx.identidad;
+  const dinero = veDinero(rol);
+
+  agregar(server, ctx, 'registrar_compra', {
+    description: 'Registra una compra de ganado (por ejemplo, de una factura de subasta): cada animal con arete, tipo, kilos y ₡/kg, '
+      + 'y los deja en la zona indicada. Monto = kilos × ₡/kg redondeado; total = monto + flete. Si un arete ya está en finca no guarda nada.',
+    inputSchema: {
+      fecha: zFecha,
+      subasta: z.string().min(1).describe('Subasta o lugar de compra, por ejemplo Cañas'),
+      numeroFactura: z.string().optional(),
+      camionero: z.string().optional(),
+      zona: z.string().describe('Zona donde quedan los animales'),
+      animales: z.array(z.object({
+        arete: z.string().describe('Arete; vacío si no tiene'),
+        tipo: z.string().min(1).describe('Toro, Novillo, Novilla, Vaca...'),
+        sexo: z.string().optional(),
+        raza: z.string().optional(),
+        color: z.string().optional(),
+        pesoKg: z.number().positive(),
+        precioKg: z.number().positive(),
+        flete: z.number().min(0).optional(),
+        cd: z.boolean().optional().describe('Trae condición (CD)'),
+        iv: z.boolean().optional().describe('Trae ivermectina (IV)'),
+        obs: z.string().optional(),
+      })).min(1),
+    },
+    annotations: REGISTRO,
+  }, async (args: {
+    fecha: string; subasta: string; numeroFactura?: string; camionero?: string; zona: string;
+    animales: { arete: string; tipo: string; sexo?: string; raza?: string; color?: string; pesoKg: number; precioKg: number; flete?: number; cd?: boolean; iv?: boolean; obs?: string }[];
+  }, tx) => {
+    const zona = await buscarZona(tx, empresaId, args.zona);
+    const aretes = args.animales.map((a) => a.arete.trim()).filter(Boolean);
+    const vistos = new Set<string>();
+    for (const a of aretes) {
+      if (vistos.has(a.toUpperCase())) throw new ErrorFinca(`No se guardó nada: el arete ${a} viene repetido en la compra.`);
+      vistos.add(a.toUpperCase());
+    }
+    const enFinca = new Set((await tx.query<{ arete: string }>(
+      `select upper(arete) as arete from animales where empresa_id = $1 and estado = 'en_finca' and upper(arete) = any($2)`,
+      [empresaId, aretes.map((a) => a.toUpperCase())])).rows.map((f) => f.arete));
+    const repetidos = aretes.filter((a) => enFinca.has(a.toUpperCase()));
+    if (repetidos.length) throw new ErrorFinca(`No se guardó nada: ${repetidos.map((a) => `${a} ya está en finca`).join('; ')}.`);
+
+    const compraId = (await tx.query<{ id: string }>(
+      `insert into compras (empresa_id, fecha, subasta, numero_factura, camionero) values ($1, $2, $3, $4, $5) returning id`,
+      [empresaId, args.fecha, args.subasta, args.numeroFactura ?? null, args.camionero ?? null])).rows[0].id;
+    const creados: { id: string; arete: string }[] = [];
+    const filas: (string | number | null)[][] = [];
+    let total = 0;
+    for (const a of args.animales) {
+      const id = (await tx.query<{ id: string }>(
+        `insert into animales (empresa_id, arete, tipo, sexo, raza, color, compra_id, fecha_ingreso, peso_ingreso_kg, subasta_origen, cd, iv, obs)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
+        [empresaId, a.arete.trim(), a.tipo, a.sexo ?? null, a.raza ?? null, a.color ?? null, compraId, args.fecha, a.pesoKg, args.subasta,
+          a.cd ?? null, a.iv ?? null, a.obs ?? null])).rows[0].id;
+      const monto = Math.round(a.pesoKg * a.precioKg);
+      const flete = a.flete ?? 0;
+      await tx.query(
+        `insert into compra_lineas (empresa_id, animal_id, precio_kg, monto, flete, total_compra) values ($1, $2, $3, $4, $5, $6)`,
+        [empresaId, id, a.precioKg, monto, flete, monto + flete]);
+      await tx.query(
+        `insert into movimientos (empresa_id, animal_id, fecha, zona_destino_id, motivo) values ($1, $2, $3, $4, 'ingreso')`,
+        [empresaId, id, args.fecha, zona.id]);
+      creados.push({ id, arete: a.arete.trim() });
+      total += monto + flete;
+      filas.push([a.arete.trim() || '—', a.tipo, kg(a.pesoKg), colones(a.precioKg), colones(monto), colones(flete), colones(monto + flete)]);
+    }
+    total = redondear2(total);
+    return {
+      texto: `Compra del ${fecha(args.fecha)} en ${args.subasta}: ${creados.length} animales a ${zona.nombre}.\n\n`
+        + `${tabla(['Arete', 'Tipo', 'Kilos', '₡/kg', 'Monto', 'Flete', 'Total'], filas)}\n\nTotal de la compra: ${colones(total)}`,
+      datos: { compraId, animales: creados, total },
+    };
+  });
+
+  agregar(server, ctx, 'mover_animales', {
+    description: 'Pasa animales (por arete) a otra zona en una fecha. Todo o nada: si alguno no está en finca, ya está en esa zona '
+      + 'o la fecha es anterior a su ingreso, no se mueve ninguno.',
+    inputSchema: {
+      aretes: z.array(z.string().min(1)).min(1),
+      zona: z.string().describe('Zona destino'),
+      fecha: zFecha,
+    },
+    annotations: REGISTRO,
+  }, async (args: { aretes: string[]; zona: string; fecha: string }, tx) => {
+    const zona = await buscarZona(tx, empresaId, args.zona);
+    const zonas = new Map((await zonasDe(tx, empresaId)).map((z) => [z.id, z.nombre]));
+    const donde = ubicacionActual(await cargarMovimientos(tx, empresaId), args.fecha);
+    const problemas: string[] = [];
+    const mover: { id: string; arete: string; de: string | null }[] = [];
+    const vistos = new Set<string>();
+    for (const arete of args.aretes) {
+      if (vistos.has(arete.toUpperCase())) continue;
+      vistos.add(arete.toUpperCase());
+      let a;
+      try {
+        a = await buscarAnimalPorArete(tx, empresaId, arete);
+      } catch (e) {
+        problemas.push(sinPunto((e as Error).message));
+        continue;
+      }
+      const actual = donde.get(a.id) ?? null;
+      if (a.estado !== 'en_finca') problemas.push(`${arete} no está en finca`);
+      else if (args.fecha < a.fecha_ingreso) problemas.push(`la fecha es anterior al ingreso de ${arete} (${fecha(a.fecha_ingreso)})`);
+      else if (actual === zona.id) problemas.push(`${arete} ya está en ${zona.nombre}`);
+      else mover.push({ id: a.id, arete, de: actual });
+    }
+    if (problemas.length) throw new ErrorFinca(`No se movió ninguno: ${problemas.join('; ')}.`);
+    for (const m of mover) {
+      await tx.query(
+        `insert into movimientos (empresa_id, animal_id, fecha, zona_origen_id, zona_destino_id, motivo) values ($1, $2, $3, $4, $5, 'traslado')`,
+        [empresaId, m.id, args.fecha, m.de, zona.id]);
+    }
+    const movidos = mover.map((m) => ({ arete: m.arete, de: m.de ? zonas.get(m.de) ?? null : null, a: zona.nombre }));
+    return {
+      texto: `Moví ${movidos.length} ${movidos.length === 1 ? 'animal' : 'animales'} a ${zona.nombre} el ${fecha(args.fecha)}.\n\n`
+        + tabla(['Arete', 'De', 'A'], movidos.map((m) => [m.arete, m.de ?? 'sin zona', m.a])),
+      datos: { movidos },
+    };
+  });
+
+  agregar(server, ctx, 'registrar_pesa', {
+    description: 'Registra una pesa: el peso de cada animal (por arete) en una fecha. Devuelve, por animal, la diferencia con su pesa anterior '
+      + '(o con el ingreso) y los kg por día. Todo o nada.',
+    inputSchema: {
+      fecha: zFecha,
+      zona: z.string().optional().describe('Zona donde se pesó'),
+      nota: z.string().optional(),
+      pesos: z.array(z.object({ arete: z.string().min(1), pesoKg: z.number().positive() })).min(1),
+    },
+    annotations: REGISTRO,
+  }, async (args: { fecha: string; zona?: string; nota?: string; pesos: { arete: string; pesoKg: number }[] }, tx) => {
+    const zona = args.zona ? await buscarZona(tx, empresaId, args.zona) : null;
+    const problemas: string[] = [];
+    const lineas: { id: string; arete: string; pesoKg: number; anterior: { fecha: string; pesoKg: number } }[] = [];
+    const vistos = new Set<string>();
+    for (const p of args.pesos) {
+      if (vistos.has(p.arete.toUpperCase())) {
+        problemas.push(`${p.arete} viene repetido`);
+        continue;
+      }
+      vistos.add(p.arete.toUpperCase());
+      let a;
+      try {
+        a = await buscarAnimalPorArete(tx, empresaId, p.arete);
+      } catch (e) {
+        problemas.push(sinPunto((e as Error).message));
+        continue;
+      }
+      if (a.estado !== 'en_finca') {
+        problemas.push(`${p.arete} no está en finca`);
+        continue;
+      }
+      if (args.fecha < a.fecha_ingreso) {
+        problemas.push(`la fecha es anterior al ingreso de ${p.arete} (${fecha(a.fecha_ingreso)})`);
+        continue;
+      }
+      const previa = (await tx.query<{ fecha: string; peso_kg: number }>(
+        `select p.fecha, pl.peso_kg from pesaje_lineas pl join pesajes p on p.id = pl.pesaje_id
+          where pl.empresa_id = $1 and pl.animal_id = $2 and p.fecha < $3 order by p.fecha desc, p.creado_en desc limit 1`,
+        [empresaId, a.id, args.fecha])).rows[0];
+      lineas.push({
+        id: a.id, arete: p.arete, pesoKg: p.pesoKg,
+        anterior: previa ? { fecha: previa.fecha, pesoKg: previa.peso_kg } : { fecha: a.fecha_ingreso, pesoKg: a.peso_ingreso_kg },
+      });
+    }
+    if (problemas.length) throw new ErrorFinca(`No se guardó la pesa: ${problemas.join('; ')}.`);
+    const pesajeId = (await tx.query<{ id: string }>(
+      `insert into pesajes (empresa_id, fecha, zona_id, nota) values ($1, $2, $3, $4) returning id`,
+      [empresaId, args.fecha, zona?.id ?? null, args.nota ?? null])).rows[0].id;
+    const pesos = [];
+    for (const l of lineas) {
+      await tx.query(`insert into pesaje_lineas (empresa_id, pesaje_id, animal_id, peso_kg) values ($1, $2, $3, $4)`,
+        [empresaId, pesajeId, l.id, l.pesoKg]);
+      const diferenciaKg = redondear2(l.pesoKg - l.anterior.pesoKg);
+      const dias = diasEntre(l.anterior.fecha, args.fecha);
+      pesos.push({ arete: l.arete, pesoKg: l.pesoKg, anteriorKg: l.anterior.pesoKg, diferenciaKg, kgDia: dias > 0 ? redondear2(diferenciaKg / dias) : null });
+    }
+    const promedio = redondear2(pesos.reduce((s, p) => s + p.pesoKg, 0) / pesos.length);
+    return {
+      texto: `Pesa del ${fecha(args.fecha)}${zona ? ` en ${zona.nombre}` : ''}: ${pesos.length} animales, promedio ${kg(promedio)}.\n\n`
+        + tabla(['Arete', 'Peso', 'Anterior', 'Diferencia', 'kg/día'], pesos.map((p) => [
+          p.arete, kg(p.pesoKg), kg(p.anteriorKg), kg(p.diferenciaKg), p.kgDia === null ? null : numero(p.kgDia)])),
+      datos: { pesajeId, pesos },
+    };
+  });
+
+  agregar(server, ctx, 'registrar_muerte', {
+    description: 'Registra la muerte de un animal (por arete): fecha, lugar y motivo. Lo saca de su zona'
+      + (dinero ? ' y dice cuánto se pierde (compra más costos).' : '.'),
+    inputSchema: {
+      arete: z.string().min(1),
+      fecha: zFecha,
+      lugar: z.string().optional(),
+      motivo: z.string().optional(),
+      obs: z.string().optional(),
+    },
+    annotations: REGISTRO,
+  }, async (args: { arete: string; fecha: string; lugar?: string; motivo?: string; obs?: string }, tx) => {
+    const a = await buscarAnimalPorArete(tx, empresaId, args.arete);
+    if (a.estado !== 'en_finca') throw new ErrorFinca(`${args.arete} no está en finca.`);
+    if (args.fecha < a.fecha_ingreso) throw new ErrorFinca(`La fecha es anterior al ingreso de ${args.arete} (${fecha(a.fecha_ingreso)}).`);
+    const zonaActual = ubicacionActual(await cargarMovimientos(tx, empresaId)).get(a.id) ?? null;
+    await tx.query(`insert into defunciones (empresa_id, animal_id, fecha, lugar, motivo, obs) values ($1, $2, $3, $4, $5, $6)`,
+      [empresaId, a.id, args.fecha, args.lugar ?? null, args.motivo ?? null, args.obs ?? null]);
+    await tx.query(`update animales set estado = 'muerto' where empresa_id = $1 and id = $2`, [empresaId, a.id]);
+    await tx.query(
+      `insert into movimientos (empresa_id, animal_id, fecha, zona_origen_id, zona_destino_id, motivo) values ($1, $2, $3, $4, null, 'muerte')`,
+      [empresaId, a.id, args.fecha, zonaActual]);
+    const zonaNombre = zonaActual ? (await zonasDe(tx, empresaId)).find((z) => z.id === zonaActual)?.nombre ?? null : null;
+    const datos: Record<string, unknown> = { arete: a.arete, fecha: args.fecha, zona: zonaNombre };
+    let texto = `Registré la muerte de ${a.arete} el ${fecha(args.fecha)}${zonaNombre ? ` en ${zonaNombre}` : ''}${args.motivo ? ` (${args.motivo})` : ''}.`;
+    if (dinero) {
+      datos.perdida = await inversionDe(tx, empresaId, a.id);
+      texto += `\nPérdida: ${colones(datos.perdida as number)} (compra más costos).`;
+    }
+    return { texto, datos };
+  });
+}
+
+function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
   const { empresaId, rol } = ctx.identidad;
   const dinero = veDinero(rol);
 
