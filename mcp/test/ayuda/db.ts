@@ -44,6 +44,54 @@ export const ZONAS_BIV: [string, string][] = [
   ['Estabulado', 'estabulado'],
 ];
 
+export interface AnimalSembrado {
+  arete: string;
+  zona?: string | null;
+  tipo?: string;
+  pesoKg?: number;
+  precioKg?: number;
+  flete?: number;
+  fecha?: string;
+  empresa?: string;
+  cd?: boolean;
+  iv?: boolean;
+}
+
+/** Siembra un animal comprado (con su línea de compra) y su ingreso a la zona. Corre como superusuario. */
+export async function sembrarAnimal(db: Db, a: AnimalSembrado): Promise<string> {
+  const empresa = a.empresa ?? IDS.biv;
+  const zona = a.zona ? await zonaId(db, empresa, a.zona) : null;
+  return db.transaccion(async (tx) => {
+    const peso = a.pesoKg ?? 300;
+    const fecha = a.fecha ?? '2026-11-01';
+    const id = (await tx.query<{ id: string }>(
+      `insert into animales (empresa_id, arete, tipo, fecha_ingreso, peso_ingreso_kg, cd, iv) values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+      [empresa, a.arete, a.tipo ?? 'Toro', fecha, peso, a.cd ?? true, a.iv ?? true])).rows[0].id;
+    if (a.precioKg != null) {
+      const monto = Math.round(peso * a.precioKg);
+      await tx.query(
+        `insert into compra_lineas (empresa_id, animal_id, precio_kg, monto, flete, total_compra) values ($1, $2, $3, $4, $5, $6)`,
+        [empresa, id, a.precioKg, monto, a.flete ?? 0, monto + (a.flete ?? 0)]);
+    }
+    await tx.query(
+      `insert into movimientos (empresa_id, animal_id, fecha, zona_destino_id, motivo) values ($1, $2, $3, $4, 'ingreso')`,
+      [empresa, id, fecha, zona]);
+    return id;
+  });
+}
+
+/** Traslada en la base (superusuario) un animal sembrado. `zona` nula = sale de la finca. */
+export async function moverEnBase(db: Db, animalId: string, zona: string | null, fecha: string, empresa: string = IDS.biv): Promise<void> {
+  const destino = zona ? await zonaId(db, empresa, zona) : null;
+  await db.transaccion(async (tx) => {
+    const origen = (await tx.query<{ z: string | null }>(
+      `select zona_destino_id as z from movimientos where animal_id = $1 order by fecha desc, creado_en desc limit 1`, [animalId])).rows[0]?.z ?? null;
+    await tx.query(
+      `insert into movimientos (empresa_id, animal_id, fecha, zona_origen_id, zona_destino_id, motivo) values ($1, $2, $3, $4, $5, $6)`,
+      [empresa, animalId, fecha, origen, destino, destino ? 'traslado' : 'venta']);
+  });
+}
+
 export async function zonaId(db: Db, empresa: string, nombre: string): Promise<string> {
   return db.transaccion(async (tx) => {
     const f = (await tx.query<{ id: string }>(`select id from zonas where empresa_id = $1 and nombre = $2`, [empresa, nombre])).rows[0];

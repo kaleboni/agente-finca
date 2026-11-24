@@ -1,0 +1,97 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
+import { z, type ZodRawShape } from 'zod';
+import { PERMISOS, puede } from '../auth/permisos.js';
+import { comoUsuario } from '../db/sesion.js';
+import { ErrorFinca } from '../errores.js';
+import type { Contexto } from '../servidor.js';
+import type { Tx } from '../tipos.js';
+
+export const zFecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use AAAA-MM-DD').describe('Fecha AAAA-MM-DD');
+
+export const LECTURA: ToolAnnotations = { readOnlyHint: true };
+export const REGISTRO: ToolAnnotations = { readOnlyHint: false, destructiveHint: false };
+export const BORRADO: ToolAnnotations = { readOnlyHint: false, destructiveHint: true };
+
+export interface Salida {
+  texto: string;
+  datos: Record<string, unknown>;
+}
+
+/** Mensaje para el usuario según el error; null si es un error inesperado. */
+function mensaje(e: unknown): string | null {
+  if (e instanceof ErrorFinca) return e.message;
+  const codigo = (e as { code?: string } | null)?.code;
+  if (codigo === '42501') return 'No tiene permiso para eso.';
+  if (codigo === '23505') return 'Ese registro ya existe; no se guardó nada.';
+  return null;
+}
+
+/**
+ * Registra una herramienta solo si el puesto la permite. Cada llamada corre en una transacción como el usuario:
+ * si algo falla no se guarda nada.
+ */
+export function agregar(
+  server: McpServer,
+  ctx: Contexto,
+  nombre: string,
+  def: { description: string; inputSchema: ZodRawShape; annotations: ToolAnnotations },
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  fn: (args: any, tx: Tx) => Promise<Salida>,
+): void {
+  if (!(nombre in PERMISOS)) throw new Error(`La herramienta ${nombre} no está en PERMISOS.`);
+  if (!puede(ctx.identidad.rol, nombre)) return;
+  const manejar = async (args: unknown) => {
+    try {
+      const r = await comoUsuario(ctx.db, ctx.identidad, (tx) => fn(args, tx));
+      return { content: [{ type: 'text' as const, text: r.texto }], structuredContent: r.datos };
+    } catch (e) {
+      const m = mensaje(e);
+      return {
+        content: [{ type: 'text' as const, text: m ?? `No se pudo completar; no se guardó nada. (${(e as Error).message})` }],
+        isError: true,
+      };
+    }
+  };
+  server.registerTool(nombre, { description: def.description, inputSchema: def.inputSchema, annotations: def.annotations }, manejar as never);
+}
+
+/** Sin tildes, minúsculas y espacios simples: "Panamá  Afuera" → "panama afuera". */
+export function normalizar(s: string): string {
+  return s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
+export interface AnimalBuscado {
+  id: string;
+  arete: string;
+  estado: string;
+  fecha_ingreso: string;
+  peso_ingreso_kg: number;
+  tipo: string;
+}
+
+/** El animal con ese arete en esta finca (prefiere el que está en finca). */
+export async function buscarAnimalPorArete(tx: Tx, empresaId: string, arete: string): Promise<AnimalBuscado> {
+  const f = (await tx.query<AnimalBuscado>(
+    `select id, arete, estado, fecha_ingreso, peso_ingreso_kg, tipo from animales
+      where empresa_id = $1 and arete <> '' and upper(arete) = upper($2)
+      order by (estado = 'en_finca') desc, fecha_ingreso desc, creado_en desc limit 1`,
+    [empresaId, arete.trim()])).rows[0];
+  if (!f) throw new ErrorFinca(`No encontré el animal ${arete}.`);
+  return f;
+}
+
+export interface ZonaBuscada {
+  id: string;
+  nombre: string;
+  tipo: string;
+}
+
+/** La zona por nombre (sin distinguir mayúsculas ni tildes) o por id. */
+export async function buscarZona(tx: Tx, empresaId: string, nombreOId: string): Promise<ZonaBuscada> {
+  const zonas = (await tx.query<ZonaBuscada>(`select id, nombre, tipo from zonas where empresa_id = $1`, [empresaId])).rows;
+  const buscado = normalizar(nombreOId);
+  const z = zonas.find((x) => x.id === nombreOId || normalizar(x.nombre) === buscado);
+  if (!z) throw new ErrorFinca(`No encontré la zona ${nombreOId}. Zonas: ${zonas.map((x) => x.nombre).join(', ')}.`);
+  return z;
+}

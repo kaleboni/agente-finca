@@ -1,0 +1,29 @@
+import type { Rol } from '../tipos.js';
+
+const TODOS = ['dueno', 'administrador', 'contador', 'peon'] as const;
+const VEN_DINERO = ['dueno', 'administrador', 'contador'] as const;
+const OPERAN = ['dueno', 'administrador', 'peon'] as const;
+const ADMINISTRAN = ['dueno', 'administrador'] as const;
+const DUENO = ['dueno'] as const;
+
+const de = (roles: readonly Rol[], nombres: string[]) => Object.fromEntries(nombres.map((n) => [n, roles]));
+
+/** Qué puestos reciben cada herramienta. Una herramienta que no esté aquí no se registra para nadie. */
+export const PERMISOS: Record<string, readonly Rol[]> = {
+  ...de(TODOS, ['resumen_finca', 'buscar_animales', 'ganado_por_zona', 'historial_animal', 'estado_zonas', 'resumen_pesas',
+    'existencias_insumos', 'avisos', 'lista_defunciones']),
+  ...de(VEN_DINERO, ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial_ventas', 'referencias_precio']),
+  ...de(OPERAN, ['mover_animales', 'registrar_pesa', 'registrar_muerte', 'registrar_salida_insumo', 'registrar_conteo_insumo']),
+  ...de(ADMINISTRAN, ['registrar_compra', 'registrar_entrada_insumo', 'cambiar_receta_mixer', 'aplicar_recetas_pendientes',
+    'anular_mezcla', 'registrar_gasto', 'fijar_precio_mercado', 'registrar_referencia_precio', 'crear_lote_venta',
+    'registrar_liquidacion_venta', 'editar_registro', 'eliminar_registro']),
+  ...de(DUENO, ['historial_cambios']),
+};
+
+export function puede(rol: Rol, herramienta: string): boolean {
+  return PERMISOS[herramienta]?.includes(rol) ?? false;
+}
+
+export function veDinero(rol: Rol): boolean {
+  return (VEN_DINERO as readonly Rol[]).includes(rol);
+}
