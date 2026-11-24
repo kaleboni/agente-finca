@@ -24,6 +24,7 @@ function mensaje(e: unknown): string | null {
   const codigo = (e as { code?: string } | null)?.code;
   if (codigo === '42501') return 'No tiene permiso para eso.';
   if (codigo === '23505') return 'Ese registro ya existe; no se guardó nada.';
+  if (codigo === '23503') return 'No se puede borrar: otros registros dependen de este (por ejemplo, movimientos de esa zona).';
   return null;
 }
 
