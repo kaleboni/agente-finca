@@ -106,3 +106,23 @@ describe('una conversación solo la usa quien la abrió', () => {
     expect(consultasSesion).toBe(1);
   });
 });
+
+describe('rutas raras: el guardia no se deja engañar', () => {
+  it('variantes de la ruta de una conversación ajena se rechazan', async () => {
+    sesiones.set('ses-d', { sesionId: 'ses-d', empresaId: BIV, usuarioId: DUENO });
+    for (const ruta of ['//eve/v1/session/ses-d/stream', '/eve/v1//session/ses-d/stream', '/EVE/v1/session/ses-d/stream',
+      '/eve/v1/Session/ses-d/stream', '/eve/v1/session/ses%2Dd/stream', '/eve/v1/session/ses-d/otra-cosa', '/eve/v1/sessions/ses-d',
+      '/eve/v1/session/ses-d%2Fstream']) {
+      await expect(autenticarConMcp(pedido(ruta, 'tok-peon', BIV), rapido), ruta).rejects.toBeInstanceOf(ForbiddenError);
+    }
+  });
+
+  it('las rutas normales siguen funcionando', async () => {
+    sesiones.set('ses-d', { sesionId: 'ses-d', empresaId: BIV, usuarioId: DUENO });
+    for (const ruta of ['/eve/v1/session/ses-d/stream', '/eve/v1/session/ses-d', '/eve/v1/session/ses-d/cancel', '/eve/v1/session/ses-d/stream/']) {
+      expect((await autenticarConMcp(pedido(ruta, 'tok-dueno', BIV), rapido)).principalId, ruta).toBe(DUENO);
+    }
+    await autenticarConMcp(pedido('/eve/v1/session', 'tok-peon', BIV, 'POST'), rapido);
+    await autenticarConMcp(pedido('/eve/v1/health', 'tok-peon', BIV), rapido);
+  });
+});

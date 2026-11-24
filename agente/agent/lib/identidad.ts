@@ -29,14 +29,36 @@ export function limpiarCache(): void {
 export async function autenticarConMcp(request: Request, opciones: { ahora?: () => number; esperaSesionMs?: number[] } = {}): Promise<ContextoFinca> {
   const contexto = await identidad(request, opciones.ahora ?? Date.now);
   // Una conversación solo la usa (y la lee) quien la abrió, en la misma finca: eve no lo controla por su cuenta.
-  const enSesion = /^\/eve\/v1\/session\/([^/]+)/.exec(new URL(request.url).pathname);
-  if (enSesion) {
-    const dueno = await duenoDeSesion(decodeURIComponent(enSesion[1]), opciones.esperaSesionMs);
+  const ruta = rutaDeSesion(new URL(request.url).pathname);
+  if (ruta === 'rara') throw new ForbiddenError({ message: 'Esa ruta no se acepta.' });
+  if (ruta) {
+    const dueno = await duenoDeSesion(ruta.sesionId, opciones.esperaSesionMs);
     if (!dueno || dueno.usuarioId !== contexto.principalId || dueno.empresaId !== contexto.attributes.empresaId) {
       throw new ForbiddenError({ message: 'Esa conversación no es suya.' });
     }
   }
   return contexto;
+}
+
+// Las únicas formas aceptadas de una ruta de conversación: exactas, sin barras dobles, mayúsculas ni caracteres codificados.
+const RUTA_SESION = /^\/eve\/v1\/session\/([A-Za-z0-9_-]{1,200})(?:\/(?:stream|cancel|clear|compact|end))?\/?$/;
+
+/**
+ * Cierra por defecto: si la ruta menciona "session" de cualquier forma (aun disfrazada con barras dobles,
+ * mayúsculas o %2F) y no es exactamente crear una conversación o una de las formas aceptadas, es 'rara'.
+ */
+export function rutaDeSesion(pathname: string): { sesionId: string } | 'rara' | null {
+  let suelta: string;
+  try {
+    suelta = decodeURIComponent(pathname);
+  } catch {
+    return 'rara';
+  }
+  suelta = suelta.toLowerCase().replace(/\/+/g, '/');
+  if (!suelta.includes('session')) return null;
+  if (pathname === '/eve/v1/session' || pathname === '/eve/v1/session/') return null;
+  const m = RUTA_SESION.exec(pathname);
+  return m ? { sesionId: m[1] } : 'rara';
 }
 
 async function identidad(request: Request, reloj: () => number): Promise<ContextoFinca> {
