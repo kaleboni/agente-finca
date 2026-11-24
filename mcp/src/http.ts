@@ -3,6 +3,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { ErrorAcceso, ErrorToken } from './errores.js';
 import { hoyCR } from './fechas.js';
 import { atenderApp } from './rutas/app.js';
+import { atenderServicio } from './rutas/servicio.js';
 import { ErrorPedido, identidadDePedido, leerJson, responder, type OpcionesApp } from './rutas/comun.js';
 import { crearServidor } from './servidor.js';
 
@@ -32,6 +33,7 @@ export function crearApp(o: OpcionesApp): Server {
         await transporte.handleRequest(req, res, cuerpo);
         return;
       }
+      if (await atenderServicio(ruta, req, res, o)) return;
       if (await atenderApp(ruta, req, res, o)) return;
       return responder(res, 404, { error: 'No existe.' });
     } catch (e) {

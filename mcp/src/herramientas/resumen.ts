@@ -1,23 +1,14 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { avisosPara, calcularAvisos, type EntradaAvisos } from '../calculos/avisos.js';
-import { precioActualizado, rentabilidad } from '../calculos/dinero.js';
-import { diasEntre, estadoZonas } from '../calculos/ganado.js';
+import { diasEntre } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
 import { veDinero } from '../auth/permisos.js';
-import { cargarAnimales, cargarMovimientos, type AnimalCargado } from '../dominio/cargar.js';
+import { actualizado, avisosDeEmpresa, gananciaDe } from '../dominio/avisos.js';
+import { cargarAnimales } from '../dominio/cargar.js';
 import { cargarLotes } from '../dominio/ventas.js';
 import { comprasDeInsumos } from './dinero.js';
 import type { Contexto } from '../servidor.js';
 import { agregar, LECTURA, zFecha } from './comun.js';
 import { colones, fecha, kg, tabla } from './formato.js';
-import { regionDe } from './ganado.js';
-import { estadoInsumos } from './insumos.js';
-
-
-const actualizado = (a: AnimalCargado) => precioActualizado(a.precioMercado?.fuente ?? 'compra', a.ganancia.gananciaUltimaKg !== null);
-const gananciaDe = (a: AnimalCargado, hoy: string) => rentabilidad({
-  totalCompra: a.totalCompra ?? 0, costos: a.costos ?? 0, pesoKg: a.pesoActualKg, precioMercadoKg: a.precioMercado?.precioKg ?? 0, fechaIngreso: a.fechaIngreso,
-}, hoy);
 
 export function registrarHerramientasResumen(server: McpServer, ctx: Contexto): void {
   const { empresaId, rol } = ctx.identidad;
@@ -86,27 +77,7 @@ export function registrarHerramientasResumen(server: McpServer, ctx: Contexto): 
     inputSchema: {},
     annotations: LECTURA,
   }, async (_args, tx) => {
-    const hoy = ctx.hoy();
-    const enFinca = (await cargarAnimales(tx, empresaId, dinero, hoy)).filter((a) => a.estado === 'en_finca');
-    const zonas = (await tx.query<{ id: string; nombre: string; descanso_lluviosa_dias: number; descanso_seca_dias: number; ocupacion_max_dias: number | null }>(
-      `select id, nombre, descanso_lluviosa_dias, descanso_seca_dias, ocupacion_max_dias from zonas
-        where empresa_id = $1 and activa and tipo = 'potrero' order by nombre`, [empresaId])).rows;
-    const estados = estadoZonas(await cargarMovimientos(tx, empresaId), zonas.map((z) => z.id), hoy);
-    const entrada: EntradaAvisos = {
-      region: await regionDe(tx, empresaId),
-      animales: enFinca.map((a) => ({
-        id: a.id, arete: a.arete, diasEnFinca: a.diasEnFinca, zonaId: a.zonaId,
-        ganancia: dinero && actualizado(a) ? gananciaDe(a, hoy).ganancia : null,
-        precioActualizado: dinero ? actualizado(a) : true,
-      })),
-      zonas: zonas.map((z, i) => ({ estado: estados[i], nombre: z.nombre, descansoLluviosaDias: z.descanso_lluviosa_dias, descansoSecaDias: z.descanso_seca_dias, ocupacionMaxDias: z.ocupacion_max_dias })),
-      insumos: (await estadoInsumos(tx, empresaId, hoy, false)).map((i) => ({ id: i.id, nombre: i.insumo, diasQueAlcanza: i.diasQueAlcanza, avisoDias: i.avisoDias })),
-      // Todas las que sigan sin costo, sin importar la fecha: el aviso dura hasta que se anote el costo.
-      mezclasIncompletas: dinero ? (await tx.query<{ fecha: string; sin_costo: string[] }>(
-        `select fecha, sin_costo from mezclas where empresa_id = $1 and not anulada and cardinality(sin_costo) > 0 and fecha <= $2 order by fecha`,
-        [empresaId, hoy])).rows.map((m) => ({ fecha: m.fecha, sinCosto: m.sin_costo })) : [],
-    };
-    const avisos = avisosPara(calcularAvisos(entrada, hoy), dinero);
+    const { avisos } = await avisosDeEmpresa(tx, empresaId, ctx.hoy(), dinero);
     return { texto: avisos.length ? avisos.map((a) => `• ${a.texto}`).join('\n') : 'Sin avisos por hoy.', datos: { avisos } };
   });
 

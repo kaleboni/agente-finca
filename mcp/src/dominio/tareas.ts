@@ -1,0 +1,103 @@
+import { redondear2 } from '../calculos/numeros.js';
+import {
+  claveRecordatorio, destinatarios, pesasPendientes, semanaIso, textoPesa, textoResumenSemanal, type TipoRecordatorio, type ZonaParaPesa,
+} from '../calculos/recordatorios.js';
+import type { Db, Rol, Tx } from '../tipos.js';
+import { avisosDeEmpresa, gananciaDe } from './avisos.js';
+import { cargarAnimales } from './cargar.js';
+import { aplicarRecetasPendientes } from './estabulado.js';
+
+interface Nueva {
+  usuarioId: string;
+  tipo: TipoRecordatorio;
+  clave: string;
+  texto: string;
+  dinero: boolean;
+}
+
+async function miembrosDe(tx: Tx, empresaId: string) {
+  return (await tx.query<{ usuarioId: string; rol: Rol }>(
+    `select usuario_id as "usuarioId", rol from miembros where empresa_id = $1 order by usuario_id`, [empresaId])).rows;
+}
+
+/** Inserta las notificaciones que no existan todavía (misma persona y misma clave = el mismo aviso). Devuelve cuántas son nuevas. */
+async function insertarNotificaciones(tx: Tx, empresaId: string, nuevas: Nueva[]): Promise<number> {
+  if (!nuevas.length) return 0;
+  return (await tx.query(
+    `insert into notificaciones (empresa_id, usuario_id, tipo, clave, texto, dinero)
+     select $1, u, t, c, x, d from unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::boolean[]) as n(u, t, c, x, d)
+     on conflict (usuario_id, clave) do nothing returning id`,
+    [empresaId, nuevas.map((n) => n.usuarioId), nuevas.map((n) => n.tipo), nuevas.map((n) => n.clave), nuevas.map((n) => n.texto), nuevas.map((n) => n.dinero)],
+  )).rows.length;
+}
+
+/** Zonas con animales en finca y, por animal, su ingreso y su última pesa (hasta hoy). */
+async function zonasParaPesa(tx: Tx, empresaId: string, hoy: string): Promise<ZonaParaPesa[]> {
+  const animales = (await cargarAnimales(tx, empresaId, false, hoy)).filter((a) => a.estado === 'en_finca' && a.zonaId !== null);
+  const ultimas = new Map((await tx.query<{ animal_id: string; fecha: string }>(
+    `select pl.animal_id, max(p.fecha) as fecha from pesaje_lineas pl join pesajes p on p.id = pl.pesaje_id
+      where pl.empresa_id = $1 and p.fecha <= $2 group by pl.animal_id`, [empresaId, hoy])).rows.map((u) => [u.animal_id, u.fecha]));
+  const zonas = new Map<string, ZonaParaPesa>();
+  for (const a of animales) {
+    const z = zonas.get(a.zonaId!) ?? { zonaId: a.zonaId!, nombre: a.zona ?? '', animales: [] };
+    z.animales.push({ ingreso: a.fechaIngreso, ultimaPesa: ultimas.get(a.id) ?? null });
+    zonas.set(a.zonaId!, z);
+  }
+  return [...zonas.values()].sort((x, y) => x.nombre.localeCompare(y.nombre));
+}
+
+/**
+ * La tarea de cada mañana, finca por finca, como el sistema: aplica la receta del mixer de los días pendientes,
+ * calcula avisos y pesas pendientes y deja a cada persona las notificaciones de su puesto.
+ * Correrla dos veces no duplica (clave por episodio); si el servidor estuvo caído, solo avisa lo vigente hoy.
+ */
+export async function ejecutarTareasDiarias(db: Db, hoy: string): Promise<{ empresas: number; mezclas: number; notificaciones: number }> {
+  const empresas = await db.transaccion(async (tx) => (await tx.query<{ id: string }>(`select id from empresas order by id`)).rows);
+  let mezclas = 0;
+  let notificaciones = 0;
+  for (const { id } of empresas) {
+    mezclas += (await db.transaccion((tx) => aplicarRecetasPendientes(tx, id, hoy))).length;
+    notificaciones += await db.transaccion(async (tx) => {
+      const miembros = await miembrosDe(tx, id);
+      const nuevas: Nueva[] = [];
+      const { avisos, episodios } = await avisosDeEmpresa(tx, id, hoy, true);
+      for (const a of avisos) {
+        const clave = claveRecordatorio(a.tipo, a.refId, episodios.get(`${a.tipo}:${a.refId}`) ?? semanaIso(hoy));
+        for (const usuarioId of destinatarios(a.tipo, a.dinero, miembros)) nuevas.push({ usuarioId, tipo: a.tipo, clave, texto: a.texto, dinero: a.dinero });
+      }
+      for (const p of pesasPendientes(await zonasParaPesa(tx, id, hoy), hoy)) {
+        const clave = claveRecordatorio('pesa', p.zonaId, p.desde);
+        for (const usuarioId of destinatarios('pesa', false, miembros)) nuevas.push({ usuarioId, tipo: 'pesa', clave, texto: textoPesa(p), dinero: false });
+      }
+      return insertarNotificaciones(tx, id, nuevas);
+    });
+  }
+  return { empresas: empresas.length, mezclas, notificaciones };
+}
+
+/** El resumen de los lunes para el dueño de cada finca. */
+export async function ejecutarResumenSemanal(db: Db, hoy: string): Promise<{ empresas: number; notificaciones: number }> {
+  const empresas = await db.transaccion(async (tx) => (await tx.query<{ id: string }>(`select id from empresas order by id`)).rows);
+  let notificaciones = 0;
+  for (const { id } of empresas) {
+    notificaciones += await db.transaccion(async (tx) => {
+      const enFinca = (await cargarAnimales(tx, id, true, hoy)).filter((a) => a.estado === 'en_finca');
+      const gastosMes = (await tx.query<{ total: number }>(
+        `select coalesce(sum(monto), 0) as total from gastos where empresa_id = $1 and fecha between $2 and $3`,
+        [id, `${hoy.slice(0, 7)}-01`, hoy])).rows[0].total;
+      const texto = textoResumenSemanal({
+        enFinca: enFinca.length,
+        kgTotal: redondear2(enFinca.reduce((s, a) => s + a.pesoActualKg, 0)),
+        inversionTotal: redondear2(enFinca.reduce((s, a) => s + (a.totalCompra ?? 0), 0)),
+        valorMercado: redondear2(enFinca.reduce((s, a) => s + gananciaDe(a, hoy).valorMercado, 0)),
+        gastosMes: redondear2(gastosMes),
+        avisos: (await avisosDeEmpresa(tx, id, hoy, true)).avisos.length,
+      });
+      const clave = claveRecordatorio('resumen_semanal', id, hoy);
+      const nuevas = destinatarios('resumen_semanal', false, await miembrosDe(tx, id))
+        .map((usuarioId): Nueva => ({ usuarioId, tipo: 'resumen_semanal', clave, texto, dinero: true }));
+      return insertarNotificaciones(tx, id, nuevas);
+    });
+  }
+  return { empresas: empresas.length, notificaciones };
+}
