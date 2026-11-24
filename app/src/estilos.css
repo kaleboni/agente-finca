@@ -163,3 +163,33 @@ td { font-variant-numeric: tabular-nums; }
 }
 .chat-escribir textarea { resize: none; max-height: 8rem; }
 .chat-escribir .boton { margin: 0; }
+
+/* ── Avisos y consumo ── */
+.avisos { position: relative; margin-left: auto; }
+.campana {
+  position: relative; display: grid; place-items: center; width: 44px; height: 44px;
+  border: 0; background: none; color: var(--verde); cursor: pointer; border-radius: 50%;
+}
+.campana:hover { background: var(--verde-claro); }
+.contador {
+  position: absolute; top: 4px; right: 2px; min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 10px; background: var(--rojo); color: #fff; font-size: 0.8rem; font-weight: 700;
+  display: grid; place-items: center;
+}
+.panel-avisos {
+  position: absolute; right: 0; top: 48px; z-index: 10; width: min(92vw, 360px); max-height: 60vh; overflow-y: auto;
+  background: var(--papel); border: 1px solid var(--borde); border-radius: var(--radio); padding: 0.5rem 0.75rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+.panel-avisos ul { list-style: none; margin: 0; padding: 0; }
+.panel-avisos li { padding: 0.5rem 0; border-bottom: 1px solid var(--borde); }
+.panel-avisos li:last-child { border-bottom: 0; }
+.panel-avisos li p { margin: 0 0 0.15rem; }
+.panel-avisos li.sin-leer p { font-weight: 600; }
+.panel-avisos time { font-size: 0.85rem; }
+
+.consumo { padding: 0.35rem 16px; font-size: 0.94rem; background: var(--verde-claro); }
+.consumo p { margin: 0; }
+.consumo.aviso { background: #F6EBD2; color: var(--ambar); font-weight: 600; }
+.consumo.tope { background: #F4DCD7; color: var(--rojo); font-weight: 600; }
+.consumo .frase-tope { font-weight: 400; }

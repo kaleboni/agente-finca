@@ -30,14 +30,16 @@ function valor(v: unknown): string {
 const esFilaDeTabla = (v: unknown): v is Record<string, unknown>[] =>
   Array.isArray(v) && v.length > 0 && v.every((x) => x !== null && typeof x === 'object' && !Array.isArray(x));
 
-/** Lo que el agente quiere guardar: si viene envuelto ({ arguments } o { input }), lo desenvuelve. */
+/**
+ * Lo que el agente quiere guardar. Solo se desenvuelve cuando el envoltorio ({ arguments }, { input } o { args })
+ * es la única llave: si viene algo más, se muestra todo, para que la tarjeta sea exactamente lo que se ejecuta.
+ */
 export function datosDeLlamada(input: unknown): unknown {
   if (input && typeof input === 'object' && !Array.isArray(input)) {
     const o = input as Record<string, unknown>;
     const llaves = Object.keys(o);
-    for (const k of ['arguments', 'input', 'args']) {
-      if (llaves.includes(k) && o[k] && typeof o[k] === 'object') return o[k];
-    }
+    const k = llaves[0];
+    if (llaves.length === 1 && ['arguments', 'input', 'args'].includes(k) && o[k] && typeof o[k] === 'object') return o[k];
   }
   return input;
 }

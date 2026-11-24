@@ -84,6 +84,9 @@ export function salir(): void {
     localStorage.removeItem(CLAVE_SESION);
     localStorage.removeItem(CLAVE_RENOVAR);
     localStorage.removeItem('finca.empresa');
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith('finca.chat.')) localStorage.removeItem(k);
+    }
   } catch {
     // nada que borrar
   }

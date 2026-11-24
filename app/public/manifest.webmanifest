@@ -1,0 +1,16 @@
+{
+  "name": "Agente de la finca",
+  "short_name": "La finca",
+  "description": "Hable con el agente de su finca: ganado, potreros, insumos y plata.",
+  "lang": "es-CR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F3EFE6",
+  "theme_color": "#2F5D3A",
+  "icons": [
+    { "src": "/icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

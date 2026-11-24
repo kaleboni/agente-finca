@@ -1,8 +1,10 @@
-import { useCallback, useState } from 'react';
-import { Chat } from './componentes/Chat.js';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { ElegirFinca, type Finca } from './componentes/ElegirFinca.js';
 import { Entrar } from './componentes/Entrar.js';
 import { salir, sesionGuardada, type SesionApp } from './sesion.js';
+
+// El chat (cliente de eve y markdown) se baja aparte: la pantalla de entrar abre rápido aun con poca señal.
+const Chat = lazy(() => import('./componentes/Chat.js'));
 
 const CLAVE_FINCA = 'finca.empresa';
 
@@ -37,8 +39,10 @@ export function App() {
   if (!sesion) return <Entrar onEntrar={setSesion} />;
   if (!finca) return <ElegirFinca sesion={sesion} onElegir={elegir} onSalir={cerrar} />;
   return (
+    <Suspense fallback={<main className="pantalla-centro"><p className="suave">Abriendo el chat…</p></main>}>
     <Chat
-      key={finca.empresaId}
+      key={`${sesion.usuarioId}.${finca.empresaId}`}
+      usuarioId={sesion.usuarioId}
       finca={finca}
       puedeCambiar
       onSalir={cerrar}
@@ -51,5 +55,6 @@ export function App() {
         setFinca(null);
       }}
     />
+    </Suspense>
   );
 }

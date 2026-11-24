@@ -12,6 +12,9 @@ const COMPONENTES: Components = {
   a: ({ children, href }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>,
 };
 
+// Sin imágenes: una imagen en markdown haría que el teléfono pidiera una URL armada por el modelo (fuga de datos).
+const SIN_IMAGENES = ['img'];
+
 /** El texto de un mensaje: el del agente en markdown (con tablas), el del usuario tal como lo escribió. */
 export function Mensaje({ partes, deUsuario }: { partes: EveMessage['parts']; deUsuario: boolean }) {
   const textos = partes.filter((p): p is Extract<typeof p, { type: 'text' }> => p.type === 'text');
@@ -20,7 +23,7 @@ export function Mensaje({ partes, deUsuario }: { partes: EveMessage['parts']; de
     <div className={deUsuario ? 'burbuja usuario' : 'burbuja agente'}>
       {textos.map((p, i) => deUsuario
         ? <p key={p.id ?? i} className="texto-usuario">{p.text}</p>
-        : <Markdown key={p.id ?? i} remarkPlugins={[remarkGfm]} components={COMPONENTES}>{p.text}</Markdown>)}
+        : <Markdown key={p.id ?? i} remarkPlugins={[remarkGfm]} components={COMPONENTES} disallowedElements={SIN_IMAGENES} unwrapDisallowed>{p.text}</Markdown>)}
     </div>
   );
 }

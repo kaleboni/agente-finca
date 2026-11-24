@@ -3,38 +3,47 @@ import { useEveAgent, type EveMessage, type EveToolPart } from 'eve/react';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { tokenVigente } from '../sesion.js';
 import { Actividad } from './Actividad.js';
+import { Avisos } from './Avisos.js';
 import { Confirmacion, datosDeLlamada, nombreLegible } from './Confirmacion.js';
+import { Consumo } from './Consumo.js';
 import { PUESTO, type Finca } from './ElegirFinca.js';
 import { Mensaje } from './Mensaje.js';
 
 type CursorSesion = NonNullable<Parameters<typeof useEveAgent>[0]>['initialSession'];
 
-const claveChat = (empresaId: string) => `finca.chat.${empresaId}`;
+/** La conversación guardada es de un usuario en una finca; salir() borra todas (prefijo finca.chat.). */
+export const claveChat = (usuarioId: string, empresaId: string) => `finca.chat.${usuarioId}.${empresaId}`;
 
-function cursorGuardado(empresaId: string): CursorSesion | undefined {
+function cursorGuardado(clave: string): CursorSesion | undefined {
   try {
-    const v = localStorage.getItem(claveChat(empresaId));
+    const v = localStorage.getItem(clave);
     return v ? (JSON.parse(v) as CursorSesion) : undefined;
   } catch {
     return undefined;
   }
 }
 
-function guardarCursor(empresaId: string, cursor: CursorSesion | undefined) {
+function guardarCursor(clave: string, cursor: CursorSesion | undefined) {
   try {
-    if (cursor) localStorage.setItem(claveChat(empresaId), JSON.stringify(cursor));
-    else localStorage.removeItem(claveChat(empresaId));
+    if (cursor) localStorage.setItem(clave, JSON.stringify(cursor));
+    else localStorage.removeItem(clave);
   } catch {
     // sin almacenamiento: la conversación no sobrevive a la recarga
   }
 }
 
-/** La herramienta de verdad y sus datos: si el agente la llamó por medio de eve__tool, viene envuelta. */
-function llamada(p: EveToolPart): { nombre: string; datos: unknown } {
+/**
+ * La herramienta de verdad y sus datos. Solo se desenvuelve la llamada de eve (eve__tool) cuando trae
+ * exactamente { name, arguments }; cualquier otra forma se muestra entera, tal como se va a ejecutar.
+ */
+export function llamadaVisible(p: EveToolPart): { nombre: string; datos: unknown } {
   const entrada = 'input' in p ? p.input : undefined;
-  if (/(^|__)tool$/.test(p.name) && entrada && typeof entrada === 'object' && typeof (entrada as { name?: unknown }).name === 'string') {
-    const e = entrada as { name: string; arguments?: unknown; input?: unknown };
-    return { nombre: e.name, datos: e.arguments ?? e.input ?? {} };
+  if (p.name === 'eve__tool' && entrada && typeof entrada === 'object' && !Array.isArray(entrada)) {
+    const e = entrada as Record<string, unknown>;
+    const llaves = Object.keys(e).sort().join(',');
+    if (typeof e.name === 'string' && (llaves === 'arguments,name' || llaves === 'name')) {
+      return { nombre: e.name, datos: e.arguments ?? {} };
+    }
   }
   return { nombre: p.name, datos: datosDeLlamada(entrada) };
 }
@@ -44,14 +53,17 @@ const SUGERENCIAS: Record<string, string[]> = {
   otro: ['¿Cómo está la finca?', '¿Qué hay pendiente?', '¿Cuánto cuesta el estabulado por cabeza?'],
 };
 
-export function Chat({ finca, onCambiarFinca, onSalir, puedeCambiar }: { finca: Finca; onCambiarFinca(): void; onSalir(): void; puedeCambiar: boolean }) {
-  const [inicial] = useState(() => cursorGuardado(finca.empresaId));
+export default Chat;
+
+export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar }: { usuarioId: string; finca: Finca; onCambiarFinca(): void; onSalir(): void; puedeCambiar: boolean }) {
+  const clave = claveChat(usuarioId, finca.empresaId);
+  const [inicial] = useState(() => cursorGuardado(clave));
   const agente = useEveAgent({
     auth: { bearer: () => tokenVigente() },
     headers: { 'X-Empresa': finca.empresaId },
     initialSession: inicial,
     resume: Boolean(inicial),
-    onSessionChange: (s) => guardarCursor(finca.empresaId, s),
+    onSessionChange: (s) => guardarCursor(clave, s),
     onError: (e) => {
       if (/venció|401|authentication_required/i.test(e.message)) onSalir();
     },
@@ -97,14 +109,14 @@ export function Chat({ finca, onCambiarFinca, onSalir, puedeCambiar }: { finca: 
   }
 
   function nuevaConversacion() {
-    guardarCursor(finca.empresaId, undefined);
+    guardarCursor(clave, undefined);
     agente.newSession();
   }
 
   const partesDe = (m: EveMessage) => m.parts.map((p, i) => {
     if (p.type !== 'tool') return null;
     if (p.kind === 'control' || !showsActivity(p)) return null;
-    const { nombre, datos } = llamada(p);
+    const { nombre, datos } = llamadaVisible(p);
     const pedido = p.interaction;
     if (pedido && pedido.status === 'open' && pedido.request.kind === 'approval') {
       return (
@@ -131,12 +143,14 @@ export function Chat({ finca, onCambiarFinca, onSalir, puedeCambiar }: { finca: 
           <strong>{finca.nombre}</strong>
           <span className="suave"> · {PUESTO[finca.rol] ?? finca.rol}</span>
         </div>
+        <Avisos empresaId={finca.empresaId} />
         <nav className="chat-menu">
           <button type="button" className="enlace" onClick={nuevaConversacion}>Nueva conversación</button>
           {puedeCambiar && <button type="button" className="enlace" onClick={onCambiarFinca}>Cambiar finca</button>}
           <button type="button" className="enlace" onClick={onSalir}>Salir</button>
         </nav>
       </header>
+      <Consumo empresaId={finca.empresaId} rol={finca.rol} />
 
       <div className="chat-mensajes" aria-live="polite">
         {agente.messages.length === 0 && !reanudando && (
