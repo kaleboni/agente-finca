@@ -1,8 +1,15 @@
+import { readFile } from 'node:fs/promises';
+import { inject } from 'vitest';
 import type { Db } from '../../src/tipos.js';
 import { crearDbPglite } from '../../src/db/pglite.js';
 
+// La base se migra una sola vez antes de todas las pruebas (test/ayuda/plantilla-global.ts);
+// cada prueba arranca de una copia de esa base.
+let plantilla: Promise<Blob> | undefined;
+
 export async function crearDbPrueba(): Promise<Db> {
-  return crearDbPglite();
+  plantilla ??= readFile(inject('plantillaDb')).then((b) => new Blob([b]));
+  return crearDbPglite(undefined, { plantilla: await plantilla });
 }
 
 /** Ids fijos de las pruebas. */
