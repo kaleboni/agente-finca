@@ -1,9 +1,9 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ForbiddenError } from 'eve/channels/auth';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autenticarConMcp, limpiarCache } from '../agent/lib/identidad.js';
-import { registrarSesion } from '../agent/lib/sesiones.js';
+import { alIniciarSesion, registrarSesion } from '../agent/lib/sesiones.js';
 
 const BIV = '00000000-0000-0000-0000-0000000000e1';
 const OTRA = '00000000-0000-0000-0000-0000000000e2';
@@ -124,5 +124,23 @@ describe('rutas raras: el guardia no se deja engañar', () => {
     }
     await autenticarConMcp(pedido('/eve/v1/session', 'tok-peon', BIV, 'POST'), rapido);
     await autenticarConMcp(pedido('/eve/v1/health', 'tok-peon', BIV), rapido);
+  });
+});
+
+describe('registro lento o fallido', () => {
+  it('con la espera por defecto, un registro que tarda 1,2 s todavía entra', async () => {
+    setTimeout(() => sesiones.set('ses-lenta', { sesionId: 'ses-lenta', empresaId: BIV, usuarioId: DUENO }), 1200);
+    const ctx = await autenticarConMcp(pedido('/eve/v1/session/ses-lenta/stream', 'tok-dueno', BIV));
+    expect(ctx.principalId).toBe(DUENO);
+  }, 10_000);
+
+  it('si no se pudo anotar el dueño, la conversación se cierra antes del modelo', async () => {
+    const end = vi.fn();
+    const ctx = { session: { id: 'ses-z', auth: { current: { principalId: DUENO, attributes: { empresaId: BIV } } } }, end };
+    await alIniciarSesion(ctx, async () => { throw new Error('MCP caído'); });
+    expect(end).toHaveBeenCalledOnce();
+    const ok = vi.fn();
+    await alIniciarSesion({ ...ctx, end: ok }, async () => undefined);
+    expect(ok).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { revisarSecretos } from './auth/secretos.js';
 import { crearVerificador } from './auth/token.js';
 import { crearDbPg } from './db/pg.js';
 import { crearDbPglite } from './db/pglite.js';
@@ -12,6 +13,12 @@ try {
 
 /** Carpeta del Postgres embebido de desarrollo (en la raíz del repositorio, fuera de git). */
 export const DB_LOCAL_POR_DEFECTO = fileURLToPath(new URL('../../.datos-dev', import.meta.url));
+
+const problemas = revisarSecretos(process.env);
+if (problemas.length) {
+  for (const p of problemas) console.error(p);
+  process.exit(1);
+}
 
 const puerto = Number(process.env.PORT ?? 3100);
 const db = process.env.DATABASE_URL

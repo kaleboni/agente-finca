@@ -62,3 +62,14 @@ describe('conversación en la huella', () => {
     expect(a).toEqual([{ conversacion: 'sesion-1' }]);
   });
 });
+
+describe('notificaciones de plata al cambiar de puesto', () => {
+  it('si al contador lo pasan a peón, deja de ver sus avisos de plata', async () => {
+    await db.transaccion((tx) => tx.query(`insert into notificaciones (empresa_id, usuario_id, tipo, clave, texto, dinero) values
+      ($1, $2, 'en_perdida', 'c1', 'D16 en pérdida: ₡50.000', true), ($1, $2, 'pesa', 'c2', 'Toca pesar', false)`, [IDS.biv, IDS.contador]));
+    const textos = async () => (await filas(IDS.contador, `select texto from notificaciones order by clave`)).map((f) => (f as { texto: string }).texto);
+    expect(await textos()).toEqual(['D16 en pérdida: ₡50.000', 'Toca pesar']);
+    await db.transaccion((tx) => tx.query(`update miembros set rol = 'peon' where usuario_id = $1 and empresa_id = $2`, [IDS.contador, IDS.biv]));
+    expect(await textos()).toEqual(['Toca pesar']);
+  });
+});

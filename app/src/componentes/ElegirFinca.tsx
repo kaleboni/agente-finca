@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
-import type { SesionApp } from '../sesion.js';
+import { tokenVigente, type SesionApp } from '../sesion.js';
 
 export interface Finca {
   empresaId: string;
@@ -16,7 +16,9 @@ export function ElegirFinca({ sesion, onElegir, onSalir }: { sesion: SesionApp; 
 
   useEffect(() => {
     let vivo = true;
-    api<{ empresas: Finca[] }>('/yo', { token: sesion.token })
+    // El token vigente (renovado), no el de cuando entró: con Supabase dura una hora.
+    tokenVigente()
+      .then((token) => api<{ empresas: Finca[] }>('/yo', { token }))
       .then((yo) => {
         if (!vivo) return;
         if (yo.empresas.length === 1) onElegir(yo.empresas[0]);

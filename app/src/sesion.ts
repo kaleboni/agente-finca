@@ -44,13 +44,25 @@ async function mensajeDeError(r: Response, porDefecto: string): Promise<string> 
   return cuerpo?.error_description ?? cuerpo?.msg ?? cuerpo?.error ?? porDefecto;
 }
 
+/** Sin señal o Supabase caído: se puede reintentar y la sesión sigue. */
+export class ErrorSinConexion extends Error {}
+
+/** Supabase rechazó la clave o el token de renovación (4xx): la sesión venció de verdad. */
+class ErrorRechazo extends Error {}
+
 async function tokenSupabase(grant: 'password' | 'refresh_token', cuerpo: Record<string, string>) {
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=${grant}`, {
-    method: 'POST',
-    headers: { apikey: SUPABASE_ANON, 'Content-Type': 'application/json' },
-    body: JSON.stringify(cuerpo),
-  });
-  if (!r.ok) throw new Error(grant === 'password' ? 'El correo o la clave no coinciden.' : 'Su sesión venció. Vuelva a entrar.');
+  let r: Response;
+  try {
+    r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=${grant}`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_ANON, 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+    });
+  } catch {
+    throw new ErrorSinConexion('No hay señal para conectarse. Revise la conexión e intente de nuevo.');
+  }
+  if (r.status >= 500) throw new ErrorSinConexion('El servicio de entrada no responde; intente de nuevo en un momento.');
+  if (!r.ok) throw new ErrorRechazo(grant === 'password' ? 'El correo o la clave no coinciden.' : 'Su sesión venció. Vuelva a entrar.');
   return (await r.json()) as { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email?: string } };
 }
 
@@ -92,18 +104,29 @@ export function salir(): void {
   }
 }
 
-/** El token para la próxima llamada: con Supabase lo renueva si vence en menos de un minuto. */
+let renovando: Promise<string> | null = null;
+
+/**
+ * El token para la próxima llamada: con Supabase lo renueva si vence en menos de un minuto (una sola renovación
+ * aunque lo pidan varios a la vez). Sin señal o con Supabase caído, la sesión sigue y se puede reintentar;
+ * solo si Supabase rechaza la renovación se cierra.
+ */
 export async function tokenVigente(): Promise<string> {
   const s = sesionGuardada();
   if (!s) throw new Error('Su sesión venció. Vuelva a entrar.');
   const r = leerJson<Renovacion>(CLAVE_RENOVAR);
   if (!conSupabase() || !r || r.venceEn - Date.now() > 60_000) return s.token;
-  try {
-    const t = await tokenSupabase('refresh_token', { refresh_token: r.refresh });
-    guardar({ ...s, token: t.access_token }, { refresh: t.refresh_token, venceEn: t.expires_at * 1000 });
-    return t.access_token;
-  } catch (e) {
-    salir();
-    throw e;
-  }
+  renovando ??= (async () => {
+    try {
+      const t = await tokenSupabase('refresh_token', { refresh_token: r.refresh });
+      guardar({ ...s, token: t.access_token }, { refresh: t.refresh_token, venceEn: t.expires_at * 1000 });
+      return t.access_token;
+    } catch (e) {
+      if (e instanceof ErrorRechazo) salir();
+      throw e;
+    } finally {
+      renovando = null;
+    }
+  })();
+  return renovando;
 }

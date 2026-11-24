@@ -10,6 +10,24 @@ import { fileURLToPath } from 'node:url';
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const secreto = () => randomBytes(32).toString('base64url');
 
+const deEjemplo = (v) => v.startsWith('cambie-este');
+
+/** Quita del archivo las líneas de secretos de ejemplo ("cambie-este-…"), para que se generen de nuevo. */
+function quitarEjemplos(ruta) {
+  if (!existsSync(ruta)) return [];
+  const quitadas = [];
+  const lineas = readFileSync(ruta, 'utf8').split(/\r?\n/).filter((l) => {
+    const m = /^\s*([A-Z0-9_]+)\s*=(.*)$/.exec(l);
+    if (m && deEjemplo(m[2].trim())) {
+      quitadas.push(m[1]);
+      return false;
+    }
+    return true;
+  });
+  if (quitadas.length) writeFileSync(ruta, lineas.join('\n'));
+  return quitadas;
+}
+
 function leer(ruta) {
   const mapa = new Map();
   if (!existsSync(ruta)) return mapa;
@@ -32,6 +50,10 @@ function completar(ruta, valores) {
 
 const rutaMcp = join(raiz, 'mcp', '.env');
 const rutaAgente = join(raiz, 'agente', '.env');
+for (const [nombre, ruta] of [['mcp/.env', rutaMcp], ['agente/.env', rutaAgente]]) {
+  const quitadas = quitarEjemplos(ruta);
+  if (quitadas.length) console.log(`${nombre}: ${quitadas.join(', ')} tenían el valor de ejemplo; se generan nuevos.`);
+}
 const mcp = leer(rutaMcp);
 const agente = leer(rutaAgente);
 
