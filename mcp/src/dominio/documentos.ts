@@ -147,6 +147,20 @@ export async function enviarDocumento(tx: Tx, quien: Identidad, id: string, para
   return 'enviado';
 }
 
+export type TipoVinculo = 'factura_compra' | 'factura_insumo' | 'factura_gasto' | 'liquidacion_venta';
+
+/**
+ * Deja el documento como la factura (o liquidación) de un registro: tipo y vinculado (la base deduce la plata del tipo).
+ * Tiene que ser de esta finca y visible para quien registra; si no, no se guarda nada.
+ */
+export async function vincularDocumento(tx: Tx, empresaId: string, documentoId: string, tipo: TipoVinculo): Promise<void> {
+  const d = await documentoVisible(tx, empresaId, documentoId);
+  if (!d) throw new ErrorFinca('No encontré ese documento.');
+  const n = (await tx.query(`update documentos set tipo = $3, vinculado = true where empresa_id = $1 and id = $2 returning id`,
+    [empresaId, documentoId, tipo])).rows.length;
+  if (!n) throw new ErrorFinca('No puede vincular ese documento: no es suyo.');
+}
+
 /** Borra la fila (si la RLS deja) y devuelve las rutas para borrar los bytes después de confirmar. */
 export async function borrarDocumento(tx: Tx, quien: Identidad, id: string): Promise<{ rutas: string[] } | 'no_existe' | 'sin_permiso'> {
   const d = await documentoVisible(tx, quien.empresaId, id);

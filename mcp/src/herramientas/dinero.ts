@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { vincularDocumento } from '../dominio/documentos.js';
 import { z } from 'zod';
 import { parametrosVenta, precioActualizado, precioMinimo, rentabilidad, repartir } from '../calculos/dinero.js';
 import { diasEntre, ubicacionActual } from '../calculos/ganado.js';
@@ -68,13 +69,14 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       fecha: zFecha,
       categoria: z.enum(CATEGORIAS),
       monto: z.number().positive(),
+      documentoId: z.string().optional().describe('Id del documento adjunto (la factura), si lo hay'),
       descripcion: z.string().optional(),
       asignacion: z.enum(['general', 'zona', 'animales']),
       zona: z.string().optional().describe('Si la asignación es por zona'),
       aretes: z.array(z.string().min(1)).optional().describe('Si la asignación es por animales'),
     },
     annotations: REGISTRO,
-  }, async (args: { fecha: string; categoria: string; monto: number; descripcion?: string; asignacion: 'general' | 'zona' | 'animales'; zona?: string; aretes?: string[] }, tx) => {
+  }, async (args: { fecha: string; categoria: string; monto: number; documentoId?: string; descripcion?: string; asignacion: 'general' | 'zona' | 'animales'; zona?: string; aretes?: string[] }, tx) => {
     let animales: string[] = [];
     let zonaId: string | null = null;
     let destino = 'la finca';
@@ -100,9 +102,10 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       if (problemas.length) throw new ErrorFinca(`No se guardó el gasto: ${problemas.join('; ')}.`);
       destino = `${animales.length} animales`;
     }
+    if (args.documentoId) await vincularDocumento(tx, empresaId, args.documentoId, 'factura_gasto');
     const gastoId = (await tx.query<{ id: string }>(
-      `insert into gastos (empresa_id, fecha, categoria, descripcion, monto, asignacion, zona_id) values ($1, $2, $3, $4, $5, $6, $7) returning id`,
-      [empresaId, args.fecha, args.categoria, args.descripcion ?? null, args.monto, args.asignacion, zonaId])).rows[0].id;
+      `insert into gastos (empresa_id, fecha, categoria, descripcion, monto, asignacion, zona_id, documento_id) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+      [empresaId, args.fecha, args.categoria, args.descripcion ?? null, args.monto, args.asignacion, zonaId, args.documentoId ?? null])).rows[0].id;
     const porAnimal = animales.length ? repartir(args.monto, animales.length) : 0;
     if (animales.length) {
       // El reparto lo escribe el sistema: el gasto (auditado, a nombre del usuario) es su origen.
@@ -255,6 +258,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
     inputSchema: {
       lote: z.string().min(1).describe('Id del lote o número de liquidación'),
       nLiquidacion: z.string().optional(),
+      documentoId: z.string().optional().describe('Id del documento adjunto (la factura), si lo hay'),
       comisionPct: z.number().min(0).max(99).optional(),
       adelanto: z.number().min(0).optional(),
       animales: z.array(z.object({
@@ -262,14 +266,15 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       })).optional(),
     },
     annotations: REGISTRO,
-  }, async (args: { lote: string; nLiquidacion?: string; comisionPct?: number; adelanto?: number; animales?: { arete: string; pesoKg?: number; precioKg?: number; flete?: number }[] }, tx) => {
+  }, async (args: { lote: string; nLiquidacion?: string; documentoId?: string; comisionPct?: number; adelanto?: number; animales?: { arete: string; pesoKg?: number; precioKg?: number; flete?: number }[] }, tx) => {
     const lote = buscarLote(await cargarLotes(tx, empresaId), args.lote);
     const cambios = (args.animales ?? []).map((c) => ({ c, v: lote.ventas.find((v) => v.arete.toUpperCase() === c.arete.trim().toUpperCase()) }));
     const fuera = cambios.filter((x) => !x.v).map((x) => `${x.c.arete} no está en ese lote`);
     if (fuera.length) throw new ErrorFinca(`No se guardó la liquidación: ${fuera.join('; ')}.`);
+    if (args.documentoId) await vincularDocumento(tx, empresaId, args.documentoId, 'liquidacion_venta');
     await tx.query(
-      `update ventas_lotes set n_liquidacion = $3, comision_pct = $4, adelanto = $5, estado = 'liquidado' where empresa_id = $1 and id = $2`,
-      [empresaId, lote.id, args.nLiquidacion ?? lote.nLiquidacion, args.comisionPct ?? lote.comisionPct, args.adelanto ?? lote.adelanto]);
+      `update ventas_lotes set n_liquidacion = $3, comision_pct = $4, adelanto = $5, estado = 'liquidado', documento_id = coalesce($6, documento_id) where empresa_id = $1 and id = $2`,
+      [empresaId, lote.id, args.nLiquidacion ?? lote.nLiquidacion, args.comisionPct ?? lote.comisionPct, args.adelanto ?? lote.adelanto, args.documentoId ?? null]);
     for (const { c, v } of cambios) {
       await tx.query(`update ventas set peso_venta_kg = $3, precio_kg = $4, flete = $5 where empresa_id = $1 and id = $2`,
         [empresaId, v!.id, c.pesoKg ?? v!.pesoVentaKg, c.precioKg ?? v!.precioKg, c.flete ?? v!.flete]);

@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { vincularDocumento } from '../dominio/documentos.js';
 import { z } from 'zod';
 import { veDinero } from '../auth/permisos.js';
 import { consumoDiarioPromedio, costoPromedio, diasQueAlcanza, existencias, type MovInsumo } from '../calculos/insumos.js';
@@ -115,9 +116,11 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
       costoUnitario: z.number().positive().optional().describe('₡ por unidad'),
       proveedor: z.string().optional(),
       numeroFactura: z.string().optional(),
+      documentoId: z.string().optional().describe('Id del documento adjunto (la factura), si lo hay'),
     },
     annotations: REGISTRO,
-  }, async (args: { insumo: string; unidad?: string; fecha: string; cantidad: number; costoUnitario?: number; proveedor?: string; numeroFactura?: string }, tx) => {
+  }, async (args: { insumo: string; unidad?: string; fecha: string; cantidad: number; costoUnitario?: number; proveedor?: string; numeroFactura?: string; documentoId?: string }, tx) => {
+    if (args.documentoId) await vincularDocumento(tx, empresaId, args.documentoId, 'factura_insumo');
     let insumo = await buscarInsumo(tx, empresaId, args.insumo);
     if (!insumo) {
       if (!args.unidad) throw new ErrorFinca(`No existe el insumo ${args.insumo}; diga la unidad (${UNIDADES.join(', ')}) para crearlo.`);
@@ -129,8 +132,8 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
       `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad) values ($1, $2, $3, 'entrada', $4) returning id`,
       [empresaId, insumo.id, args.fecha, args.cantidad])).rows[0].id;
     if (args.costoUnitario !== undefined) {
-      await tx.query(`insert into insumo_compras (empresa_id, movimiento_id, costo_unitario, proveedor, numero_factura) values ($1, $2, $3, $4, $5)`,
-        [empresaId, mov, args.costoUnitario, args.proveedor ?? null, args.numeroFactura ?? null]);
+      await tx.query(`insert into insumo_compras (empresa_id, movimiento_id, costo_unitario, proveedor, numero_factura, documento_id) values ($1, $2, $3, $4, $5, $6)`,
+        [empresaId, mov, args.costoUnitario, args.proveedor ?? null, args.numeroFactura ?? null, args.documentoId ?? null]);
     }
     const existencia = existencias(await movimientosInsumo(tx, empresaId, insumo.id));
     // Con costo, cambia el costo promedio de ese día en adelante: rehace las mezclas ya aplicadas.

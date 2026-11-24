@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { vincularDocumento } from '../dominio/documentos.js';
 import { z } from 'zod';
 import { veDinero } from '../auth/permisos.js';
 import { diasEntre, epoca, estadoZonas, ubicacionActual, type Region } from '../calculos/ganado.js';
@@ -60,6 +61,7 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
       fecha: zFecha,
       subasta: z.string().min(1).describe('Subasta o lugar de compra, por ejemplo Cañas'),
       numeroFactura: z.string().optional(),
+      documentoId: z.string().optional().describe('Id del documento adjunto (la factura), si lo hay'),
       camionero: z.string().optional(),
       zona: z.string().describe('Zona donde quedan los animales'),
       animales: z.array(z.object({
@@ -78,7 +80,7 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     },
     annotations: REGISTRO,
   }, async (args: {
-    fecha: string; subasta: string; numeroFactura?: string; camionero?: string; zona: string;
+    fecha: string; subasta: string; numeroFactura?: string; documentoId?: string; camionero?: string; zona: string;
     animales: { arete: string; tipo: string; sexo?: string; raza?: string; color?: string; pesoKg: number; precioKg: number; flete?: number; cd?: boolean; iv?: boolean; obs?: string }[];
   }, tx) => {
     const zona = await buscarZona(tx, empresaId, args.zona);
@@ -94,9 +96,10 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     const repetidos = aretes.filter((a) => enFinca.has(a.toUpperCase()));
     if (repetidos.length) throw new ErrorFinca(`No se guardó nada: ${repetidos.map((a) => `${a} ya está en finca`).join('; ')}.`);
 
+    if (args.documentoId) await vincularDocumento(tx, empresaId, args.documentoId, 'factura_compra');
     const compraId = (await tx.query<{ id: string }>(
-      `insert into compras (empresa_id, fecha, subasta, numero_factura, camionero) values ($1, $2, $3, $4, $5) returning id`,
-      [empresaId, args.fecha, args.subasta, args.numeroFactura ?? null, args.camionero ?? null])).rows[0].id;
+      `insert into compras (empresa_id, fecha, subasta, numero_factura, camionero, documento_id) values ($1, $2, $3, $4, $5, $6) returning id`,
+      [empresaId, args.fecha, args.subasta, args.numeroFactura ?? null, args.camionero ?? null, args.documentoId ?? null])).rows[0].id;
     const creados: { id: string; arete: string }[] = [];
     const filas: (string | number | null)[][] = [];
     let total = 0;
