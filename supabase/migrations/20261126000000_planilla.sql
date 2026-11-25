@@ -3,6 +3,9 @@
 
 alter table miembros add column ve_planilla boolean not null default false;
 alter table empresas add column ins_tasa numeric(6, 4) check (ins_tasa >= 0 and ins_tasa < 1);
+-- Los miembros leen la tasa de la póliza (la usa el cálculo de planilla); solo el dueño la cambia (política empresas_editar).
+grant select (ins_tasa) on empresas to authenticated;
+grant update (ins_tasa) on empresas to authenticated;
 
 create or replace function ids_ve_laboral() returns setof uuid
 language sql stable security definer set search_path = public as $$
