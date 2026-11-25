@@ -6,6 +6,7 @@ import { diasEntre, epoca, estadoZonas, ubicacionActual, type Region } from '../
 import { redondear2 } from '../calculos/numeros.js';
 import { cargarAnimales, cargarMovimientos, type AnimalCargado } from '../dominio/cargar.js';
 import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
+import { registrarPesa } from '../dominio/pesa.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
@@ -189,52 +190,11 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     annotations: REGISTRO,
   }, async (args: { fecha: string; zona?: string; nota?: string; pesos: { arete: string; pesoKg: number }[] }, tx) => {
     const zona = args.zona ? await buscarZona(tx, empresaId, args.zona) : null;
-    // Pocas consultas aunque se pesen cientos de animales: los animales y su pesa anterior se leen de una vez.
-    const candidatos = (await tx.query<{ id: string; arete: string; estado: string; fecha_ingreso: string; peso_ingreso_kg: number }>(
-      `select id, arete, estado, fecha_ingreso, peso_ingreso_kg from animales
-        where empresa_id = $1 and arete <> '' and upper(arete) = any($2)
-        order by (estado = 'en_finca') desc, fecha_ingreso desc, creado_en desc`,
-      [empresaId, args.pesos.map((p) => p.arete.trim().toUpperCase())])).rows;
-    const porArete = new Map<string, (typeof candidatos)[number]>();
-    for (const c of candidatos) if (!porArete.has(c.arete.toUpperCase())) porArete.set(c.arete.toUpperCase(), c);
-    const previas = new Map((await tx.query<{ animal_id: string; fecha: string; peso_kg: number }>(
-      `select distinct on (pl.animal_id) pl.animal_id, p.fecha, pl.peso_kg from pesaje_lineas pl join pesajes p on p.id = pl.pesaje_id
-        where pl.empresa_id = $1 and pl.animal_id = any($2) and p.fecha < $3
-        order by pl.animal_id, p.fecha desc, p.creado_en desc`,
-      [empresaId, candidatos.map((c) => c.id), args.fecha])).rows.map((p) => [p.animal_id, { fecha: p.fecha, pesoKg: p.peso_kg }]));
-    const problemas: string[] = [];
-    const lineas: { id: string; arete: string; pesoKg: number; anterior: { fecha: string; pesoKg: number } }[] = [];
-    const vistos = new Set<string>();
-    for (const p of args.pesos) {
-      const clave = p.arete.trim().toUpperCase();
-      if (vistos.has(clave)) {
-        problemas.push(`${p.arete} viene repetido`);
-        continue;
-      }
-      vistos.add(clave);
-      const a = porArete.get(clave);
-      if (!a) problemas.push(`No encontré el animal ${p.arete}`);
-      else if (a.estado !== 'en_finca') problemas.push(`${p.arete} no está en finca`);
-      else if (args.fecha < a.fecha_ingreso) problemas.push(`la fecha es anterior al ingreso de ${p.arete} (${fecha(a.fecha_ingreso)})`);
-      else lineas.push({ id: a.id, arete: p.arete, pesoKg: p.pesoKg, anterior: previas.get(a.id) ?? { fecha: a.fecha_ingreso, pesoKg: a.peso_ingreso_kg } });
-    }
-    if (problemas.length) throw new ErrorFinca(`No se guardó la pesa: ${problemas.join('; ')}.`);
-    const pesajeId = (await tx.query<{ id: string }>(
-      `insert into pesajes (empresa_id, fecha, zona_id, nota) values ($1, $2, $3, $4) returning id`,
-      [empresaId, args.fecha, zona?.id ?? null, args.nota ?? null])).rows[0].id;
-    await tx.query(
-      `insert into pesaje_lineas (empresa_id, pesaje_id, animal_id, peso_kg)
-       select $1, $2, animal, peso from unnest($3::uuid[], $4::numeric[]) as l(animal, peso)`,
-      [empresaId, pesajeId, lineas.map((l) => l.id), lineas.map((l) => l.pesoKg)]);
-    const pesos = [];
-    for (const l of lineas) {
-      const diferenciaKg = redondear2(l.pesoKg - l.anterior.pesoKg);
-      const dias = diasEntre(l.anterior.fecha, args.fecha);
-      pesos.push({ arete: l.arete, pesoKg: l.pesoKg, anteriorKg: l.anterior.pesoKg, diferenciaKg, kgDia: dias > 0 ? redondear2(diferenciaKg / dias) : null });
-    }
-    const promedio = redondear2(pesos.reduce((s, p) => s + p.pesoKg, 0) / pesos.length);
+    const { pesajeId, pesos, promedioKg } = await registrarPesa(tx, empresaId, { fecha: args.fecha, zonaId: zona?.id, nota: args.nota, pesos: args.pesos });
     return {
-      texto: `Pesa del ${fecha(args.fecha)}${zona ? ` en ${zona.nombre}` : ''}: ${pesos.length} animales, promedio ${kg(promedio)}.\n\n`
+      texto: `Pesa del ${fecha(args.fecha)}${zona ? ` en ${zona.nombre}` : ''}: ${pesos.length} animales, promedio ${kg(promedioKg)}.
+
+`
         + tabla(['Arete', 'Peso', 'Anterior', 'Diferencia', 'kg/día'], pesos.map((p) => [
           p.arete, kg(p.pesoKg), kg(p.anteriorKg), kg(p.diferenciaKg), p.kgDia === null ? null : numero(p.kgDia)])),
       datos: { pesajeId, pesos },
