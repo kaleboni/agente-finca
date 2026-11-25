@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 const abrir = (onResultado = vi.fn()) => {
-  render(<Manga empresaId="e-1" cola={cola} hoy="2026-11-25" onCerrar={vi.fn()} onResultado={onResultado} />);
+  render(<Manga usuarioId="u-1" empresaId="e-1" cola={cola} hoy="2026-11-25" onCerrar={vi.fn()} onResultado={onResultado} />);
   return onResultado;
 };
 
@@ -42,7 +42,7 @@ async function anotar(u: ReturnType<typeof userEvent.setup>, arete: string, kilo
 
 describe('manga', () => {
   it('sin señal: usa la zona guardada, pesa, deshace y deja la pesa pendiente en el teléfono', async () => {
-    guardarZona(ZONA);
+    guardarZona(ZONA, { usuarioId: 'u-1', empresaId: 'e-1' });
     sinRed();
     const u = userEvent.setup();
     const onResultado = abrir();
@@ -65,12 +65,12 @@ describe('manga', () => {
     expect(onResultado.mock.calls[0][0]).toBe('Pesa de Bajo 1: 1 animales (pendiente de mandar).');
     const quedan = await cola.pendientes();
     expect(quedan).toHaveLength(1);
-    expect(quedan[0]).toMatchObject({ zonaId: 'z1', fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 324 }] });
+    expect(quedan[0]).toMatchObject({ usuarioId: 'u-1', empresaId: 'e-1', zonaId: 'z1', fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 324 }] });
     expect(quedan[0].clave).toBeTruthy();
   });
 
   it('un arete que no está en la zona no se puede anotar', async () => {
-    guardarZona(ZONA);
+    guardarZona(ZONA, { usuarioId: 'u-1', empresaId: 'e-1' });
     sinRed();
     const u = userEvent.setup();
     abrir();
@@ -78,6 +78,27 @@ describe('manga', () => {
     await anotar(u, '201', '410');
     expect(screen.getByText('201 no está en esta zona')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Anotar' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('al terminar manda solo la pesa recién hecha, no las de otro usuario guardadas en el teléfono', async () => {
+    guardarZona(ZONA, { usuarioId: 'u-1', empresaId: 'e-1' });
+    await cola.guardar({ clave: 'ajena', usuarioId: 'u-2', empresaId: 'e-9', zonaId: 'zx', zonaNombre: 'Otra', fecha: '2026-11-20', lineas: [{ arete: '9', pesoKg: 1 }], creada: '2026-11-20T00:00:00Z' });
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      pedidos.push({ url, metodo: init?.method ?? 'GET', cuerpo: typeof init?.body === 'string' ? init.body : undefined });
+      if (url === '/api/manga/pesa') return json(201, { pesajeId: 'p1', zona: 'Bajo 1', animales: 1, promedioKg: 324, promedioGananciaDia: null, pesos: [] });
+      throw new TypeError('Failed to fetch');
+    }));
+    const u = userEvent.setup();
+    const onResultado = abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await anotar(u, '101', '324');
+    await u.click(screen.getByRole('button', { name: 'Anotar' }));
+    await u.click(screen.getByRole('button', { name: 'Terminar' }));
+    await waitFor(() => expect(onResultado).toHaveBeenCalled());
+    const envios = pedidos.filter((p) => p.url === '/api/manga/pesa');
+    expect(envios).toHaveLength(1);
+    expect(JSON.parse(envios[0].cuerpo!).zonaId).toBe('z1');
+    expect((await cola.pendientes()).map((p) => p.clave)).toEqual(['ajena']);
   });
 
   it('con señal: baja la zona, manda la pesa con su clave y la cola queda vacía', async () => {

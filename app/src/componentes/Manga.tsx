@@ -15,8 +15,8 @@ const TECLAS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0'];
  * Modo manga: pesar uno por uno con teclado grande, sin gastar IA y sin señal. La lista de la zona se baja cuando
  * hay señal y queda en el teléfono; la pesa se guarda primero en la cola del teléfono y se manda cuando se puede.
  */
-export function Manga({ empresaId, cola, hoy, onCerrar, onResultado }: {
-  empresaId: string; cola: Cola; hoy: string; onCerrar(): void; onResultado(texto: string): void;
+export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }: {
+  usuarioId: string; empresaId: string; cola: Cola; hoy: string; onCerrar(): void; onResultado(texto: string): void;
 }) {
   const [zonas, setZonas] = useState<ZonaLista[] | null>(null);
   const [sinSenal, setSinSenal] = useState(false);
@@ -36,21 +36,21 @@ export function Manga({ empresaId, cola, hoy, onCerrar, onResultado }: {
       } catch {
         if (!vivo) return;
         setSinSenal(true);
-        setZonas(zonasGuardadas());
+        setZonas(zonasGuardadas({ usuarioId, empresaId }));
       }
     })();
     return () => { vivo = false; };
-  }, [empresaId]);
+  }, [usuarioId, empresaId]);
 
   async function elegir(id: string) {
     setError('');
     try {
       const r = await api<Omit<ZonaManga, 'bajada'>>(`/manga/zona/${id}`, { token: await tokenVigente(), empresaId });
       const z = { ...r, bajada: hoy };
-      guardarZona(z);
+      guardarZona(z, { usuarioId, empresaId });
       setZona(z);
     } catch {
-      const z = zonaGuardada(id);
+      const z = zonaGuardada(id, { usuarioId, empresaId });
       if (z) {
         setSinSenal(true);
         setZona(z);
@@ -75,13 +75,11 @@ export function Manga({ empresaId, cola, hoy, onCerrar, onResultado }: {
   async function terminar() {
     if (!zona || !lineas.length || guardando) return;
     setGuardando(true);
-    const pesa = { clave: nuevaClave(), empresaId, zonaId: zona.zona.id, zonaNombre: zona.zona.nombre, fecha: hoy, lineas, creada: new Date().toISOString() };
+    const pesa = { clave: nuevaClave(), usuarioId, empresaId, zonaId: zona.zona.id, zonaNombre: zona.zona.nombre, fecha: hoy, lineas, creada: new Date().toISOString() };
     await cola.guardar(pesa);
     let mandada: PesaMandada | null = null;
-    await sincronizar(cola, async (p) => {
-      const m = await mandarPesa(p);
-      if (p.clave === pesa.clave) mandada = m;
-    }).catch(() => undefined);
+    // Solo la pesa recién hecha: las demás pendientes las manda el chat, cada una con la sesión de quien la hizo.
+    await sincronizar(cola, async (p) => { mandada = await mandarPesa(p); }, (p) => p.clave === pesa.clave).catch(() => undefined);
     const quedo = (await cola.pendientes()).find((p) => p.clave === pesa.clave);
     if (mandada) onResultado(textoMandada(mandada));
     else if (quedo?.error) onResultado(`Pesa de ${zona.zona.nombre}: no se guardó. ${quedo.error}`);

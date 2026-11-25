@@ -97,7 +97,7 @@ export function salir(): void {
     localStorage.removeItem(CLAVE_RENOVAR);
     localStorage.removeItem('finca.empresa');
     for (const k of Object.keys(localStorage)) {
-      if (k.startsWith('finca.chat.') || k.startsWith('finca.chats.')) localStorage.removeItem(k);
+      if (k.startsWith('finca.chat.') || k.startsWith('finca.chats.') || k.startsWith('manga-zona:')) localStorage.removeItem(k);
     }
   } catch {
     // nada que borrar

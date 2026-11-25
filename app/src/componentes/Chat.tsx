@@ -14,7 +14,7 @@ import { Consumo } from './Consumo.js';
 import { PUESTO, type Finca } from './ElegirFinca.js';
 import { Manga } from './Manga.js';
 import { Mensaje } from './Mensaje.js';
-import { abrirCola, sincronizar, type Cola } from '../manga/cola.js';
+import { abrirCola, sincronizar, type Cola, type PesaPendiente } from '../manga/cola.js';
 import { mandarPesa, textoMandada } from '../manga/enviar.js';
 
 type CursorSesion = NonNullable<Parameters<typeof useEveAgent>[0]>['initialSession'];
@@ -92,8 +92,9 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     const mandarPendientes = async () => {
       if (!c) return;
       const hechas: string[] = [];
-      await sincronizar(c, async (p) => { if (p.empresaId !== finca.empresaId) throw new Error('otra finca'); hechas.push(textoMandada(await mandarPesa(p))); }).catch(() => undefined);
-      const quedan = (await c.pendientes()).filter((p) => p.empresaId === finca.empresaId);
+      const mia = (p: PesaPendiente) => p.usuarioId === usuarioId && p.empresaId === finca.empresaId;
+      await sincronizar(c, async (p) => { hechas.push(textoMandada(await mandarPesa(p))); }, mia).catch(() => undefined);
+      const quedan = (await c.pendientes()).filter(mia);
       if (!vivo) return;
       setPendientes(quedan.length);
       const rechazadas = quedan.filter((p) => p.error).map((p) => `Pesa de ${p.zonaNombre} del ${p.fecha.split('-').reverse().join('/')}: no se guardó. ${p.error}`);
@@ -102,7 +103,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     abrirCola().then((x) => { c = x; if (vivo) setCola(x); return mandarPendientes(); }).catch(() => undefined);
     window.addEventListener('online', mandarPendientes);
     return () => { vivo = false; window.removeEventListener('online', mandarPendientes); };
-  }, [finca.empresaId]);
+  }, [usuarioId, finca.empresaId]);
   const fin = useRef<HTMLDivElement>(null);
   const ocupado = agente.status === 'busy';
   const reanudando = agente.status === 'resuming';
@@ -240,9 +241,9 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
         </div>
       )}
       {manga && cola && (
-        <Manga empresaId={finca.empresaId} cola={cola} hoy={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' })}
+        <Manga usuarioId={usuarioId} empresaId={finca.empresaId} cola={cola} hoy={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' })}
           onCerrar={() => setManga(false)}
-          onResultado={(t) => { setAvisosManga((a) => [...a, t]); void cola.pendientes().then((ps) => setPendientes(ps.filter((p) => p.empresaId === finca.empresaId).length)); }} />
+          onResultado={(t) => { setAvisosManga((a) => [...a, t]); void cola.pendientes().then((ps) => setPendientes(ps.filter((p) => p.usuarioId === usuarioId && p.empresaId === finca.empresaId).length)); }} />
       )}
       {catalogo && (
         <div className="capa-catalogo">

@@ -7,6 +7,8 @@ export interface LineaPesa { arete: string; pesoKg: number }
 
 export interface PesaPendiente {
   clave: string;
+  /** Quién pesó: en un teléfono compartido, solo esa persona la manda (con su sesión). */
+  usuarioId: string;
   empresaId: string;
   zonaId: string;
   zonaNombre: string;
@@ -64,8 +66,10 @@ export async function abrirCola(nombre = 'finca-manga'): Promise<Cola> {
  * marcada con el motivo para que alguien la revise; cualquier otro error (sin señal, servidor caído) para el envío
  * y deja el resto para la próxima vez.
  */
-export async function sincronizar(cola: Cola, mandar: (p: PesaPendiente) => Promise<void>): Promise<{ mandadas: number; fallidas: number }> {
-  const listas = (await cola.pendientes()).filter((p) => !p.error);
+export async function sincronizar(
+  cola: Cola, mandar: (p: PesaPendiente) => Promise<void>, cuales: (p: PesaPendiente) => boolean = () => true,
+): Promise<{ mandadas: number; fallidas: number }> {
+  const listas = (await cola.pendientes()).filter((p) => !p.error && cuales(p));
   let mandadas = 0;
   for (const p of listas) {
     try {
@@ -88,15 +92,18 @@ export async function sincronizar(cola: Cola, mandar: (p: PesaPendiente) => Prom
 export interface AnimalZona { id: string; arete: string; tipo: string; ultimoPesoKg: number; ultimaFecha: string }
 export interface ZonaManga { zona: { id: string; nombre: string }; animales: AnimalZona[]; bajada: string }
 
-const CLAVE_ZONA = 'manga-zona:';
+/** Las listas de zona son de un usuario en una finca; salir() las borra todas (prefijo manga-zona:). */
+export const PREFIJO_ZONA = 'manga-zona:';
+export interface Dueno { usuarioId: string; empresaId: string }
+const prefijo = (d: Dueno) => `${PREFIJO_ZONA}${d.empresaId}:${d.usuarioId}:`;
 
-export function guardarZona(z: ZonaManga): void {
-  try { localStorage.setItem(CLAVE_ZONA + z.zona.id, JSON.stringify(z)); } catch { /* sin espacio: se baja otra vez con señal */ }
+export function guardarZona(z: ZonaManga, d: Dueno): void {
+  try { localStorage.setItem(prefijo(d) + z.zona.id, JSON.stringify(z)); } catch { /* sin espacio: se baja otra vez con señal */ }
 }
 
-export function zonaGuardada(id: string): ZonaManga | null {
+export function zonaGuardada(id: string, d: Dueno): ZonaManga | null {
   try {
-    const t = localStorage.getItem(CLAVE_ZONA + id);
+    const t = localStorage.getItem(prefijo(d) + id);
     return t ? (JSON.parse(t) as ZonaManga) : null;
   } catch {
     return null;
@@ -104,13 +111,13 @@ export function zonaGuardada(id: string): ZonaManga | null {
 }
 
 /** Las zonas bajadas antes, para elegir una sin señal. */
-export function zonasGuardadas(): { id: string; nombre: string; cabezas: number }[] {
+export function zonasGuardadas(d: Dueno): { id: string; nombre: string; cabezas: number }[] {
   const r: { id: string; nombre: string; cabezas: number }[] = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (!k?.startsWith(CLAVE_ZONA)) continue;
-      const z = zonaGuardada(k.slice(CLAVE_ZONA.length));
+      if (!k?.startsWith(prefijo(d))) continue;
+      const z = zonaGuardada(k.slice(prefijo(d).length), d);
       if (z) r.push({ id: z.zona.id, nombre: z.zona.nombre, cabezas: z.animales.length });
     }
   } catch { /* sin almacenamiento */ }
