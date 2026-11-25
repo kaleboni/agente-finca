@@ -5,7 +5,8 @@ const TASAS = { patronal: 0.2683, obrero: 0.1083, ins: 0 };
 const TABLAS = {
   preaviso: [{ desdeMeses: 3, dias: 7 }, { desdeMeses: 6, dias: 15 }, { desdeMeses: 12, dias: 30 }],
   cesantia: [{ anios: 0, dias: 7 }, { anios: 0.5, dias: 14 }, { anios: 1, dias: 19.5 }, { anios: 2, dias: 20 }, { anios: 3, dias: 20.5 },
-    { anios: 4, dias: 21 }, { anios: 5, dias: 21.24 }, { anios: 6, dias: 21.5 }, { anios: 7, dias: 22 }, { anios: 8, dias: 22 }],
+    { anios: 4, dias: 21 }, { anios: 5, dias: 21.24 }, { anios: 6, dias: 21.5 }, { anios: 7, dias: 22 }, { anios: 8, dias: 22 },
+    { anios: 9, dias: 22 }, { anios: 10, dias: 21.5 }, { anios: 11, dias: 21 }, { anios: 12, dias: 20.5 }, { anios: 13, dias: 20 }],
 };
 const linea = (cambios = {}) => ({ salario: 373092.3, tipoSalario: 'mensual' as const, dias: 12, horasExtra: 4, feriados: 1, otrosIngresos: 0, rebajos: 0, ccss: true, ins: false, ...cambios });
 
@@ -39,7 +40,7 @@ describe('planilla', () => {
 });
 
 describe('liquidación', () => {
-  const base = { salariosUltimos6Meses: [300000, 300000, 300000, 300000, 300000, 300000], salarioActualDiario: 9000, devengadoDesdeDiciembre: 330000, diasVacacionesTomadas: 20, salarioPendiente: 50000 };
+  const base = { ventana6Meses: { bruto: 1800000, dias: 180 }, salarioActualDiario: 9000, devengadoDesdeDiciembre: 330000, diasVacacionesTomadas: 20, salarioPendiente: 50000 };
 
   it('meses completos entre dos fechas', () => {
     expect(mesesEntre('2024-08-01', '2026-11-01')).toBe(27);
@@ -54,9 +55,21 @@ describe('liquidación', () => {
     });
   });
 
-  it('10 años: la cesantía se corta en 8 años', () => {
+  it('10 años: días por año de su antigüedad (21,5) por 8 años como máximo; 15 años: 20 × 8', () => {
     const l = liquidacion({ ...base, ingreso: '2016-11-01', salida: '2026-11-01', motivo: 'despido_responsabilidad' }, TABLAS);
-    expect(l.cesantia.dias).toBe(176);
+    expect(l.cesantia.dias).toBe(172);
+    const m = liquidacion({ ...base, ingreso: '2011-11-01', salida: '2026-11-01', motivo: 'despido_responsabilidad' }, TABLAS);
+    expect(m.cesantia.dias).toBe(160);
+  });
+
+  it('vacaciones pendientes dadas a mano reemplazan el cálculo', () => {
+    const l = liquidacion({ ...base, diasVacacionesPendientes: 5, ingreso: '2016-11-01', salida: '2026-11-01', motivo: 'renuncia' }, TABLAS);
+    expect(l.vacaciones).toEqual({ dias: 5, monto: 50000 });
+  });
+
+  it('el promedio diario es lo devengado entre los días que cubre (una quincena a medias no lo baja)', () => {
+    const l = liquidacion({ ...base, ventana6Meses: { bruto: 1650000, dias: 165 }, ingreso: '2024-08-01', salida: '2026-11-20', motivo: 'renuncia' }, TABLAS);
+    expect(l.salarioDiarioPromedio).toBe(10000);
   });
 
   it('menos de 3 meses: ni preaviso ni cesantía; de 3 a 6 y de 6 a 12, las de la tabla', () => {
@@ -74,7 +87,7 @@ describe('liquidación', () => {
   });
 
   it('sin historial usa el salario actual; vacaciones tomadas de más no dan negativo', () => {
-    const l = liquidacion({ ...base, salariosUltimos6Meses: [], diasVacacionesTomadas: 99, ingreso: '2025-11-01', salida: '2026-11-01', motivo: 'renuncia' }, TABLAS);
+    const l = liquidacion({ ...base, ventana6Meses: { bruto: 0, dias: 0 }, diasVacacionesTomadas: 99, ingreso: '2025-11-01', salida: '2026-11-01', motivo: 'renuncia' }, TABLAS);
     expect(l.salarioDiarioPromedio).toBe(9000);
     expect(l.vacaciones).toEqual({ dias: 0, monto: 0 });
   });

@@ -48,10 +48,10 @@ describe('tablas legales', () => {
     await expect(como(IDS.dueno, (tx) => tx.query(`insert into tasas_ccss values ('2028-01-01', 0.3, 0.1)`))).rejects.toThrow(/permission denied/);
   });
 
-  it('cesantía con tope de 8 años y preaviso en la tabla', async () => {
+  it('cesantía hasta 13 años o más (el tope de 8 es sobre los años pagados) y preaviso en la tabla', async () => {
     const c = await como(IDS.dueno, async (tx) => (await tx.query<{ anios: number; dias: number }>(
       `select anios::float8 as anios, dias::float8 as dias from tabla_cesantia order by anios`)).rows);
-    expect(c.at(-1)).toEqual({ anios: 8, dias: 22 });
+    expect(c.at(-1)).toEqual({ anios: 13, dias: 20 });
     const p = await como(IDS.dueno, async (tx) => (await tx.query<{ desde_meses: number; dias: number }>(
       `select desde_meses, dias from tabla_preaviso order by desde_meses`)).rows);
     expect(p).toEqual([{ desde_meses: 3, dias: 7 }, { desde_meses: 6, dias: 15 }, { desde_meses: 12, dias: 30 }]);

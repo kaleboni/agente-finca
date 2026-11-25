@@ -80,10 +80,13 @@ export interface EntradaLiquidacion {
   ingreso: string;
   salida: string;
   motivo: Motivo;
-  salariosUltimos6Meses: number[];
+  /** Lo devengado en las planillas aprobadas de los 6 meses antes de la salida y los días que cubren (prorrateado en los bordes). */
+  ventana6Meses: { bruto: number; dias: number };
   salarioActualDiario: number;
   devengadoDesdeDiciembre: number;
   diasVacacionesTomadas: number;
+  /** Si se sabe el saldo real (por ejemplo, de antes del sistema), reemplaza el cálculo de vacaciones. */
+  diasVacacionesPendientes?: number;
   salarioPendiente: number;
 }
 
@@ -104,7 +107,7 @@ const TOPE_ANIOS = 8;
 /**
  * Liquidación estimada (Código de Trabajo): salario pendiente, vacaciones (1 día por mes trabajado menos las tomadas),
  * aguinaldo proporcional (1/12 de lo devengado desde el 1 de diciembre) y, solo en despido con responsabilidad patronal,
- * preaviso (art. 28) y cesantía (art. 29, tope de 8 años). Salario diario: promedio de los últimos 6 meses.
+ * preaviso (art. 28) y cesantía (art. 29, tope de 8 años). Salario diario: lo devengado en los últimos 6 meses entre los días que cubre.
  */
 export function liquidacion(
   e: EntradaLiquidacion,
@@ -112,11 +115,11 @@ export function liquidacion(
 ): Liquidacion {
   const meses = mesesEntre(e.ingreso, e.salida);
   const anios = Math.floor(meses / 12);
-  const h = e.salariosUltimos6Meses;
-  const promedio = h.length ? redondear2(h.reduce((s, x) => s + x, 0) / (h.length * 30)) : e.salarioActualDiario;
+  const v = e.ventana6Meses;
+  const promedio = v.dias > 0 ? redondear2(v.bruto / v.dias) : e.salarioActualDiario;
   const monto = (dias: number) => ({ dias, monto: redondear2(dias * promedio) });
 
-  const diasVacaciones = Math.max(0, meses - e.diasVacacionesTomadas);
+  const diasVacaciones = e.diasVacacionesPendientes ?? Math.max(0, meses - e.diasVacacionesTomadas);
   let diasPreaviso = 0;
   let diasCesantia = 0;
   if (e.motivo === 'despido_responsabilidad' && meses >= 3) {
@@ -125,8 +128,9 @@ export function liquidacion(
     if (meses < 6) diasCesantia = porAnios(0);
     else if (meses < 12) diasCesantia = porAnios(0.5);
     else {
+      // Art. 29: los días por año dependen de toda la antigüedad; el tope de 8 años es sobre cuántos años se pagan.
       const completos = Math.min(anios, TOPE_ANIOS);
-      const diasPorAnio = porAnios(completos);
+      const diasPorAnio = porAnios(anios);
       const fraccion = anios < TOPE_ANIOS ? (meses % 12) / 12 : 0;
       diasCesantia = redondear2(diasPorAnio * (completos + fraccion));
     }

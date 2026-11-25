@@ -28,6 +28,6 @@ describe('tablas legales vigentes', () => {
   it('preaviso y cesantía', async () => {
     const t = await como((tx) => tablasLiquidacion(tx, '2026-11-01'));
     expect(t.preaviso).toEqual([{ desdeMeses: 3, dias: 7 }, { desdeMeses: 6, dias: 15 }, { desdeMeses: 12, dias: 30 }]);
-    expect(t.cesantia.at(-1)).toEqual({ anios: 8, dias: 22 });
+    expect(t.cesantia.at(-1)).toEqual({ anios: 13, dias: 20 });
   });
 });

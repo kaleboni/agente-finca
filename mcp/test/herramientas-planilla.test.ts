@@ -77,3 +77,67 @@ describe('empleados y planilla', () => {
     expect(r.texto).toContain('Estimado: revisar con el contador o el MTSS.');
   });
 });
+
+describe('correcciones de la revisión', () => {
+  it('quincenal con salida a mitad de mes: el promedio es el salario diario real', async () => {
+    await llamar('dueno', 'registrar_empleado', { nombre: 'Ana', puesto: 'Peón', salario: 300000, tipoSalario: 'mensual', frecuencia: 'quincenal', ingreso: '2024-01-01' });
+    for (let m = 5; m <= 11; m++) {
+      const mm = String(m).padStart(2, '0');
+      const fin = new Date(Date.UTC(2026, m, 0)).getUTCDate();
+      for (const [desde, hasta] of [[`2026-${mm}-01`, `2026-${mm}-15`], [`2026-${mm}-16`, `2026-${mm}-${fin}`]]) {
+        if (hasta > '2026-11-20') continue;
+        const p = (await llamar('dueno', 'preparar_planilla', { desde, hasta, lineas: [{ empleado: 'Ana', dias: 15 }] })).datos.planillaId;
+        await llamar('dueno', 'aprobar_planilla', { planilla: p });
+      }
+    }
+    const r = await llamar('dueno', 'estimar_liquidacion', { empleado: 'Ana', fechaSalida: '2026-11-20', motivo: 'renuncia' });
+    expect(r.datos.salarioDiarioPromedio).toBe(10000);
+  });
+
+  it('un PDF de planilla generado no se reclasifica para mandárselo al peón', async () => {
+    await juan();
+    const p = (await llamar('dueno', 'preparar_planilla', { desde: '2026-11-01', hasta: '2026-11-15', lineas: [{ empleado: 'Juan Mora', dias: 15 }] })).datos.planillaId;
+    const doc = await db.transaccion(async (tx) => (await tx.query<{ id: string }>(
+      `insert into documentos (empresa_id, creado_por, origen, tipo, nombre, mime, tamano, ruta, dinero) values ($1, $2, 'generado', 'planilla', 'p.pdf', 'application/pdf', 1, 'x', true) returning id`,
+      [IDS.biv, IDS.dueno])).rows[0].id);
+    void p;
+    const r = await llamar('dueno', 'clasificar_documento', { documentoId: doc, tipo: 'otro' });
+    const fila = await db.transaccion(async (tx) => (await tx.query<{ tipo: string; laboral: boolean }>(`select tipo, laboral from documentos where id = $1`, [doc])).rows[0]);
+    expect(fila).toEqual({ tipo: 'planilla', laboral: true });
+    expect(r.texto).not.toMatch(/quedó como otro/);
+  });
+
+  it('editar un empleado (aumento) y darlo de baja al guardar su liquidación', async () => {
+    await juan();
+    expect((await llamar('dueno', 'editar_empleado', { empleado: 'Juan Mora', salario: 400000 })).error).toBe(false);
+    expect((await llamar('contador', 'empleados')).datos.empleados[0].salario).toBe(400000);
+    await llamar('dueno', 'estimar_liquidacion', { empleado: 'Juan Mora', fechaSalida: '2026-11-20', motivo: 'renuncia', guardar: true });
+    expect((await llamar('contador', 'empleados')).datos.empleados).toEqual([]);
+    const e = await db.transaccion(async (tx) => (await tx.query<{ salida: string; activo: boolean }>(`select to_char(salida, 'YYYY-MM-DD') as salida, activo from empleados`)).rows[0]);
+    expect(e).toEqual({ salida: '2026-11-20', activo: false });
+  });
+
+  it('el dueño activa la planilla al administrador y pone la tasa del INS; nadie más', async () => {
+    const r = await llamar('dueno', 'configurar_planilla', { insTasa: 0.035, administradorVePlanilla: true });
+    expect(r.error).toBe(false);
+    expect(await herramientasDe(db, 'admin')).toEqual(expect.arrayContaining(['preparar_planilla']));
+    expect(await herramientasDe(db, 'contador')).not.toContain('configurar_planilla');
+    await juan();
+    const p = await llamar('dueno', 'preparar_planilla', { desde: '2026-11-01', hasta: '2026-11-15', lineas: [{ empleado: 'Juan Mora', dias: 15 }] });
+    expect(p.datos.totales.ins).toBeGreaterThan(0);
+  });
+
+  it('sin tasa del INS, la planilla lo avisa', async () => {
+    await juan();
+    const p = await llamar('dueno', 'preparar_planilla', { desde: '2026-11-01', hasta: '2026-11-15', lineas: [{ empleado: 'Juan Mora', dias: 15 }] });
+    expect(p.texto).toContain('No hay tasa de la póliza del INS');
+  });
+
+  it('vacaciones: muchas acumuladas se avisan; se pueden dar a mano', async () => {
+    await llamar('dueno', 'registrar_empleado', { nombre: 'Viejo', puesto: 'Peón', salario: 300000, tipoSalario: 'mensual', frecuencia: 'mensual', ingreso: '2016-01-01' });
+    const r = await llamar('dueno', 'estimar_liquidacion', { empleado: 'Viejo', fechaSalida: '2026-11-20', motivo: 'renuncia' });
+    expect(r.texto).toContain('vacaciones pendientes');
+    const m = await llamar('dueno', 'estimar_liquidacion', { empleado: 'Viejo', fechaSalida: '2026-11-20', motivo: 'renuncia', vacacionesPendientes: 6 });
+    expect(m.datos.vacaciones.dias).toBe(6);
+  });
+});

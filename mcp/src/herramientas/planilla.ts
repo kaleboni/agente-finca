@@ -62,6 +62,40 @@ export function registrarHerramientasPlanilla(server: McpServer, ctx: Contexto):
     return { texto: `Listo: ${a.nombre} quedó registrado como ${a.puesto}.${aviso}`, datos: { empleadoId: id, bajoMinimo: bajo } };
   });
 
+  agregar(server, ctx, 'editar_empleado', {
+    description: 'Cambia los datos de un empleado (aumento de salario, puesto, frecuencia, CCSS, INS) o lo da de baja o de alta. Mantiene su antigüedad e historial.',
+    inputSchema: {
+      empleado: z.string().min(1), nombre: z.string().min(1).max(120).optional(), puesto: z.string().min(1).optional(), salario: z.number().positive().optional(),
+      tipoSalario: z.enum(['diario', 'mensual']).optional(), frecuencia: z.enum(['semanal', 'quincenal', 'mensual']).optional(),
+      ccss: z.boolean().optional(), ins: z.boolean().optional(), activo: z.boolean().optional(), salida: zFecha.optional(),
+    },
+    annotations: REGISTRO,
+  }, async (a: { empleado: string; nombre?: string; puesto?: string; salario?: number; tipoSalario?: string; frecuencia?: string; ccss?: boolean; ins?: boolean; activo?: boolean; salida?: string }, tx) => {
+    const e = await buscarEmpleado(tx, empresaId, a.empleado);
+    const campos: [string, unknown][] = ([['nombre', a.nombre], ['puesto', a.puesto], ['salario', a.salario], ['tipo_salario', a.tipoSalario],
+      ['frecuencia', a.frecuencia], ['ccss', a.ccss], ['ins', a.ins], ['activo', a.activo], ['salida', a.salida]] as [string, unknown][]).filter(([, v]) => v !== undefined);
+    if (!campos.length) throw new ErrorFinca('Diga qué cambiar.');
+    await tx.query(`update empleados set ${campos.map(([c], i) => `${c} = $${i + 2}`).join(', ')} where id = $1`, [e.id, ...campos.map(([, v]) => v)]);
+    return { texto: `Listo: actualicé a ${e.nombre}.`, datos: { empleadoId: e.id, cambios: Object.fromEntries(campos) } };
+  });
+
+  agregar(server, ctx, 'configurar_planilla', {
+    description: 'Solo el dueño: la tasa de la póliza de Riesgos del Trabajo del INS de la finca (fracción, por ejemplo 0.035) y si los administradores ven la planilla.',
+    inputSchema: { insTasa: z.number().min(0).max(0.5).optional(), administradorVePlanilla: z.boolean().optional() },
+    annotations: REGISTRO,
+  }, async (a: { insTasa?: number; administradorVePlanilla?: boolean }, tx) => {
+    if (a.insTasa === undefined && a.administradorVePlanilla === undefined) throw new ErrorFinca('Diga qué configurar.');
+    if (a.insTasa !== undefined) await tx.query(`update empresas set ins_tasa = $2 where id = $1`, [empresaId, a.insTasa]);
+    if (a.administradorVePlanilla !== undefined) {
+      await tx.query(`update miembros set ve_planilla = $2 where empresa_id = $1 and rol = 'administrador'`, [empresaId, a.administradorVePlanilla]);
+    }
+    const partes = [
+      ...(a.insTasa !== undefined ? [`póliza INS al ${String(redondear2(a.insTasa * 100)).replace('.', ',')} %`] : []),
+      ...(a.administradorVePlanilla !== undefined ? [a.administradorVePlanilla ? 'el administrador ya ve la planilla' : 'el administrador ya no ve la planilla'] : []),
+    ];
+    return { texto: `Listo: ${partes.join('; ')}.`, datos: a };
+  });
+
   agregar(server, ctx, 'empleados', {
     description: 'Los empleados de la finca con su salario, frecuencia de pago e ingreso.',
     inputSchema: { incluirInactivos: z.boolean().optional() },
@@ -106,11 +140,13 @@ export function registrarHerramientasPlanilla(server: McpServer, ctx: Contexto):
     const suma = (k: 'bruto' | 'rebajoCcss' | 'neto' | 'patronalCcss' | 'ins') => redondear2(lineas.reduce((s, x) => s + x[k], 0));
     const totales = { bruto: suma('bruto'), rebajoCcss: suma('rebajoCcss'), neto: suma('neto'), patronalCcss: suma('patronalCcss'), ins: suma('ins') };
     const costo = redondear2(totales.bruto + totales.patronalCcss + totales.ins);
+    const sinIns = tasas.ins === 0 && a.lineas.length > 0
+      ? '\nNo hay tasa de la póliza del INS configurada: el costo no la incluye (el dueño la pone con configurar_planilla).' : '';
     await tx.query(`update planillas set totales = $2 where id = $1`, [planillaId, JSON.stringify({ ...totales, costoTotal: costo })]);
     return {
       texto: `Planilla del ${fecha(a.desde)} al ${fecha(a.hasta)} (borrador):\n\n${tabla(['Empleado', 'Días', 'Bruto', 'CCSS obrero', 'Neto', 'CCSS patronal'],
         lineas.map((x) => [x.empleado, x.dias, colones(x.bruto), colones(x.rebajoCcss), colones(x.neto), colones(x.patronalCcss)]))}\n\n`
-        + `A pagar a empleados: ${colones(totales.neto)} · Costo total para la finca: ${colones(costo)}.\n${ESTIMADO}`,
+        + `A pagar a empleados: ${colones(totales.neto)} · Costo total para la finca: ${colones(costo)}.${sinIns}\n${ESTIMADO}`,
       datos: { planillaId, lineas, totales: { ...totales, costoTotal: costo }, tasas },
     };
   });
@@ -192,15 +228,20 @@ export function registrarHerramientasPlanilla(server: McpServer, ctx: Contexto):
     inputSchema: {
       empleado: z.string().min(1), fechaSalida: zFecha, motivo: z.enum(['despido_responsabilidad', 'despido_justificado', 'renuncia']),
       salarioPendiente: z.number().min(0).optional(), guardar: z.boolean().optional(),
+      vacacionesPendientes: z.number().min(0).optional().describe('Días de vacaciones pendientes, si se saben (reemplaza el cálculo desde el ingreso)'),
     },
     annotations: REGISTRO,
-  }, async (a: { empleado: string; fechaSalida: string; motivo: Motivo; salarioPendiente?: number; guardar?: boolean }, tx) => {
+  }, async (a: { empleado: string; fechaSalida: string; motivo: Motivo; salarioPendiente?: number; guardar?: boolean; vacacionesPendientes?: number }, tx) => {
     const e = await buscarEmpleado(tx, empresaId, a.empleado);
     if (a.fechaSalida < e.ingreso) throw new ErrorFinca('La salida no puede ser antes del ingreso.');
-    const porMes = (await tx.query<{ total: number }>(
-      `select sum(l.bruto)::float8 as total from planilla_lineas l join planillas p on p.id = l.planilla_id
-        where l.empleado_id = $1 and p.estado = 'aprobada' and p.hasta > ($2::date - interval '6 months') and p.hasta <= $2::date
-        group by date_trunc('month', p.hasta) order by date_trunc('month', p.hasta)`, [e.id, a.fechaSalida])).rows.map((r) => r.total);
+    // Lo devengado y los días pagados en las planillas aprobadas de los 6 meses antes de la salida; las de los bordes se prorratean.
+    const ventana = (await tx.query<{ bruto: number; dias: number }>(
+      `with v as (select ($2::date - interval '6 months')::date + 1 as ini, $2::date as fin),
+            t as (select l.bruto, l.dias, p.desde, p.hasta, greatest(p.desde, v.ini) as d0, least(p.hasta, v.fin) as d1
+                    from planilla_lineas l join planillas p on p.id = l.planilla_id, v
+                   where l.empleado_id = $1 and p.estado = 'aprobada' and p.hasta >= v.ini and p.desde <= v.fin)
+       select coalesce(sum(bruto * ((d1 - d0) + 1)::numeric / ((hasta - desde) + 1)), 0)::float8 as bruto,
+              coalesce(sum(dias * ((d1 - d0) + 1)::numeric / ((hasta - desde) + 1)), 0)::float8 as dias from t`, [e.id, a.fechaSalida])).rows[0];
     const [y, m] = a.fechaSalida.split('-').map(Number);
     const diciembre = `${m === 12 ? y : y - 1}-12-01`;
     const devengado = (await tx.query<{ t: number }>(
@@ -208,21 +249,25 @@ export function registrarHerramientasPlanilla(server: McpServer, ctx: Contexto):
         where l.empleado_id = $1 and p.estado = 'aprobada' and p.hasta >= $2::date and p.hasta <= $3::date`, [e.id, diciembre, a.fechaSalida])).rows[0].t;
     const tomadas = (await tx.query<{ t: number }>(`select coalesce(sum(dias), 0)::float8 as t from vacaciones_tomadas where empleado_id = $1`, [e.id])).rows[0].t;
     const l = liquidacion({
-      ingreso: e.ingreso, salida: a.fechaSalida, motivo: a.motivo, salariosUltimos6Meses: porMes, salarioActualDiario: salarioDiario(e.salario, e.tipoSalario),
-      devengadoDesdeDiciembre: devengado, diasVacacionesTomadas: tomadas, salarioPendiente: a.salarioPendiente ?? 0,
+      ingreso: e.ingreso, salida: a.fechaSalida, motivo: a.motivo, ventana6Meses: ventana, salarioActualDiario: salarioDiario(e.salario, e.tipoSalario),
+      devengadoDesdeDiciembre: devengado, diasVacacionesTomadas: tomadas, diasVacacionesPendientes: a.vacacionesPendientes, salarioPendiente: a.salarioPendiente ?? 0,
     }, await tablasLiquidacion(tx, a.fechaSalida));
     let liquidacionId: string | null = null;
     if (a.guardar) {
       liquidacionId = (await tx.query<{ id: string }>(
         `insert into liquidaciones (empresa_id, empleado_id, fecha_salida, motivo, desglose, total) values ($1, $2, $3, $4, $5, $6) returning id`,
         [empresaId, e.id, a.fechaSalida, a.motivo, JSON.stringify(l), l.total])).rows[0].id;
+      await tx.query(`update empleados set salida = $2, activo = false where id = $1`, [e.id, a.fechaSalida]);
     }
+    const avisoVacaciones = a.vacacionesPendientes === undefined && l.vacaciones.dias > 24
+      ? `\nOjo: salen ${l.vacaciones.dias} días de vacaciones pendientes contando desde el ingreso. Si tomó vacaciones antes de usar este sistema, dígame cuántos días le quedan de verdad.`
+      : '';
     return {
       texto: `Liquidación estimada de ${e.nombre} (${l.mesesTrabajados} meses):\n\n${tabla(['Concepto', 'Días', 'Monto'], [
         ['Salario pendiente', '', colones(l.salarioPendiente)], ['Vacaciones', l.vacaciones.dias, colones(l.vacaciones.monto)],
         ['Aguinaldo proporcional', '', colones(l.aguinaldo)], ['Preaviso', l.preaviso.dias, colones(l.preaviso.monto)],
         ['Cesantía', l.cesantia.dias, colones(l.cesantia.monto)], ['Total', '', colones(l.total)],
-      ])}\nSalario diario promedio: ${colones(l.salarioDiarioPromedio)}.${a.guardar ? ' Quedó registrada.' : ''}\n${ESTIMADO}`,
+      ])}\nSalario diario promedio: ${colones(l.salarioDiarioPromedio)}.${a.guardar ? ' Quedó registrada y el empleado quedó de baja.' : ''}${avisoVacaciones}\n${ESTIMADO}`,
       datos: { ...l, liquidacionId },
     };
   });

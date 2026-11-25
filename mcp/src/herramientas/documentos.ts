@@ -116,6 +116,8 @@ export function registrarHerramientasDocumentos(server: McpServer, ctx: Contexto
     const n = (await tx.query(`update documentos set tipo = $3, nota = coalesce($4, nota) where empresa_id = $1 and id = $2 returning id`,
       [empresaId, args.documentoId, args.tipo, args.nota ?? null])).rows.length;
     if (!n) throw new ErrorFinca('No puede cambiar ese documento: no es suyo.');
+    const ahora = (await tx.query<{ tipo: string }>(`select tipo from documentos where id = $1`, [args.documentoId])).rows[0].tipo;
+    if (ahora !== args.tipo) throw new ErrorFinca('Ese documento no cambia de tipo (es generado o está vinculado a un registro).');
     return { texto: `Listo: ${d.nombre} quedó como ${TIPO_LEGIBLE[args.tipo]}.`, datos: { documentoId: d.id, tipo: args.tipo } };
   });
 }

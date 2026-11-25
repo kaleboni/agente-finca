@@ -198,3 +198,37 @@ create policy tasas_ccss_ver on tasas_ccss for select to authenticated using (tr
 create policy salarios_minimos_ver on salarios_minimos for select to authenticated using (true);
 create policy tabla_cesantia_ver on tabla_cesantia for select to authenticated using (true);
 create policy tabla_preaviso_ver on tabla_preaviso for select to authenticated using (true);
+
+-- Art. 29: los días por año siguen según la antigüedad hasta 13 años o más (el tope de 8 años es sobre cuántos años se pagan).
+insert into tabla_cesantia values ('2000-01-01', 9, 22), ('2000-01-01', 10, 21.5), ('2000-01-01', 11, 21), ('2000-01-01', 12, 20.5), ('2000-01-01', 13, 20);
+
+-- Un documento generado (planilla, liquidación, reportes) no cambia de tipo: así nadie vuelve "otro" un PDF de planilla
+-- para mandárselo al peón. Igual que los vinculados.
+create or replace function documentos_clasificar() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' then
+    if old.vinculado or old.origen = 'generado' then
+      new.tipo := old.tipo;
+      new.vinculado := old.vinculado or new.vinculado;
+    end if;
+    if old.tipo = 'reporte' or new.tipo = 'reporte' then
+      new.tipo := old.tipo;
+      new.dinero := old.dinero;
+      new.laboral := old.laboral;
+      return new;
+    end if;
+  else
+    new.ruta := new.empresa_id || '/' || new.id;
+    if new.ruta_miniatura is not null then
+      new.ruta_miniatura := new.empresa_id || '/' || new.id || '-mini';
+    end if;
+    if new.tipo = 'reporte' then
+      new.laboral := false;
+      return new;
+    end if;
+  end if;
+  new.dinero := new.tipo in ('factura_compra', 'factura_insumo', 'factura_gasto', 'liquidacion_venta', 'planilla', 'liquidacion_laboral');
+  new.laboral := new.tipo in ('planilla', 'liquidacion_laboral');
+  return new;
+end $$;
