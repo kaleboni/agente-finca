@@ -78,7 +78,7 @@ describe('identidad', () => {
 
   it('el peón de BIV es peón', async () => {
     expect(await resolverIdentidad(db, IDS.peon, IDS.biv, 'app'))
-      .toEqual({ usuarioId: IDS.peon, empresaId: IDS.biv, rol: 'peon', canal: 'app' });
+      .toEqual({ usuarioId: IDS.peon, empresaId: IDS.biv, rol: 'peon', canal: 'app', vePlanilla: false });
   });
 
   it('el dueño de otra finca no entra a BIV', async () => {
