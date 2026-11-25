@@ -1,0 +1,118 @@
+/**
+ * Cola de pesas de la manga: cada sesión de pesa se guarda primero en el teléfono (IndexedDB) y se manda al
+ * servidor cuando hay señal. La clave de cada pesa hace que mandarla dos veces no la duplique.
+ */
+
+export interface LineaPesa { arete: string; pesoKg: number }
+
+export interface PesaPendiente {
+  clave: string;
+  empresaId: string;
+  zonaId: string;
+  zonaNombre: string;
+  fecha: string;
+  lineas: LineaPesa[];
+  creada: string;
+  /** El servidor la rechazó (por ejemplo, un arete que no está en la zona): no se reintenta sola. */
+  error?: string;
+}
+
+export interface Cola {
+  guardar(p: PesaPendiente): Promise<void>;
+  pendientes(): Promise<PesaPendiente[]>;
+  quitar(clave: string): Promise<void>;
+}
+
+/** El servidor contestó que la pesa no sirve (4xx): reintentarla igual no la arregla. */
+export class ErrorRechazo extends Error {}
+
+const enOrden = (ps: PesaPendiente[]) => [...ps].sort((a, b) => a.creada.localeCompare(b.creada));
+
+export function colaEnMemoria(): Cola {
+  const m = new Map<string, PesaPendiente>();
+  return {
+    async guardar(p) { m.set(p.clave, structuredClone(p)); },
+    async pendientes() { return enOrden([...m.values()].map((p) => structuredClone(p))); },
+    async quitar(clave) { m.delete(clave); },
+  };
+}
+
+const ALMACEN = 'pesas';
+
+function pedido<T>(r: IDBRequest<T>): Promise<T> {
+  return new Promise((ok, mal) => {
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => mal(r.error);
+  });
+}
+
+/** La cola en IndexedDB del teléfono: sobrevive a cerrar la app y apagar el teléfono. */
+export async function abrirCola(nombre = 'finca-manga'): Promise<Cola> {
+  const abrir = indexedDB.open(nombre, 1);
+  abrir.onupgradeneeded = () => abrir.result.createObjectStore(ALMACEN, { keyPath: 'clave' });
+  const db = await pedido(abrir);
+  const tienda = (modo: IDBTransactionMode) => db.transaction(ALMACEN, modo).objectStore(ALMACEN);
+  return {
+    async guardar(p) { await pedido(tienda('readwrite').put(p)); },
+    async pendientes() { return enOrden(await pedido(tienda('readonly').getAll() as IDBRequest<PesaPendiente[]>)); },
+    async quitar(clave) { await pedido(tienda('readwrite').delete(clave)); },
+  };
+}
+
+/**
+ * Manda las pesas pendientes en orden. Quita solo las que el servidor confirmó. Una rechazada (ErrorRechazo) queda
+ * marcada con el motivo para que alguien la revise; cualquier otro error (sin señal, servidor caído) para el envío
+ * y deja el resto para la próxima vez.
+ */
+export async function sincronizar(cola: Cola, mandar: (p: PesaPendiente) => Promise<void>): Promise<{ mandadas: number; fallidas: number }> {
+  const listas = (await cola.pendientes()).filter((p) => !p.error);
+  let mandadas = 0;
+  for (const p of listas) {
+    try {
+      await mandar(p);
+      await cola.quitar(p.clave);
+      mandadas++;
+    } catch (e) {
+      if (e instanceof ErrorRechazo) {
+        await cola.guardar({ ...p, error: e.message });
+        continue;
+      }
+      break;
+    }
+  }
+  return { mandadas, fallidas: listas.length - mandadas };
+}
+
+// --- La lista de la zona, para pesar sin señal ---
+
+export interface AnimalZona { id: string; arete: string; tipo: string; ultimoPesoKg: number; ultimaFecha: string }
+export interface ZonaManga { zona: { id: string; nombre: string }; animales: AnimalZona[]; bajada: string }
+
+const CLAVE_ZONA = 'manga-zona:';
+
+export function guardarZona(z: ZonaManga): void {
+  try { localStorage.setItem(CLAVE_ZONA + z.zona.id, JSON.stringify(z)); } catch { /* sin espacio: se baja otra vez con señal */ }
+}
+
+export function zonaGuardada(id: string): ZonaManga | null {
+  try {
+    const t = localStorage.getItem(CLAVE_ZONA + id);
+    return t ? (JSON.parse(t) as ZonaManga) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Las zonas bajadas antes, para elegir una sin señal. */
+export function zonasGuardadas(): { id: string; nombre: string; cabezas: number }[] {
+  const r: { id: string; nombre: string; cabezas: number }[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k?.startsWith(CLAVE_ZONA)) continue;
+      const z = zonaGuardada(k.slice(CLAVE_ZONA.length));
+      if (z) r.push({ id: z.zona.id, nombre: z.zona.nombre, cabezas: z.animales.length });
+    }
+  } catch { /* sin almacenamiento */ }
+  return r.sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
