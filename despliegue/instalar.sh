@@ -53,7 +53,8 @@ leer() { grep -E "^$1=" "$2" 2>/dev/null | head -1 | cut -d= -f2- || true; }
 poner() { # poner CLAVE VALOR ARCHIVO: agrega o reemplaza sin mostrar el valor
   if grep -qE "^$1=" "$3"; then sed -i "s|^$1=.*|$1=$2|" "$3"; else echo "$1=$2" >> "$3"; fi
 }
-for f in "$RAIZ/mcp/.env" "$RAIZ/agente/.env" "$RAIZ/app/.env.production"; do [[ -f "$f" ]] || touch "$f"; chmod 600 "$f"; done
+# Los .env son de root; finca solo los lee (los servicios, el respaldo y la migración).
+for f in "$RAIZ/mcp/.env" "$RAIZ/agente/.env" "$RAIZ/app/.env.production"; do [[ -f "$f" ]] || touch "$f"; chown root:finca "$f"; chmod 640 "$f"; done
 AGENTE_MCP_SECRETO="$(leer AGENTE_MCP_SECRETO "$RAIZ/mcp/.env")"; [[ -n "$AGENTE_MCP_SECRETO" ]] || AGENTE_MCP_SECRETO="$(nuevo_secreto)"
 TAREAS_SECRETO="$(leer TAREAS_SECRETO "$RAIZ/mcp/.env")"; [[ -n "$TAREAS_SECRETO" ]] || TAREAS_SECRETO="$(nuevo_secreto)"
 for f in "$RAIZ/mcp/.env" "$RAIZ/agente/.env"; do
@@ -78,7 +79,15 @@ if (( ${#faltan[@]} )); then
 fi
 
 paso "Dependencias y construcción (tarda unos minutos)"
-chown -R finca:finca "$RAIZ"
+# El código, los guiones y las plantillas de servicios son de root: finca no puede cambiar lo que root instala o corre.
+# finca solo escribe sus dependencias, lo que construye y los datos del agente.
+chown -R root:root "$RAIZ"
+chmod -R go-w "$RAIZ"
+for f in "$RAIZ/mcp/.env" "$RAIZ/agente/.env" "$RAIZ/app/.env.production"; do chown root:finca "$f"; chmod 640 "$f"; done
+for d in mcp/node_modules agente/node_modules agente/.output agente/.eve app/node_modules app/dist; do
+  install -d -o finca -g finca -m 755 "$RAIZ/$d"
+  chown -R finca:finca "$RAIZ/$d"
+done
 sudo -u finca bash -c "cd $RAIZ/mcp && npm ci --no-audit --no-fund"
 sudo -u finca bash -c "cd $RAIZ/agente && npm ci --no-audit --no-fund && npx eve build"
 sudo -u finca bash -c "cd $RAIZ/app && npm ci --no-audit --no-fund && npx vite build"
@@ -96,9 +105,10 @@ systemctl reload caddy || systemctl restart caddy
 
 paso "Respaldo diario de la base (fuera de Supabase, 14 días)"
 install -d -o finca -g finca -m 700 /var/backups/finca
+install -o root -g root -m 755 "$RAIZ/despliegue/respaldo.sh" /usr/local/bin/finca-respaldo
 cat > /etc/cron.d/finca-respaldo <<CRON
 # Todos los días a las 2 a. m. (hora del servidor): copia de la base de Supabase en este disco.
-0 2 * * * finca . $RAIZ/mcp/.env && pg_dump --no-owner --format=custom "\$DATABASE_URL" > /var/backups/finca/finca-\$(date +\%F).dump && find /var/backups/finca -name 'finca-*.dump' -mtime +14 -delete
+0 2 * * * finca /usr/local/bin/finca-respaldo
 CRON
 chmod 644 /etc/cron.d/finca-respaldo
 
