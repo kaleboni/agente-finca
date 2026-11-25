@@ -242,3 +242,17 @@ td { font-variant-numeric: tabular-nums; }
 .fila-conversacion { display: flex; gap: 0.3rem; align-items: center; }
 .fila-conversacion .fila-doc { flex: 1; }
 .fila-doc[aria-current='true'] { border-color: var(--verde); }
+
+/* ── Manga ── */
+.manga .avance { margin: 0; font-size: 1.3rem; text-align: center; }
+.campo-manga { display: flex; flex-direction: column; gap: 0.3rem; font-weight: 600; }
+.campo-manga input { font: inherit; font-size: 1.6rem; padding: 0.6rem; border: 1px solid var(--borde); border-radius: 10px; }
+.kilos { display: block; text-align: center; font-size: 2.6rem; font-weight: 800; color: var(--verde); }
+.diferencia { margin: 0; text-align: center; font-size: 1.2rem; font-weight: 600; }
+.teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
+.teclado button { font: inherit; font-size: 1.8rem; font-weight: 700; min-height: 64px; border: 1px solid var(--borde); border-radius: 12px; background: #fff; cursor: pointer; }
+.teclado button:active { background: var(--verde-claro); }
+.aviso-senal { margin: 0; background: #FFF4D6; border-radius: 10px; padding: 0.5rem 0.75rem; }
+.pesados { margin: 0; padding-left: 1.2rem; }
+.avisos-manga { background: var(--verde-claro); padding: 0.4rem 16px; display: flex; flex-direction: column; gap: 0.2rem; }
+.avisos-manga p { margin: 0; }

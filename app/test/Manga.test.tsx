@@ -1,0 +1,105 @@
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Manga } from '../src/componentes/Manga.js';
+import { colaEnMemoria, guardarZona, type Cola } from '../src/manga/cola.js';
+
+const json = (estado: number, cuerpo?: unknown) => new Response(JSON.stringify(cuerpo ?? {}), { status: estado, headers: { 'Content-Type': 'application/json' } });
+const ZONA = {
+  zona: { id: 'z1', nombre: 'Bajo 1' },
+  animales: [
+    { id: 'a1', arete: '101', tipo: 'Toro', ultimoPesoKg: 300, ultimaFecha: '2026-11-01' },
+    { id: 'a2', arete: '102', tipo: 'Novilla', ultimoPesoKg: 250, ultimaFecha: '2026-11-01' },
+  ],
+  bajada: '2026-11-24',
+};
+
+let pedidos: { url: string; metodo: string; cuerpo?: string }[] = [];
+let cola: Cola;
+const sinRed = () => vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+
+beforeEach(() => {
+  localStorage.setItem('finca.sesion', JSON.stringify({ token: 'tok', email: 'a@b.c', usuarioId: 'u-1' }));
+  cola = colaEnMemoria();
+  pedidos = [];
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+const abrir = (onResultado = vi.fn()) => {
+  render(<Manga empresaId="e-1" cola={cola} hoy="2026-11-25" onCerrar={vi.fn()} onResultado={onResultado} />);
+  return onResultado;
+};
+
+async function anotar(u: ReturnType<typeof userEvent.setup>, arete: string, kilos: string) {
+  await u.clear(screen.getByLabelText('Arete'));
+  await u.type(screen.getByLabelText('Arete'), arete);
+  for (const d of kilos) await u.click(screen.getByRole('button', { name: d }));
+}
+
+describe('manga', () => {
+  it('sin señal: usa la zona guardada, pesa, deshace y deja la pesa pendiente en el teléfono', async () => {
+    guardarZona(ZONA);
+    sinRed();
+    const u = userEvent.setup();
+    const onResultado = abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    expect(screen.getByText('0 de 2')).toBeTruthy();
+
+    await anotar(u, '101', '324');
+    expect(screen.getByText('+24 kg en 24 días')).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: 'Anotar' }));
+    expect(screen.getByText('1 de 2')).toBeTruthy();
+
+    await anotar(u, '102', '262');
+    await u.click(screen.getByRole('button', { name: 'Anotar' }));
+    expect(screen.getByText('2 de 2')).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: 'Deshacer el último' }));
+    expect(screen.getByText('1 de 2')).toBeTruthy();
+
+    await u.click(screen.getByRole('button', { name: 'Terminar' }));
+    await waitFor(() => expect(onResultado).toHaveBeenCalled());
+    expect(onResultado.mock.calls[0][0]).toBe('Pesa de Bajo 1: 1 animales (pendiente de mandar).');
+    const quedan = await cola.pendientes();
+    expect(quedan).toHaveLength(1);
+    expect(quedan[0]).toMatchObject({ zonaId: 'z1', fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 324 }] });
+    expect(quedan[0].clave).toBeTruthy();
+  });
+
+  it('un arete que no está en la zona no se puede anotar', async () => {
+    guardarZona(ZONA);
+    sinRed();
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await anotar(u, '201', '410');
+    expect(screen.getByText('201 no está en esta zona')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Anotar' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('con señal: baja la zona, manda la pesa con su clave y la cola queda vacía', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      pedidos.push({ url, metodo: init?.method ?? 'GET', cuerpo: typeof init?.body === 'string' ? init.body : undefined });
+      if (url === '/api/manga/zonas') return json(200, { zonas: [{ id: 'z1', nombre: 'Bajo 1', cabezas: 2 }] });
+      if (url === '/api/manga/zona/z1') return json(200, { zona: ZONA.zona, animales: ZONA.animales });
+      if (url === '/api/manga/pesa') return json(201, { pesajeId: 'p1', zona: 'Bajo 1', animales: 1, promedioKg: 324, promedioGananciaDia: 1, pesos: [] });
+      return json(404);
+    }));
+    const u = userEvent.setup();
+    const onResultado = abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await screen.findByText('0 de 2');
+    await anotar(u, '101', '324');
+    await u.click(screen.getByRole('button', { name: 'Anotar' }));
+    await u.click(screen.getByRole('button', { name: 'Terminar' }));
+    await waitFor(() => expect(onResultado).toHaveBeenCalled());
+    const envio = pedidos.find((p) => p.url === '/api/manga/pesa');
+    expect(envio?.metodo).toBe('POST');
+    expect(JSON.parse(envio!.cuerpo!)).toMatchObject({ zonaId: 'z1', fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 324 }], clave: expect.any(String) });
+    expect(onResultado.mock.calls[0][0]).toBe('Pesa de Bajo 1 mandada: 1 animales, promedio 324 kg, 1 kg/día de ganancia.');
+    expect(await cola.pendientes()).toEqual([]);
+  });
+});

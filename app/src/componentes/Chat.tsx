@@ -12,7 +12,10 @@ import { DocumentoChip } from './DocumentoChip.js';
 import { Confirmacion, datosDeLlamada, nombreLegible } from './Confirmacion.js';
 import { Consumo } from './Consumo.js';
 import { PUESTO, type Finca } from './ElegirFinca.js';
+import { Manga } from './Manga.js';
 import { Mensaje } from './Mensaje.js';
+import { abrirCola, sincronizar, type Cola } from '../manga/cola.js';
+import { mandarPesa, textoMandada } from '../manga/enviar.js';
 
 type CursorSesion = NonNullable<Parameters<typeof useEveAgent>[0]>['initialSession'];
 
@@ -77,6 +80,29 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const [catalogo, setCatalogo] = useState<{ abrirId?: string } | null>(null);
   const [yaSubidos, setYaSubidos] = useState<{ id: string; nombre: string }[]>([]);
   const [verConversaciones, setVerConversaciones] = useState(false);
+  const [manga, setManga] = useState(false);
+  const [cola, setCola] = useState<Cola | null>(null);
+  const [avisosManga, setAvisosManga] = useState<string[]>([]);
+  const [pendientes, setPendientes] = useState(0);
+
+  // Pesas de la manga guardadas sin señal: se mandan al abrir y cada vez que vuelve la señal.
+  useEffect(() => {
+    let vivo = true;
+    let c: Cola | null = null;
+    const mandarPendientes = async () => {
+      if (!c) return;
+      const hechas: string[] = [];
+      await sincronizar(c, async (p) => { if (p.empresaId !== finca.empresaId) throw new Error('otra finca'); hechas.push(textoMandada(await mandarPesa(p))); }).catch(() => undefined);
+      const quedan = (await c.pendientes()).filter((p) => p.empresaId === finca.empresaId);
+      if (!vivo) return;
+      setPendientes(quedan.length);
+      const rechazadas = quedan.filter((p) => p.error).map((p) => `Pesa de ${p.zonaNombre} del ${p.fecha.split('-').reverse().join('/')}: no se guardó. ${p.error}`);
+      if (hechas.length || rechazadas.length) setAvisosManga((a) => [...a.filter((x) => !rechazadas.includes(x)), ...hechas, ...rechazadas]);
+    };
+    abrirCola().then((x) => { c = x; if (vivo) setCola(x); return mandarPendientes(); }).catch(() => undefined);
+    window.addEventListener('online', mandarPendientes);
+    return () => { vivo = false; window.removeEventListener('online', mandarPendientes); };
+  }, [finca.empresaId]);
   const fin = useRef<HTMLDivElement>(null);
   const ocupado = agente.status === 'busy';
   const reanudando = agente.status === 'resuming';
@@ -162,6 +188,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
           <span className="suave"> · {PUESTO[finca.rol] ?? finca.rol}</span>
         </div>
         <button type="button" className="campana" aria-label="Documentos" onClick={() => setCatalogo({})}>📁</button>
+        {cola && <button type="button" className="campana" aria-label="Manga" onClick={() => setManga(true)}>⚖️</button>}
         <Avisos empresaId={finca.empresaId} />
         <nav className="chat-menu">
           <button type="button" className="enlace" onClick={() => setVerConversaciones(true)}>Conversaciones</button>
@@ -171,6 +198,13 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
         </nav>
       </header>
       <Consumo empresaId={finca.empresaId} rol={finca.rol} />
+      {(pendientes > 0 || avisosManga.length > 0) && (
+        <div className="avisos-manga" role="status">
+          {pendientes > 0 && <p>⚖️ {pendientes === 1 ? '1 pesa pendiente de mandar' : `${pendientes} pesas pendientes de mandar`}: se manda sola cuando haya señal.</p>}
+          {avisosManga.map((t) => <p key={t}>⚖️ {t}</p>)}
+          {avisosManga.length > 0 && <button type="button" className="enlace" onClick={() => setAvisosManga([])}>Listo</button>}
+        </div>
+      )}
 
       <div className="chat-mensajes" aria-live="polite">
         {agente.messages.length === 0 && !reanudando && (
@@ -204,6 +238,11 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
             onElegir={(c) => (c.id === sesionId ? setVerConversaciones(false) : abrirConversacion(c))}
             onNueva={() => { setVerConversaciones(false); nuevaConversacion(); }} onCerrar={() => setVerConversaciones(false)} />
         </div>
+      )}
+      {manga && cola && (
+        <Manga empresaId={finca.empresaId} cola={cola} hoy={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' })}
+          onCerrar={() => setManga(false)}
+          onResultado={(t) => { setAvisosManga((a) => [...a, t]); void cola.pendientes().then((ps) => setPendientes(ps.filter((p) => p.empresaId === finca.empresaId).length)); }} />
       )}
       {catalogo && (
         <div className="capa-catalogo">
