@@ -4,7 +4,7 @@ import { documentoVisible, guardarDocumento, listarDocumentos, TIPOS_SUBIDA } fr
 import { hojasDe, SIN_DATOS, type Exportacion } from '../documentos/exportaciones.js';
 import { slugFinca } from '../documentos/nombres.js';
 import { MIME_PDF } from '../documentos/pdf.js';
-import { pdfCompra, pdfEstadoFinca, pdfInventario } from '../documentos/reportes.js';
+import { hojaPlanilla, pdfCompra, pdfEstadoFinca, pdfInventario, pdfLiquidacion, pdfPlanilla } from '../documentos/reportes.js';
 import { armarXlsx, MIME_XLSX } from '../documentos/xlsx.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
@@ -18,7 +18,7 @@ export const TIPO_LEGIBLE: Record<string, string> = {
 };
 
 const TIPOS_GENERADOS = ['excel_ingreso', 'excel_gastos', 'excel_ventas', 'excel_salidas', 'excel_defunciones', 'excel_todo',
-  'pdf_compra', 'pdf_estado_finca', 'pdf_inventario'] as const;
+  'pdf_compra', 'pdf_estado_finca', 'pdf_inventario', 'pdf_planilla', 'excel_planilla', 'pdf_liquidacion'] as const;
 type TipoGenerado = (typeof TIPOS_GENERADOS)[number];
 const VEN_DINERO = ['dueno', 'administrador', 'contador'];
 
@@ -29,20 +29,38 @@ export function registrarHerramientasDocumentos(server: McpServer, ctx: Contexto
   agregar(server, ctx, 'generar_documento', {
     description: 'Genera un documento y lo deja en el catálogo (Generados): las exportaciones a Excel de la app vieja (ingreso, gastos, ventas, '
       + 'salidas, defunciones o todo) o un PDF (compra por número de factura, estado de la finca, inventario). Los Excel y el PDF de compra '
-      + 'tienen montos: solo para quien ve plata.',
+      + 'tienen montos: solo para quien ve plata. pdf_planilla y excel_planilla (con el id de la planilla) y pdf_liquidacion (con el id de la '
+      + 'liquidación guardada): solo para quien ve planilla.',
     inputSchema: {
       tipo: z.enum(TIPOS_GENERADOS),
       numeroFactura: z.string().optional().describe('Solo para pdf_compra'),
+      planilla: z.string().optional().describe('Id de la planilla (pdf_planilla, excel_planilla)'),
+      liquidacion: z.string().optional().describe('Id de la liquidación guardada (pdf_liquidacion)'),
     },
     annotations: REGISTRO,
-  }, async (args: { tipo: TipoGenerado; numeroFactura?: string }, tx) => {
+  }, async (args: { tipo: TipoGenerado; numeroFactura?: string; planilla?: string; liquidacion?: string }, tx) => {
     const veDinero = VEN_DINERO.includes(ctx.identidad.rol);
-    if ((args.tipo.startsWith('excel_') || args.tipo === 'pdf_compra') && !veDinero) throw new ErrorFinca('No tiene permiso para ese documento.');
+    const laboral = ['pdf_planilla', 'excel_planilla', 'pdf_liquidacion'].includes(args.tipo);
+    if (laboral ? !ctx.identidad.vePlanilla : (args.tipo.startsWith('excel_') || args.tipo === 'pdf_compra') && !veDinero) {
+      throw new ErrorFinca('No tiene permiso para ese documento.');
+    }
     if (!ctx.almacen) throw new ErrorFinca('Este servidor no tiene dónde guardar archivos.');
     const finca = (await tx.query<{ nombre: string }>(`select nombre from empresas where id = $1`, [empresaId])).rows[0].nombre;
     const dia = ctx.hoy().replace(/-/g, '');
-    let archivo: { nombre: string; bytes: Uint8Array; mime: string; dinero: boolean };
-    if (args.tipo.startsWith('excel_')) {
+    // Planilla y liquidación se guardan con su tipo: la base las marca laborales (solo dueño, contador o quien tenga permiso).
+    let archivo: { nombre: string; bytes: Uint8Array; mime: string; dinero: boolean; tipo?: 'planilla' | 'liquidacion_laboral' };
+    if (args.tipo === 'pdf_planilla' || args.tipo === 'excel_planilla') {
+      if (!args.planilla) throw new ErrorFinca('Diga cuál planilla (su id; ver_planilla las lista).');
+      if (args.tipo === 'pdf_planilla') {
+        archivo = { ...(await pdfPlanilla(tx, empresaId, args.planilla)), mime: MIME_PDF, dinero: true, tipo: 'planilla' };
+      } else {
+        const h = await hojaPlanilla(tx, empresaId, args.planilla);
+        archivo = { nombre: h.nombre, bytes: armarXlsx([h.hoja], h.finca), mime: MIME_XLSX, dinero: true, tipo: 'planilla' };
+      }
+    } else if (args.tipo === 'pdf_liquidacion') {
+      if (!args.liquidacion) throw new ErrorFinca('Diga cuál liquidación (guárdela con estimar_liquidacion y guardar).');
+      archivo = { ...(await pdfLiquidacion(tx, empresaId, args.liquidacion)), mime: MIME_PDF, dinero: true, tipo: 'liquidacion_laboral' };
+    } else if (args.tipo.startsWith('excel_')) {
       const exp = args.tipo.slice(6) as Exportacion;
       const hojas = await hojasDe(tx, empresaId, exp, ctx.hoy());
       if (exp !== 'todo' && !hojas[0].filas.length) return { texto: SIN_DATOS[exp], datos: { documentoId: null } };
@@ -58,7 +76,7 @@ export function registrarHerramientasDocumentos(server: McpServer, ctx: Contexto
       archivo = { ...(await pdfInventario(tx, empresaId, ctx.hoy())), mime: MIME_PDF, dinero: false };
     }
     const d = await guardarDocumento(tx, ctx.almacen, {
-      empresaId, origen: 'generado', tipo: 'reporte', nombre: archivo.nombre, bytes: archivo.bytes, mime: archivo.mime, dinero: archivo.dinero,
+      empresaId, origen: 'generado', tipo: archivo.tipo ?? 'reporte', nombre: archivo.nombre, bytes: archivo.bytes, mime: archivo.mime, dinero: archivo.dinero,
       conversacion: ctx.identidad.conversacion ?? null,
     });
     return { texto: `Listo: ${d.nombre}. Está en Generados.`, datos: { documentoId: d.id, nombre: d.nombre, mime: d.mime } };

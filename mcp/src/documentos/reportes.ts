@@ -1,4 +1,5 @@
 import { redondear2 } from '../calculos/numeros.js';
+import type { Liquidacion } from '../calculos/planilla.js';
 import { avisosDeEmpresa, gananciaDe } from '../dominio/avisos.js';
 import { cargarAnimales } from '../dominio/cargar.js';
 import { ErrorFinca } from '../errores.js';
@@ -7,6 +8,7 @@ import { estadoInsumos } from '../herramientas/insumos.js';
 import type { Tx } from '../tipos.js';
 import { paraNombreArchivo, slugFinca } from './nombres.js';
 import { armarPdf, type SeccionPdf } from './pdf.js';
+import type { Hoja } from './xlsx.js';
 
 type Opciones = { comprimir?: boolean };
 
@@ -95,4 +97,85 @@ export async function pdfInventario(tx: Tx, empresaId: string, hoy: string, opci
     pie: 'Generado por el agente de la finca.',
   }, opciones);
   return { nombre: `${slugFinca(f.nombre)}_inventario_${hoy.replace(/-/g, '')}.pdf`, bytes };
+}
+
+interface LineaReporte { empleado: string; dias: number; horasExtra: number; feriados: number; bruto: number; rebajoCcss: number; rebajos: number; neto: number; patronalCcss: number; ins: number }
+
+async function datosPlanilla(tx: Tx, empresaId: string, planillaId: string) {
+  const p = (await tx.query<{ desde: string; hasta: string; estado: string }>(
+    `select to_char(desde, 'YYYY-MM-DD') as desde, to_char(hasta, 'YYYY-MM-DD') as hasta, estado from planillas where empresa_id = $1 and id::text = $2`,
+    [empresaId, planillaId])).rows[0];
+  if (!p) throw new ErrorFinca('No encontré esa planilla.');
+  const lineas = (await tx.query<LineaReporte>(
+    `select e.nombre as empleado, l.dias::float8 as dias, l.horas_extra::float8 as "horasExtra", l.feriados::float8 as feriados, l.bruto::float8 as bruto,
+            l.rebajo_ccss::float8 as "rebajoCcss", l.rebajos::float8 as rebajos, l.neto::float8 as neto, l.patronal_ccss::float8 as "patronalCcss", l.ins::float8 as ins
+       from planilla_lineas l join empleados e on e.id = l.empleado_id where l.planilla_id = $1 order by e.nombre`, [planillaId])).rows;
+  const suma = (k: keyof LineaReporte) => redondear2(lineas.reduce((s, l) => s + (l[k] as number), 0));
+  return { p, lineas, suma };
+}
+
+const ESTIMADO_PIE = 'Estimado: revisar con el contador o el MTSS.';
+
+/** PDF de una planilla: una fila por empleado y los totales. */
+export async function pdfPlanilla(tx: Tx, empresaId: string, planillaId: string, opciones: Opciones = {}): Promise<{ nombre: string; bytes: Uint8Array }> {
+  const f = await finca(tx, empresaId);
+  const { p, lineas, suma } = await datosPlanilla(tx, empresaId, planillaId);
+  const bytes = await armarPdf({
+    titulo: `Planilla del ${fecha(p.desde)} al ${fecha(p.hasta)}`,
+    subtitulo: `${subtitulo(f, p.hasta)} · ${p.estado}`,
+    secciones: [
+      {
+        titulo: `Empleados (${lineas.length})`, columnas: ['Empleado', 'Días', 'Bruto', 'CCSS obrero', 'Rebajos', 'Neto'],
+        filas: [...lineas.map((l) => [l.empleado, l.dias, colones(l.bruto), colones(l.rebajoCcss), colones(l.rebajos), colones(l.neto)]),
+          ['Total', '', colones(suma('bruto')), colones(suma('rebajoCcss')), colones(suma('rebajos')), colones(suma('neto'))]],
+      },
+      { titulo: 'Cargas de la finca', texto: [`CCSS patronal: ${colones(suma('patronalCcss'))}`, `Póliza INS: ${colones(suma('ins'))}`,
+        `Costo total: ${colones(redondear2(suma('bruto') + suma('patronalCcss') + suma('ins')))}`] },
+    ],
+    pie: ESTIMADO_PIE,
+  }, opciones);
+  return { nombre: `${slugFinca(f.nombre)}_planilla_${p.desde.replace(/-/g, '')}.pdf`, bytes };
+}
+
+/** Hoja de Excel de una planilla. */
+export async function hojaPlanilla(tx: Tx, empresaId: string, planillaId: string): Promise<{ nombre: string; hoja: Hoja; finca: string }> {
+  const f = await finca(tx, empresaId);
+  const { p, lineas, suma } = await datosPlanilla(tx, empresaId, planillaId);
+  return {
+    nombre: `${slugFinca(f.nombre)}_planilla_${p.desde.replace(/-/g, '')}.xlsx`, finca: f.nombre,
+    hoja: {
+      nombre: 'Planilla', titulo: `Planilla del ${fecha(p.desde)} al ${fecha(p.hasta)} (${p.estado}) · ${ESTIMADO_PIE}`,
+      encabezados: ['Empleado', 'Días', 'Horas extra', 'Feriados', 'Bruto (₡)', 'CCSS obrero (₡)', 'Rebajos (₡)', 'Neto (₡)', 'CCSS patronal (₡)', 'INS (₡)'],
+      anchos: [22, 8, 11, 10, 14, 15, 12, 14, 16, 12],
+      filas: lineas.map((l) => [l.empleado, l.dias, l.horasExtra, l.feriados, l.bruto, l.rebajoCcss, l.rebajos, l.neto, l.patronalCcss, l.ins]),
+      totales: ['TOTALES:', '', '', '', suma('bruto'), suma('rebajoCcss'), suma('rebajos'), suma('neto'), suma('patronalCcss'), suma('ins')],
+    },
+  };
+}
+
+/** PDF de una liquidación guardada, con su desglose. */
+export async function pdfLiquidacion(tx: Tx, empresaId: string, liquidacionId: string, opciones: Opciones = {}): Promise<{ nombre: string; bytes: Uint8Array }> {
+  const f = await finca(tx, empresaId);
+  const l = (await tx.query<{ empleado: string; salida: string; motivo: string; d: Liquidacion }>(
+    `select e.nombre as empleado, to_char(q.fecha_salida, 'YYYY-MM-DD') as salida, q.motivo, q.desglose as d
+       from liquidaciones q join empleados e on e.id = q.empleado_id where q.empresa_id = $1 and q.id::text = $2`, [empresaId, liquidacionId])).rows[0];
+  if (!l) throw new ErrorFinca('No encontré esa liquidación.');
+  const MOTIVO: Record<string, string> = { despido_responsabilidad: 'Despido con responsabilidad patronal', despido_justificado: 'Despido justificado', renuncia: 'Renuncia' };
+  const d = l.d;
+  const bytes = await armarPdf({
+    titulo: `Liquidación de ${l.empleado}`,
+    subtitulo: subtitulo(f, l.salida),
+    secciones: [
+      { titulo: 'Datos', texto: [`Salida: ${fecha(l.salida)}`, `Motivo: ${MOTIVO[l.motivo] ?? l.motivo}`, `Tiempo trabajado: ${d.mesesTrabajados} meses`,
+        `Salario diario promedio: ${colones(d.salarioDiarioPromedio)}`] },
+      {
+        titulo: 'Desglose', columnas: ['Concepto', 'Días', 'Monto'],
+        filas: [['Salario pendiente', '', colones(d.salarioPendiente)], ['Vacaciones', d.vacaciones.dias, colones(d.vacaciones.monto)],
+          ['Aguinaldo proporcional', '', colones(d.aguinaldo)], ['Preaviso', d.preaviso.dias, colones(d.preaviso.monto)],
+          ['Cesantía', d.cesantia.dias, colones(d.cesantia.monto)], ['Total', '', colones(d.total)]],
+      },
+    ],
+    pie: ESTIMADO_PIE,
+  }, opciones);
+  return { nombre: `${slugFinca(f.nombre)}_liquidacion_${slugFinca(l.empleado)}_${l.salida.replace(/-/g, '')}.pdf`, bytes };
 }
