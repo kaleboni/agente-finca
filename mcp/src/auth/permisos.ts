@@ -10,6 +10,9 @@ const de = (roles: readonly Rol[], nombres: string[]) => Object.fromEntries(nomb
 
 /** Qué puestos reciben cada herramienta. Una herramienta que no esté aquí no se registra para nadie. */
 export const PERMISOS: Record<string, readonly Rol[]> = {
+  // Las laborales están para todos aquí, pero solo se registran si Identidad.vePlanilla (ver LABORALES).
+  ...de(TODOS, ['registrar_empleado', 'empleados', 'preparar_planilla', 'aprobar_planilla', 'anular_planilla', 'ver_planilla',
+    'historial_salarial', 'registrar_vacaciones', 'estimar_liquidacion']),
   ...de(TODOS, ['ver_perfil_empresa', 'buscar_documentos', 'clasificar_documento', 'generar_documento', 'resumen_finca', 'buscar_animales', 'ganado_por_zona', 'historial_animal', 'estado_zonas', 'resumen_pesas',
     'existencias_insumos', 'avisos', 'lista_defunciones']),
   ...de(VEN_DINERO, ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial_ventas', 'referencias_precio']),
@@ -19,6 +22,10 @@ export const PERMISOS: Record<string, readonly Rol[]> = {
     'registrar_liquidacion_venta', 'editar_registro', 'eliminar_registro']),
   ...de(DUENO, ['historial_cambios', 'actualizar_perfil_empresa', 'consumo_ia']),
 };
+
+/** Herramientas de planilla y liquidación: las recibe quien ve planilla (Identidad.vePlanilla), sin importar el puesto. */
+export const LABORALES = new Set(['registrar_empleado', 'empleados', 'preparar_planilla', 'aprobar_planilla', 'anular_planilla', 'ver_planilla',
+  'historial_salarial', 'registrar_vacaciones', 'estimar_liquidacion']);
 
 export function puede(rol: Rol, herramienta: string): boolean {
   return PERMISOS[herramienta]?.includes(rol) ?? false;

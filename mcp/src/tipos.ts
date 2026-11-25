@@ -8,6 +8,8 @@ export interface Identidad {
   canal: Canal;
   /** Conversación del agente de donde sale el pedido (queda en la huella). */
   conversacion?: string;
+  /** Ve la planilla: dueño, contador o administrador con ve_planilla (lo decide la base). */
+  vePlanilla?: boolean;
 }
 
 export interface Tx {

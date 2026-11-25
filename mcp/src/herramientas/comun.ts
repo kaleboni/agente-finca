@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { z, type ZodRawShape } from 'zod';
-import { PERMISOS, puede } from '../auth/permisos.js';
+import { LABORALES, PERMISOS, puede } from '../auth/permisos.js';
 import { comoUsuario } from '../db/sesion.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
@@ -41,7 +41,8 @@ export function agregar(
   fn: (args: any, tx: Tx) => Promise<Salida>,
 ): void {
   if (!(nombre in PERMISOS)) throw new Error(`La herramienta ${nombre} no está en PERMISOS.`);
-  if (!puede(ctx.identidad.rol, nombre)) return;
+  // Las laborales no dependen solo del puesto: el administrador las recibe si el dueño le activó ve_planilla.
+  if (LABORALES.has(nombre) ? !ctx.identidad.vePlanilla : !puede(ctx.identidad.rol, nombre)) return;
   const manejar = async (args: unknown) => {
     try {
       const r = await comoUsuario(ctx.db, ctx.identidad, (tx) => fn(args, tx));
