@@ -45,7 +45,9 @@ if ! command -v pg_dump >/dev/null; then
 fi
 
 paso "Usuario finca"
-id finca >/dev/null 2>&1 || useradd --system --home "$RAIZ" --shell /usr/sbin/nologin finca
+# Su casa es aparte (/var/lib/finca): ahí escriben npm y sus cachés; /opt/finca es de root.
+if id finca >/dev/null 2>&1; then usermod --home /var/lib/finca finca; else useradd --system --home /var/lib/finca --shell /usr/sbin/nologin finca; fi
+install -d -o finca -g finca -m 750 /var/lib/finca
 
 paso "Secretos y .env (no se muestran)"
 nuevo_secreto() { openssl rand -hex 32; }
@@ -88,9 +90,9 @@ for d in mcp/node_modules agente/node_modules agente/.output agente/.eve app/nod
   install -d -o finca -g finca -m 755 "$RAIZ/$d"
   chown -R finca:finca "$RAIZ/$d"
 done
-sudo -u finca bash -c "cd $RAIZ/mcp && npm ci --no-audit --no-fund"
-sudo -u finca bash -c "cd $RAIZ/agente && npm ci --no-audit --no-fund && npx eve build"
-sudo -u finca bash -c "cd $RAIZ/app && npm ci --no-audit --no-fund && npx vite build"
+sudo -u finca -H bash -c "cd $RAIZ/mcp && npm ci --no-audit --no-fund"
+sudo -u finca -H bash -c "cd $RAIZ/agente && npm ci --no-audit --no-fund && npx eve build"
+sudo -u finca -H bash -c "cd $RAIZ/app && npm ci --no-audit --no-fund && npx vite build"
 
 paso "Servicios"
 install -m 644 "$RAIZ/despliegue/finca-mcp.service" /etc/systemd/system/finca-mcp.service

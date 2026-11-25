@@ -14,7 +14,8 @@ import { Consumo } from './Consumo.js';
 import { PUESTO, type Finca } from './ElegirFinca.js';
 import { Manga } from './Manga.js';
 import { Mensaje } from './Mensaje.js';
-import { abrirCola, sincronizar, type Cola, type PesaPendiente } from '../manga/cola.js';
+import { abrirCola, programarReintentos, sincronizar, type Cola, type PesaPendiente } from '../manga/cola.js';
+import { PesasRechazadas } from './PesasRechazadas.js';
 import { mandarPesa, textoMandada } from '../manga/enviar.js';
 
 type CursorSesion = NonNullable<Parameters<typeof useEveAgent>[0]>['initialSession'];
@@ -85,24 +86,33 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const [avisosManga, setAvisosManga] = useState<string[]>([]);
   const [pendientes, setPendientes] = useState(0);
 
-  // Pesas de la manga guardadas sin señal: se mandan al abrir y cada vez que vuelve la señal.
+  // Pesas de la manga guardadas sin señal: se mandan al abrir, cada minuto, al volver a la app y cuando vuelve la red.
+  const [rechazadas, setRechazadas] = useState<PesaPendiente[]>([]);
+  const reintentar = useRef<() => void>(() => undefined);
   useEffect(() => {
     let vivo = true;
     let c: Cola | null = null;
+    let enCurso = false;
+    const mia = (p: PesaPendiente) => p.usuarioId === usuarioId && p.empresaId === finca.empresaId;
     const mandarPendientes = async () => {
-      if (!c) return;
-      const hechas: string[] = [];
-      const mia = (p: PesaPendiente) => p.usuarioId === usuarioId && p.empresaId === finca.empresaId;
-      await sincronizar(c, async (p) => { hechas.push(textoMandada(await mandarPesa(p))); }, mia).catch(() => undefined);
-      const quedan = (await c.pendientes()).filter(mia);
-      if (!vivo) return;
-      setPendientes(quedan.length);
-      const rechazadas = quedan.filter((p) => p.error).map((p) => `Pesa de ${p.zonaNombre} del ${p.fecha.split('-').reverse().join('/')}: no se guardó. ${p.error}`);
-      if (hechas.length || rechazadas.length) setAvisosManga((a) => [...a.filter((x) => !rechazadas.includes(x)), ...hechas, ...rechazadas]);
+      if (!c || enCurso) return;
+      enCurso = true;
+      try {
+        const hechas: string[] = [];
+        await sincronizar(c, async (p) => { hechas.push(textoMandada(await mandarPesa(p))); }, mia).catch(() => undefined);
+        const quedan = (await c.pendientes()).filter(mia);
+        if (!vivo) return;
+        setPendientes(quedan.filter((p) => !p.error).length);
+        setRechazadas(quedan.filter((p) => p.error));
+        if (hechas.length) setAvisosManga((a) => [...a, ...hechas]);
+      } finally {
+        enCurso = false;
+      }
     };
+    reintentar.current = () => void mandarPendientes();
     abrirCola().then((x) => { c = x; if (vivo) setCola(x); return mandarPendientes(); }).catch(() => undefined);
-    window.addEventListener('online', mandarPendientes);
-    return () => { vivo = false; window.removeEventListener('online', mandarPendientes); };
+    const parar = programarReintentos(() => void mandarPendientes());
+    return () => { vivo = false; parar(); };
   }, [usuarioId, finca.empresaId]);
   const fin = useRef<HTMLDivElement>(null);
   const ocupado = agente.status === 'busy';
@@ -199,6 +209,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
         </nav>
       </header>
       <Consumo empresaId={finca.empresaId} rol={finca.rol} />
+      {cola && <PesasRechazadas cola={cola} pesas={rechazadas} onCambio={() => reintentar.current()} />}
       {(pendientes > 0 || avisosManga.length > 0) && (
         <div className="avisos-manga" role="status">
           {pendientes > 0 && <p>⚖️ {pendientes === 1 ? '1 pesa pendiente de mandar' : `${pendientes} pesas pendientes de mandar`}: se manda sola cuando haya señal.</p>}
@@ -243,7 +254,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
       {manga && cola && (
         <Manga usuarioId={usuarioId} empresaId={finca.empresaId} cola={cola} hoy={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' })}
           onCerrar={() => setManga(false)}
-          onResultado={(t) => { setAvisosManga((a) => [...a, t]); void cola.pendientes().then((ps) => setPendientes(ps.filter((p) => p.usuarioId === usuarioId && p.empresaId === finca.empresaId).length)); }} />
+          onResultado={(t) => { setAvisosManga((a) => [...a, t]); reintentar.current(); }} />
       )}
       {catalogo && (
         <div className="capa-catalogo">

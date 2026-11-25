@@ -19,8 +19,9 @@ export async function mandarPesa(p: PesaPendiente): Promise<PesaMandada> {
     throw new Error('Su sesión venció. Vuelva a entrar; la pesa sigue guardada en el teléfono.');
   }
   if (r.status >= 400 && r.status < 500) {
-    const c = (await r.json().catch(() => null)) as { error?: string } | null;
-    throw new ErrorRechazo(c?.error ?? `El servidor no aceptó la pesa (${r.status}).`);
+    const c = (await r.json().catch(() => null)) as { error?: string; desconocidos?: unknown } | null;
+    const desconocidos = Array.isArray(c?.desconocidos) ? c.desconocidos.filter((a): a is string => typeof a === 'string') : undefined;
+    throw new ErrorRechazo(c?.error ?? `El servidor no aceptó la pesa (${r.status}).`, desconocidos);
   }
   if (!r.ok) throw new Error(`El servidor no responde (${r.status}).`);
   return (await r.json()) as PesaMandada;

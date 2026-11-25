@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { migrarBiv, toleranciaGanancia, type RespaldoGbiv } from '../src/migracion/biv.js';
+import { empresaParaMigrar, migrarBiv, toleranciaGanancia, type RespaldoGbiv } from '../src/migracion/biv.js';
 import type { Db } from '../src/tipos.js';
 import { crearDbPrueba, IDS, sembrar } from './ayuda/db.js';
 
@@ -106,5 +106,31 @@ describe('migración de BIV', () => {
     const antes = (await uno<{ n: number }>(`select count(*)::int as n from zonas where empresa_id = $1`, [IDS.biv])).n;
     await migrar();
     expect((await uno<{ n: number }>(`select count(*)::int as n from zonas where empresa_id = $1`, [IDS.biv])).n).toBe(antes);
+  });
+});
+
+describe('a qué finca se migra', () => {
+  const elegir = (o: Parameters<typeof empresaParaMigrar>[1]) => db.transaccion((tx) => empresaParaMigrar(tx, o));
+
+  it('--crear con un nombre que ya existe: no crea otra', async () => {
+    await expect(elegir({ crear: 'BIV' })).rejects.toThrow('Ya existe una finca llamada BIV');
+    expect((await uno<{ n: number }>(`select count(*)::int as n from empresas where nombre = $1`, ['BIV'])).n).toBe(1);
+  });
+
+  it('--crear con --dueno: crea la finca y deja al dueño como miembro', async () => {
+    const id = await elegir({ crear: 'BIV Nueva', region: 'zona_norte', dueno: 'Dueno@Prueba.cr' });
+    const m = await uno<{ rol: string }>(`select rol from miembros where empresa_id = $1 and usuario_id = $2`, [id, IDS.dueno]);
+    expect(m.rol).toBe('dueno');
+  });
+
+  it('un dueño que no tiene cuenta: no crea nada', async () => {
+    await expect(elegir({ crear: 'BIV Nueva', dueno: 'nadie@prueba.cr' })).rejects.toThrow('No hay una cuenta con el correo nadie@prueba.cr');
+    expect((await uno<{ n: number }>(`select count(*)::int as n from empresas where nombre = $1`, ['BIV Nueva'])).n).toBe(0);
+  });
+
+  it('--empresa existente: la usa (y agrega al dueño si se pide)', async () => {
+    expect(await elegir({ empresa: FINCA, dueno: 'dueno@prueba.cr' })).toBe(FINCA);
+    expect((await uno<{ rol: string }>(`select rol from miembros where empresa_id = $1 and usuario_id = $2`, [FINCA, IDS.dueno])).rol).toBe('dueno');
+    await expect(elegir({ empresa: '00000000-0000-4000-8000-00000000dead' })).rejects.toThrow('No existe la finca');
   });
 });

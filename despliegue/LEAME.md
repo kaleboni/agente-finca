@@ -41,15 +41,17 @@ deja el MCP y el agente como servicios que se reinician solos, y programa una co
 
 ## 3. Pasar los datos de BIV
 
-Con un respaldo nuevo de la app vieja (Exportar → Respaldo), en el servidor:
+Primero cree la cuenta del dueño en Supabase (Authentication → Users → Invite, con su correo). Luego, con un
+respaldo nuevo de la app vieja (Exportar → Respaldo), en el servidor:
 
 ```bash
 cd /opt/finca/mcp
-sudo -u finca bash -c 'set -a; . ./.env; npx tsx scripts/migrar-biv.ts respaldo.json --crear "BIV" --seco'
+sudo -u finca -H bash -c 'set -a; . ./.env; npx tsx scripts/migrar-biv.ts respaldo.json --crear "BIV" --dueno correo@del.dueno --seco'
 ```
 
 `--seco` muestra la tabla de paridad sin guardar nada. Si todo dice «sí», se corre igual sin `--seco`. Si algo no
-cuadra, no guarda nada. La app vieja no se toca.
+cuadra, no guarda nada. `--dueno` deja esa cuenta como dueña para que pueda entrar. Si ya existe una finca
+con ese nombre, no crea otra: dice su id para usar `--empresa <id>`. La app vieja no se toca.
 
 ## 4. Revisar
 
@@ -63,5 +65,6 @@ cuadra, no guarda nada. La app vieja no se toca.
 ## Qué no se publica
 
 - `/.well-known/workflow` del agente: solo lo usa el agente dentro del servidor (Caddy responde 404).
+- Del MCP solo pasan las rutas de la app (`/api/yo`, `/api/documentos`, `/api/manga/...`, etc.); `/mcp`, las tareas, el consumo y las sesiones responden 404 desde afuera.
 - Los `.env`: quedan solo en el servidor, con permisos de lectura solo para root y `finca`.
 - La llave `service_role` de Supabase: solo en `mcp/.env`, nunca en la app ni en el agente.

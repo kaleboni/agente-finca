@@ -1,7 +1,9 @@
 /**
  * Pasa el respaldo de la app vieja de BIV a la base nueva y muestra la paridad.
  *
- *   npx tsx scripts/migrar-biv.ts <respaldo.json> (--empresa <id> | --crear "BIV" [--region zona_norte]) [--seco]
+ *   npx tsx scripts/migrar-biv.ts <respaldo.json> (--empresa <id> | --crear "BIV" [--region zona_norte]) [--dueno correo] [--seco]
+ *
+ * --dueno deja esa cuenta (ya creada en Supabase) como dueña de la finca, para poder entrar a verla.
  *
  * Base: DATABASE_URL (Postgres de Supabase) o, sin ella, la base local de desarrollo (.datos-dev).
  * --seco corre todo en una transacción que se deshace al final: solo muestra lo que pasaría.
@@ -10,7 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { crearDbPg } from '../src/db/pg.js';
 import { crearDbPglite } from '../src/db/pglite.js';
-import { migrarBiv, type Paridad, type RespaldoGbiv } from '../src/migracion/biv.js';
+import { empresaParaMigrar, migrarBiv, type Paridad, type RespaldoGbiv } from '../src/migracion/biv.js';
 import { DB_LOCAL } from './demo.js';
 
 const args = process.argv.slice(2);
@@ -20,8 +22,9 @@ const seco = args.includes('--seco');
 const empresa = opcion('--empresa');
 const crear = opcion('--crear');
 const region = opcion('--region') ?? 'zona_norte';
+const dueno = opcion('--dueno');
 if (!archivo || (!empresa && !crear)) {
-  console.error('Uso: npx tsx scripts/migrar-biv.ts <respaldo.json> (--empresa <id> | --crear "BIV" [--region zona_norte]) [--seco]');
+  console.error('Uso: npx tsx scripts/migrar-biv.ts <respaldo.json> (--empresa <id> | --crear "BIV" [--region zona_norte]) [--dueno correo] [--seco]');
   process.exit(2);
 }
 
@@ -39,7 +42,7 @@ function mostrar(paridad: Paridad[], resumen: Record<string, number>) {
 let codigo = 0;
 try {
   await db.transaccion(async (tx) => {
-    const empresaId = empresa ?? (await tx.query<{ id: string }>(`insert into empresas (nombre, region) values ($1, $2) returning id`, [crear, region])).rows[0].id;
+    const empresaId = await empresaParaMigrar(tx, { empresa, crear, region, dueno });
     const { paridad, resumen } = await migrarBiv(tx, empresaId, respaldo);
     mostrar(paridad, resumen);
     if (!paridad.every((p) => p.ok)) {

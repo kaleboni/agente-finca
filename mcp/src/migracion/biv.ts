@@ -205,3 +205,28 @@ async function calcularParidad(tx: Tx, empresaId: string, r: RespaldoGbiv): Prom
       ok: Math.abs(gananciaVieja - gananciaNueva) <= toleranciaGanancia(r) },
   ];
 }
+
+/**
+ * La finca donde se migra: la de `empresa` (tiene que existir) o una nueva con el nombre `crear` (si ya hay una con ese
+ * nombre, no crea otra: así correr la migración dos veces no deja dos BIV). Con `dueno` (correo), esa cuenta queda como
+ * dueña de la finca para poder entrar.
+ */
+export async function empresaParaMigrar(tx: Tx, o: { empresa?: string; crear?: string; region?: string; dueno?: string }): Promise<string> {
+  let id: string;
+  if (o.empresa) {
+    const f = (await tx.query<{ id: string }>(`select id from empresas where id::text = $1`, [o.empresa])).rows[0];
+    if (!f) throw new ErrorFinca(`No existe la finca ${o.empresa}.`);
+    id = f.id;
+  } else if (o.crear) {
+    const ya = (await tx.query<{ id: string }>(`select id from empresas where lower(trim(nombre)) = lower(trim($1))`, [o.crear])).rows[0];
+    if (ya) throw new ErrorFinca(`Ya existe una finca llamada ${o.crear} (${ya.id}). Para migrar en esa, use --empresa ${ya.id}.`);
+    id = (await tx.query<{ id: string }>(`insert into empresas (nombre, region) values ($1, $2) returning id`, [o.crear, o.region ?? 'zona_norte'])).rows[0].id;
+  } else throw new ErrorFinca('Diga en qué finca: --empresa <id> o --crear "Nombre".');
+  if (o.dueno) {
+    const u = (await tx.query<{ id: string }>(`select id from auth.users where lower(email) = lower(trim($1))`, [o.dueno])).rows[0];
+    if (!u) throw new ErrorFinca(`No hay una cuenta con el correo ${o.dueno}. Créela primero en Supabase (Authentication → Users).`);
+    await tx.query(`insert into miembros (empresa_id, usuario_id, rol) values ($1, $2, 'dueno')
+                    on conflict (empresa_id, usuario_id) do update set rol = 'dueno'`, [id, u.id]);
+  }
+  return id;
+}

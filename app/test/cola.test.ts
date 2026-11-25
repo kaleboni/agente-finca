@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { salir } from '../src/sesion.js';
-import { colaEnMemoria, ErrorRechazo, guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type PesaPendiente } from '../src/manga/cola.js';
+import { colaEnMemoria, corregirRechazada, ErrorRechazo, guardarZona, programarReintentos, sincronizar, zonaGuardada, zonasGuardadas, type PesaPendiente } from '../src/manga/cola.js';
 
 const YO = { usuarioId: 'u1', empresaId: 'e1' };
 
@@ -86,5 +86,48 @@ describe('zona guardada para trabajar sin señal', () => {
     expect(zonasGuardadas({ usuarioId: 'u1', empresaId: 'e2' })).toEqual([]);
     salir();
     expect(zonaGuardada('z1', YO)).toBeNull();
+  });
+});
+
+describe('pesa rechazada por el servidor', () => {
+  it('guarda los aretes que no están y se puede reenviar sin ellos (los kilos de los demás no se pierden)', async () => {
+    const c = colaEnMemoria();
+    await c.guardar(pesa('a', ['101', '999', '102']));
+    await sincronizar(c, async () => { throw new ErrorRechazo('No se guardó la pesa: 999 no están en Bajo 1.', ['999']); });
+    const [r] = await c.pendientes();
+    expect(r.desconocidos).toEqual(['999']);
+    expect(await corregirRechazada(c, 'a')).toBe(2);
+    const [arreglada] = await c.pendientes();
+    expect(arreglada.lineas.map((l) => l.arete)).toEqual(['101', '102']);
+    expect(arreglada.error).toBeUndefined();
+    expect(arreglada.desconocidos).toBeUndefined();
+    const mandadas: string[] = [];
+    await sincronizar(c, async (p) => { mandadas.push(p.clave); });
+    expect(mandadas).toEqual(['a']);
+  });
+
+  it('si no queda ningún arete bueno, corregir la quita', async () => {
+    const c = colaEnMemoria();
+    await c.guardar({ ...pesa('a', ['999']), error: 'x', desconocidos: ['999'] });
+    expect(await corregirRechazada(c, 'a')).toBe(0);
+    expect(await c.pendientes()).toEqual([]);
+  });
+});
+
+describe('reintentos', () => {
+  it('reintenta cada minuto y al volver a la app, y deja de hacerlo al cerrar', async () => {
+    vi.useFakeTimers();
+    let veces = 0;
+    const parar = programarReintentos(() => { veces++; }, 60_000);
+    vi.advanceTimersByTime(60_000);
+    expect(veces).toBe(1);
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('online'));
+    expect(veces).toBe(3);
+    parar();
+    vi.advanceTimersByTime(120_000);
+    window.dispatchEvent(new Event('online'));
+    expect(veces).toBe(3);
+    vi.useRealTimers();
   });
 });

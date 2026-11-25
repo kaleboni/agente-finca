@@ -17,6 +17,8 @@ export interface PesaPendiente {
   creada: string;
   /** El servidor la rechazó (por ejemplo, un arete que no está en la zona): no se reintenta sola. */
   error?: string;
+  /** Los aretes que el servidor dijo que no están en la zona: se puede reenviar sin ellos. */
+  desconocidos?: string[];
 }
 
 export interface Cola {
@@ -26,7 +28,11 @@ export interface Cola {
 }
 
 /** El servidor contestó que la pesa no sirve (4xx): reintentarla igual no la arregla. */
-export class ErrorRechazo extends Error {}
+export class ErrorRechazo extends Error {
+  constructor(mensaje: string, public desconocidos?: string[]) {
+    super(mensaje);
+  }
+}
 
 const enOrden = (ps: PesaPendiente[]) => [...ps].sort((a, b) => a.creada.localeCompare(b.creada));
 
@@ -78,13 +84,47 @@ export async function sincronizar(
       mandadas++;
     } catch (e) {
       if (e instanceof ErrorRechazo) {
-        await cola.guardar({ ...p, error: e.message });
+        await cola.guardar({ ...p, error: e.message, ...(e.desconocidos?.length ? { desconocidos: e.desconocidos } : {}) });
         continue;
       }
       break;
     }
   }
   return { mandadas, fallidas: listas.length - mandadas };
+}
+
+/**
+ * Arregla una pesa rechazada: le quita los aretes que el servidor no reconoció y la deja lista para mandarse otra vez
+ * (con su misma clave). Devuelve cuántos animales le quedan; si no queda ninguno, la quita de la cola.
+ */
+export async function corregirRechazada(cola: Cola, clave: string): Promise<number> {
+  const p = (await cola.pendientes()).find((x) => x.clave === clave);
+  if (!p) return 0;
+  const malos = new Set((p.desconocidos ?? []).map((a) => a.trim().toUpperCase()));
+  const lineas = p.lineas.filter((l) => !malos.has(l.arete.trim().toUpperCase()));
+  if (!lineas.length) {
+    await cola.quitar(clave);
+    return 0;
+  }
+  const { error: _e, desconocidos: _d, ...resto } = p;
+  await cola.guardar({ ...resto, lineas });
+  return lineas.length;
+}
+
+/**
+ * Reintenta mandar las pesas pendientes cada `cadaMs`, al volver a la app y cuando el teléfono avisa que hay red
+ * (con poca señal ese aviso casi nunca llega: por eso también el intervalo). Devuelve cómo pararlo.
+ */
+export function programarReintentos(intentar: () => void, cadaMs = 60_000): () => void {
+  const alVolver = () => { if (document.visibilityState !== 'hidden') intentar(); };
+  const reloj = setInterval(intentar, cadaMs);
+  document.addEventListener('visibilitychange', alVolver);
+  window.addEventListener('online', intentar);
+  return () => {
+    clearInterval(reloj);
+    document.removeEventListener('visibilitychange', alVolver);
+    window.removeEventListener('online', intentar);
+  };
 }
 
 // --- La lista de la zona, para pesar sin señal ---

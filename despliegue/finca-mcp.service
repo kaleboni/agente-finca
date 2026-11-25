@@ -5,6 +5,7 @@ Wants=network-online.target
 
 [Service]
 User=finca
+Environment=HOME=/var/lib/finca
 WorkingDirectory=/opt/finca/mcp
 EnvironmentFile=/opt/finca/mcp/.env
 ExecStart=/usr/bin/npx tsx src/index.ts
