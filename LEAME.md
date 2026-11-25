@@ -53,6 +53,18 @@ Los avisos aparecen en la campana de la app. No gastan IA.
   compra F-100», «el estado de la finca», «el inventario». Quedan en Generados.
 - **Dónde se guardan:** en desarrollo, en `.datos-dev/archivos`; en producción, en Supabase Storage (vea `mcp/LEAME.md`).
 
+## Planilla y liquidación
+
+Solo para el dueño, el contador y el administrador al que el dueño le active la planilla. Se registran los empleados,
+al cierre de cada periodo se le dan al agente los totales (días, horas extra, feriados) y él prepara la planilla con las
+tasas vigentes de la CCSS y del INS; aprobada, ya no se cambia. También estima liquidaciones (preaviso y cesantía del
+Código de Trabajo, vacaciones y aguinaldo) y saca su PDF. Todo es **un estimado: revisar con el contador o el MTSS**.
+
+Las tasas viven en tablas con vigencia (nunca en el código). Para verlas o agregar las de un año nuevo (proveedor):
+`cd mcp; npx tsx scripts/tablas-legales.ts listar` · `agregar-tasa 2027-01-01 0.2683 0.1083` · `agregar-minimo no_calificado 2027-01-01 379434.87`.
+
+Recordatorios: el día de pago según la frecuencia de cada empleado y el pago de la CCSS el día 10.
+
 ## Consumo de IA
 
 Cada respuesta del agente queda anotada por finca (modelo y tokens). El dueño lo ve arriba del chat; al 80 % del tope
