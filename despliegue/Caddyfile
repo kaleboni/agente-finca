@@ -1,0 +1,35 @@
+# Caddy: TLS automático (Let's Encrypt) y una sola puerta pública.
+# Cambie finca.ejemplo.com por el dominio (o el nombre de DuckDNS) que apunte a la IP del servidor.
+finca.ejemplo.com {
+	encode zstd gzip
+
+	# Las rutas de la app van al MCP sin el prefijo /api.
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:3100
+	}
+
+	# El chat con el agente.
+	handle /eve/* {
+		reverse_proxy 127.0.0.1:2000
+	}
+
+	# /.well-known/workflow es interno del agente (lo llama a sí mismo en 127.0.0.1): nunca se publica.
+	handle /.well-known/workflow/* {
+		respond 404
+	}
+
+	# La app (archivos ya construidos); cualquier otra ruta abre la app.
+	handle {
+		root * /opt/finca/app/dist
+		try_files {path} /index.html
+		header /sw.js Cache-Control "no-cache"
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+}

@@ -1,0 +1,20 @@
+[Unit]
+Description=MCP de la finca (base de datos, cálculos y permisos)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=finca
+WorkingDirectory=/opt/finca/mcp
+EnvironmentFile=/opt/finca/mcp/.env
+ExecStart=/usr/bin/npx tsx src/index.ts
+Restart=always
+RestartSec=5
+# Poca memoria en la e2-micro: que no se coma el servidor entero.
+MemoryMax=350M
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

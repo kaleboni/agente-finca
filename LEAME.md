@@ -71,6 +71,21 @@ Cada respuesta del agente queda anotada por finca (modelo y tokens). El dueño l
 mensual le llega un aviso y, al llegar al tope, el agente sigue con un modelo más barato y respuestas breves. Para ver
 todas las fincas (proveedor), con el MCP corriendo: `cd mcp; npx tsx scripts/consumo.ts 2026-11`.
 
+## Manga sin señal
+
+En el chat, el botón ⚖️ abre la manga: se elige la zona, se teclea el arete y los kilos con el teclado grande, y se
+ve la diferencia con la pesa anterior. Funciona sin señal: la pesa queda guardada en el teléfono y se manda sola cuando
+vuelve la señal (no gasta IA). Hay que abrir la zona una vez con señal para que quede bajada.
+
+## Pasar los datos de la app vieja
+
+`npx tsx scripts/migrar-biv.ts <respaldo.json> --crear "BIV" --seco` (en `mcp/`) muestra la paridad con la app vieja
+sin guardar nada; sin `--seco` la guarda, y solo si todo cuadra.
+
+## Ponerlo en internet
+
+Ver [despliegue/LEAME.md](despliegue/LEAME.md): Google Cloud (capa gratis, proyecto aparte) y Supabase.
+
 ## Pruebas
 
 ```bash

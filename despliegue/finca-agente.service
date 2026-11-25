@@ -1,0 +1,21 @@
+[Unit]
+Description=Agente de la finca (eve + Claude)
+After=network-online.target finca-mcp.service
+Wants=network-online.target
+
+[Service]
+User=finca
+WorkingDirectory=/opt/finca/agente
+EnvironmentFile=/opt/finca/agente/.env
+# Un solo proceso: corre los recordatorios programados y guarda las conversaciones en .eve/.workflow-data.
+# Sin WORKFLOW_LOCAL_BASE_URL: el agente se llama a sí mismo en 127.0.0.1 y /.well-known/workflow no sale a internet.
+ExecStart=/usr/bin/npx eve start --host 127.0.0.1 --port 2000
+Restart=always
+RestartSec=5
+MemoryMax=450M
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
