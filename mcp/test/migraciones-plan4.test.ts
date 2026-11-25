@@ -74,3 +74,25 @@ describe('una planilla aprobada no se toca', () => {
     await expect(como(IDS.dueno, (tx) => tx.query(`update planillas set estado = 'borrador' where id = $1`, [ids.p]))).rejects.toThrow(/aprobada/);
   });
 });
+
+describe('planilla aprobada: sin atajos', () => {
+  it('no se puede mover una línea a una planilla aprobada ni borrar la planilla aprobada; un borrador sí se borra', async () => {
+    const r = await como(IDS.dueno, async (tx) => {
+      const e = (await tx.query<{ id: string }>(`select id from empleados limit 1`)).rows[0].id;
+      const nueva = async (desde: string) => (await tx.query<{ id: string }>(`insert into planillas (empresa_id, desde, hasta) values ($1, $2, $2) returning id`, [IDS.biv, desde])).rows[0].id;
+      const aprobada = await nueva('2026-11-01');
+      const borrador = await nueva('2026-11-16');
+      const linea = (p: string) => tx.query<{ id: string }>(
+        `insert into planilla_lineas (empresa_id, planilla_id, empleado_id, dias, bruto, rebajo_ccss, neto, patronal_ccss, ins) values ($1, $2, $3, 1, 1, 0, 1, 0, 0) returning id`, [IDS.biv, p, e]);
+      await linea(aprobada);
+      const l = (await linea(borrador)).rows[0].id;
+      await tx.query(`update planillas set estado = 'aprobada' where id = $1`, [aprobada]);
+      return { aprobada, borrador, l };
+    });
+    await expect(como(IDS.dueno, (tx) => tx.query(`update planilla_lineas set planilla_id = $1 where id = $2`, [r.aprobada, r.l]))).rejects.toThrow(/aprobada/);
+    await expect(como(IDS.dueno, (tx) => tx.query(`delete from planillas where id = $1`, [r.aprobada]))).rejects.toThrow(/aprobada/);
+    await como(IDS.dueno, (tx) => tx.query(`delete from planillas where id = $1`, [r.borrador]));
+    const quedan = await db.transaccion(async (tx) => (await tx.query(`select 1 from planillas where id = $1`, [r.borrador])).rows.length);
+    expect(quedan).toBe(0);
+  });
+});

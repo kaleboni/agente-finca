@@ -118,6 +118,12 @@ language plpgsql as $$
 declare estado_actual text;
 begin
   if tg_table_name = 'planillas' then
+    if tg_op = 'DELETE' then
+      if old.estado <> 'borrador' then
+        raise exception 'La planilla está aprobada (o anulada): no se borra; anúlela.';
+      end if;
+      return old;
+    end if;
     if old.estado = 'aprobada' and not (new.estado = 'anulada' and new.desde = old.desde and new.hasta = old.hasta and new.totales = old.totales) then
       raise exception 'La planilla está aprobada: anúlela y haga otra.';
     end if;
@@ -126,13 +132,23 @@ begin
     end if;
     return new;
   end if;
-  select estado into estado_actual from planillas where id = coalesce(new.planilla_id, old.planilla_id);
-  if estado_actual in ('aprobada', 'anulada') then
-    raise exception 'La planilla está aprobada (o anulada): sus líneas no se cambian.';
+  -- Se revisa la planilla de antes y la de después (mover una línea a una aprobada tampoco vale).
+  -- Si la planilla ya no existe es el borrado en cascada de un borrador: se deja pasar.
+  if tg_op in ('UPDATE', 'DELETE') then
+    select estado into estado_actual from planillas where id = old.planilla_id;
+    if estado_actual in ('aprobada', 'anulada') then
+      raise exception 'La planilla está aprobada (o anulada): sus líneas no se cambian.';
+    end if;
+  end if;
+  if tg_op in ('INSERT', 'UPDATE') then
+    select estado into estado_actual from planillas where id = new.planilla_id;
+    if estado_actual is distinct from 'borrador' then
+      raise exception 'La planilla está aprobada (o anulada): sus líneas no se cambian.';
+    end if;
   end if;
   return coalesce(new, old);
 end $$;
-create trigger planillas_cerrada before update on planillas for each row execute function planilla_cerrada();
+create trigger planillas_cerrada before update or delete on planillas for each row execute function planilla_cerrada();
 create trigger planilla_lineas_cerrada before insert or update or delete on planilla_lineas for each row execute function planilla_cerrada();
 
 -- Tablas legales globales (Costa Rica). Valores iniciales: verificar con el contador, la CCSS y el MTSS.
