@@ -4,7 +4,7 @@ import type { Aviso, TipoAviso } from './avisos.js';
 import { diasEntre, epoca, type Region } from './ganado.js';
 import { redondear2 } from './numeros.js';
 
-export type TipoRecordatorio = TipoAviso | 'pesa' | 'resumen_semanal' | 'consumo_ia';
+export type TipoRecordatorio = TipoAviso | 'pesa' | 'resumen_semanal' | 'consumo_ia' | 'pago_planilla' | 'pago_ccss';
 
 export interface ZonaParaPesa {
   zonaId: string;
@@ -146,4 +146,30 @@ export function agruparPorAnimal(avisos: Aviso[], refId = 'finca'): Aviso[] {
     });
   }
   return otros;
+}
+
+const ultimoDiaDelMes = (hoy: string) => {
+  const [y, m] = hoy.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+};
+
+/**
+ * Recordatorios de planilla del día según las frecuencias de pago de los empleados activos:
+ * semanal los viernes, quincenal el 15 y el último día del mes, mensual el último día; y el pago de la CCSS el día 10
+ * (verificar la fecha límite con la CCSS). Sin empleados, nada. `clave` es el episodio (la fecha o el mes).
+ */
+export function recordatoriosPlanilla(frecuencias: string[], hoy: string): { tipo: 'pago_planilla' | 'pago_ccss'; episodio: string; texto: string }[] {
+  if (!frecuencias.length) return [];
+  const [y, m, d] = hoy.split('-').map(Number);
+  const viernes = new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 5;
+  const ultimo = d === ultimoDiaDelMes(hoy);
+  const toca = frecuencias.filter((f) => (f === 'semanal' && viernes) || (f === 'quincenal' && (d === 15 || ultimo)) || (f === 'mensual' && ultimo));
+  const salida: { tipo: 'pago_planilla' | 'pago_ccss'; episodio: string; texto: string }[] = [];
+  if (toca.length) {
+    salida.push({ tipo: 'pago_planilla', episodio: hoy, texto: `Hoy toca pagar la planilla (${[...new Set(toca)].join(', ')}): pídale al agente que la prepare con los días y horas del periodo.` });
+  }
+  if (d === 10) {
+    salida.push({ tipo: 'pago_ccss', episodio: hoy.slice(0, 7), texto: 'Recuerde pagar la planilla de la CCSS del mes anterior (verifique la fecha límite con la CCSS).' });
+  }
+  return salida;
 }

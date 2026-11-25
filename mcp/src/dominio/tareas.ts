@@ -1,6 +1,6 @@
 import { redondear2 } from '../calculos/numeros.js';
 import {
-  agruparPorAnimal, claveRecordatorio, destinatarios, pesasPendientes, semanaIso, textoPesa, textoResumenSemanal, type TipoRecordatorio, type ZonaParaPesa,
+  agruparPorAnimal, claveRecordatorio, destinatarios, recordatoriosPlanilla, pesasPendientes, semanaIso, textoPesa, textoResumenSemanal, type TipoRecordatorio, type ZonaParaPesa,
 } from '../calculos/recordatorios.js';
 import type { Db, Rol, Tx } from '../tipos.js';
 import { avisosDeEmpresa, gananciaDe } from './avisos.js';
@@ -93,6 +93,18 @@ export async function ejecutarTareasDiarias(db: Db, hoy: string): Promise<{ empr
       for (const p of pesasPendientes(await zonasParaPesa(tx, id, hoy), hoy)) {
         const clave = claveRecordatorio('pesa', p.zonaId, p.desde);
         for (const usuarioId of destinatarios('pesa', false, miembros)) nuevas.push({ usuarioId, tipo: 'pesa', clave, texto: textoPesa(p), dinero: false });
+      }
+      // Planilla y CCSS: solo a quien ve planilla (dueño, contador o administrador con permiso).
+      const frecuencias = (await tx.query<{ frecuencia: string }>(
+        `select distinct frecuencia from empleados where empresa_id = $1 and activo`, [id])).rows.map((f) => f.frecuencia);
+      const recordatorios = recordatoriosPlanilla(frecuencias, hoy);
+      if (recordatorios.length) {
+        const laborales = (await tx.query<{ u: string }>(
+          `select usuario_id as u from miembros where empresa_id = $1 and (rol in ('dueno', 'contador') or (rol = 'administrador' and ve_planilla))`, [id])).rows;
+        for (const rec of recordatorios) {
+          const clave = claveRecordatorio(rec.tipo, id, rec.episodio);
+          for (const { u } of laborales) nuevas.push({ usuarioId: u, tipo: rec.tipo, clave, texto: rec.texto, dinero: true });
+        }
       }
       return insertarNotificaciones(tx, id, nuevas);
     });
