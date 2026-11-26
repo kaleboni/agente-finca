@@ -13,7 +13,7 @@ let servidor: Server;
 let url: string;
 let bajo1: string;
 
-type Quien = 'dueno' | 'peon' | 'dueno2';
+type Quien = 'dueno' | 'peon' | 'contador' | 'dueno2';
 const tokenDe = (u: Quien) => new SignJWT({ role: 'authenticated' }).setProtectedHeader({ alg: 'HS256' })
   .setSubject(IDS[u]).setAudience('authenticated').setExpirationTime('1h').sign(new TextEncoder().encode(SECRETO));
 const cabeceras = async (u: Quien) => ({ Authorization: `Bearer ${await tokenDe(u)}`, 'X-Empresa': u === 'dueno2' ? IDS.otra : IDS.biv });
@@ -80,6 +80,14 @@ describe('manga', () => {
     expect((await pesar('peon', { clave: 'x', zonaId: bajo1, fecha: '25/11/2026', lineas: [{ arete: '101', pesoKg: 320 }] })).status).toBe(400);
     expect((await pesar('peon', { clave: 'x', zonaId: bajo1, fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: -1 }] })).status).toBe(400);
     expect((await pesar('peon', { clave: 'x', zonaId: bajo1, fecha: '2026-11-25', lineas: [] })).status).toBe(400);
+  });
+
+  it('el contador no pesa: 403 y nada guardado', async () => {
+    expect((await get('contador', '/manga/zonas')).status).toBe(403);
+    const r = await pesar('contador', { clave: 'c', zonaId: bajo1, fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 320 }] });
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toBe('Su puesto no registra pesas.');
+    expect(await cuantasPesas()).toBe(0);
   });
 
   it('otra finca no ve ni pesa en esa zona: 404', async () => {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { salir } from '../src/sesion.js';
-import { colaEnMemoria, corregirRechazada, ErrorRechazo, guardarZona, programarReintentos, sincronizar, zonaGuardada, zonasGuardadas, type PesaPendiente } from '../src/manga/cola.js';
+import { colaEnMemoria, corregirRechazada, sumarAvisos, ErrorRechazo, guardarZona, programarReintentos, sincronizar, zonaGuardada, zonasGuardadas, type PesaPendiente } from '../src/manga/cola.js';
 
 const YO = { usuarioId: 'u1', empresaId: 'e1' };
 
@@ -129,5 +129,21 @@ describe('reintentos', () => {
     window.dispatchEvent(new Event('online'));
     expect(veces).toBe(3);
     vi.useRealTimers();
+  });
+});
+
+describe('avisos de la manga', () => {
+  it('no repite el mismo aviso', () => {
+    expect(sumarAvisos(['Pesa de Bajo 1 mandada'], ['Pesa de Bajo 1 mandada', 'Otra'])).toEqual(['Pesa de Bajo 1 mandada', 'Otra']);
+  });
+});
+
+describe('salir', () => {
+  it('avisa a la app que la sesión se cerró', () => {
+    const oido = vi.fn();
+    window.addEventListener('finca:sesion-cerrada', oido);
+    salir();
+    window.removeEventListener('finca:sesion-cerrada', oido);
+    expect(oido).toHaveBeenCalledOnce();
   });
 });

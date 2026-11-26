@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { ElegirFinca, type Finca } from './componentes/ElegirFinca.js';
 import { Entrar } from './componentes/Entrar.js';
 import { salir, sesionGuardada, type SesionApp } from './sesion.js';
@@ -36,6 +36,13 @@ export function App() {
     salir();
     setSesion(null);
     setFinca(null);
+  }, []);
+
+  // Si una llamada cierra la sesión (venció), volver a la pantalla de entrar.
+  useEffect(() => {
+    const alCerrar = () => { setSesion(null); setFinca(null); };
+    window.addEventListener('finca:sesion-cerrada', alCerrar);
+    return () => window.removeEventListener('finca:sesion-cerrada', alCerrar);
   }, []);
 
   if (!sesion) return <Entrar onEntrar={setSesion} />;

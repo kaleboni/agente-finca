@@ -123,4 +123,40 @@ describe('manga', () => {
     expect(onResultado.mock.calls[0][0]).toBe('Pesa de Bajo 1 mandada: 1 animales, promedio 324 kg, 1 kg/día de ganancia.');
     expect(await cola.pendientes()).toEqual([]);
   });
+
+  it('aretes con letras (210-B): el campo acepta texto', async () => {
+    guardarZona({ ...ZONA, animales: [...ZONA.animales, { id: 'a3', arete: '210-B', tipo: 'Vaca', ultimoPesoKg: 351, ultimaFecha: '2026-11-15' }] }, { usuarioId: 'u-1', empresaId: 'e-1' });
+    sinRed();
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    expect(screen.getByLabelText('Arete').getAttribute('inputmode')).toBe('text');
+    await anotar(u, '210-b', '360');
+    expect(screen.getByText('+9 kg en 10 días')).toBeTruthy();
+  });
+
+  it('kilos fuera de lo normal: lo dice en vez de solo apagar Anotar', async () => {
+    guardarZona(ZONA, { usuarioId: 'u-1', empresaId: 'e-1' });
+    sinRed();
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await anotar(u, '101', '3240');
+    expect(screen.getByText('Revise los kilos: 3240 kg es demasiado.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Anotar' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('sesión vencida: lo dice, no «sin señal»', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(401, { error: 'token' })));
+    abrir();
+    expect(await screen.findByText('Su sesión venció. Vuelva a entrar.')).toBeTruthy();
+    expect(screen.queryByText(/Sin señal/)).toBeNull();
+  });
+
+  it('el servidor falla (500): muestra su error, no «sin señal»', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(500, { error: 'Error interno.' })));
+    abrir();
+    expect(await screen.findByText('Error interno.')).toBeTruthy();
+    expect(screen.queryByText(/Sin señal/)).toBeNull();
+  });
 });

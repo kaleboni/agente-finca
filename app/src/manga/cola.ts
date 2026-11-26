@@ -127,6 +127,9 @@ export function programarReintentos(intentar: () => void, cadaMs = 60_000): () =
   };
 }
 
+/** Suma avisos sin repetir uno que ya está (el chat y la manga pueden mandar la misma pesa a la vez). */
+export const sumarAvisos = (antes: string[], nuevos: string[]): string[] => [...new Set([...antes, ...nuevos])];
+
 // --- La lista de la zona, para pesar sin señal ---
 
 export interface AnimalZona { id: string; arete: string; tipo: string; ultimoPesoKg: number; ultimaFecha: string }

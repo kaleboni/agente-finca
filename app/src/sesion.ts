@@ -102,6 +102,12 @@ export function salir(): void {
   } catch {
     // nada que borrar
   }
+  // La app vuelve a la pantalla de entrar aunque la sesión la haya cerrado una llamada (por ejemplo, un 401).
+  try {
+    window.dispatchEvent(new Event('finca:sesion-cerrada'));
+  } catch {
+    // sin ventana (pruebas)
+  }
 }
 
 let renovando: Promise<string> | null = null;

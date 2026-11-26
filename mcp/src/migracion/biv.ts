@@ -9,7 +9,7 @@ import type { Tx } from '../tipos.js';
  */
 
 type SiNo = string | boolean | null | undefined;
-export interface AnimalViejo { id: string; fecha: string; subasta?: string; arete: string; tipo: string; color?: string; peso: number; precioKg: number; monto?: number; flete?: number; totalCompra: number; cd?: SiNo; iv?: SiNo; obs?: string }
+export interface AnimalViejo { id: string; estado?: string; fecha: string; subasta?: string; arete: string; tipo: string; color?: string; peso: number; precioKg: number; monto?: number; flete?: number; totalCompra: number; cd?: SiNo; iv?: SiNo; obs?: string }
 export interface VentaVieja {
   id: string; loteId: string; animalId: string; fechaVenta: string; subastaVenta?: string; nLiquidacion?: string; camioneroSalida?: string; arete: string; idVenta?: string;
   tipo: string; color?: string; fechaCompra: string; origen?: string; pesoCompra: number; pesoVenta: number; precioKgCompra: number; precioKg: number; montoVenta: number;
@@ -31,6 +31,30 @@ export const ZONAS_VIEJAS: [string, string, string][] = [
   ['panama_af', 'Panamá Afuera', 'potrero'], ['panama_ad', 'Panamá Adentro', 'potrero'], ['bajo1', 'Bajo 1', 'potrero'], ['bajo2', 'Bajo 2', 'potrero'],
 ];
 
+/**
+ * Lo que la migración no adivina: un animal de la lista que no está «En Finca» o un monto que viene como texto
+ * («36.000» puede ser 36 o 36 000). Si hay algo así, no se migra nada y se dice qué revisar.
+ */
+function revisarRespaldo(r: RespaldoGbiv): void {
+  const problemas: string[] = [];
+  for (const a of r.animales) {
+    if (a.estado !== undefined && a.estado.trim().toLowerCase() !== 'en finca') problemas.push(`${a.arete} tiene estado «${a.estado}» en la lista de animales`);
+  }
+  const revisar = (registro: object, campos: string[], que: string) => {
+    for (const c of campos) {
+      const v = (registro as Record<string, unknown>)[c];
+      if (v === undefined || v === null || v === '' || typeof v === 'number') continue;
+      problemas.push(`${c} del ${que} no es un número («${String(v)}»)`);
+    }
+  };
+  for (const a of r.animales) revisar(a, ['peso', 'precioKg', 'monto', 'flete', 'totalCompra'], `animal ${a.arete}`);
+  for (const v of r.ventas) revisar(v, ['pesoCompra', 'pesoVenta', 'precioKgCompra', 'precioKg', 'montoVenta', 'totalCompra', 'comision', 'adelanto', 'fleteVenta', 'gastoFinca', 'ganNeta'], `vendido ${v.arete}`);
+  for (const d of r.defunciones) revisar(d, ['peso', 'precioKg', 'totalCompra'], `muerto ${d.arete}`);
+  for (const g of r.gastos) revisar(g, ['paca', 'alimento', 'empleado', 'total'], `gasto del ${g.fecha} (arete ${g.arete})`);
+  for (const p of r.pesajes ?? []) revisar(p, ['peso'], `pesaje del ${p.fecha}`);
+  if (problemas.length) throw new ErrorFinca(`No se migró nada; revise el respaldo: ${problemas.join('; ')}.`);
+}
+
 const n = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const siNo = (v: SiNo) => v === true || /^s[ií]/i.test(String(v ?? '').trim());
 const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -39,6 +63,7 @@ const suma = <T>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + n(f(x)
 interface Compra { fecha: string; subasta: string | null; peso: number; precioKg: number; totalCompra: number; flete?: number; tipo: string; arete: string; color?: string; cd?: SiNo; iv?: SiNo; obs?: string }
 
 export async function migrarBiv(tx: Tx, empresaId: string, r: RespaldoGbiv): Promise<{ resumen: Record<string, number>; paridad: Paridad[] }> {
+  revisarRespaldo(r);
   const hay = (await tx.query<{ n: number }>(`select count(*)::int as n from animales where empresa_id = $1`, [empresaId])).rows[0].n;
   if (hay > 0) throw new ErrorFinca(`La finca ya tiene datos (${hay} animales): no se migró nada.`);
 
@@ -165,7 +190,9 @@ export async function migrarBiv(tx: Tx, empresaId: string, r: RespaldoGbiv): Pro
   const porFecha = new Map<string, PesajeViejo[]>();
   for (const p of r.pesajes ?? []) if (nuevo.has(p.animalId) && n(p.peso) > 0) porFecha.set(p.fecha, [...(porFecha.get(p.fecha) ?? []), p]);
   for (const [fecha, ps] of porFecha) {
-    const pid = (await tx.query<{ id: string }>(`insert into pesajes (empresa_id, fecha, nota) values ($1, $2, 'App vieja') returning id`, [empresaId, fecha])).rows[0].id;
+    const notas = [...new Set(ps.map((p) => texto(p.nota)).filter(Boolean))];
+    const pid = (await tx.query<{ id: string }>(`insert into pesajes (empresa_id, fecha, nota) values ($1, $2, $3) returning id`,
+      [empresaId, fecha, ['App vieja', ...notas].join(' · ')])).rows[0].id;
     for (const p of ps) {
       await tx.query(`insert into pesaje_lineas (empresa_id, pesaje_id, animal_id, peso_kg) values ($1, $2, $3, $4)`, [empresaId, pid, nuevo.get(p.animalId), n(p.peso)]);
     }
@@ -196,6 +223,9 @@ async function calcularParidad(tx: Tx, empresaId: string, r: RespaldoGbiv): Prom
       await q(`select coalesce(sum(peso_ingreso_kg), 0)::float as v from animales where empresa_id = $1`)),
     exacto('Inversión en finca', suma(r.animales, (a) => a.totalCompra),
       await q(`select coalesce(sum(l.total_compra), 0)::float as v from compra_lineas l join animales a on a.id = l.animal_id where a.empresa_id = $1 and a.estado = 'en_finca'`)),
+    // Una pesa de un animal que no aparece, o con peso 0, no se migra: que se note.
+    exacto('Líneas de pesa', (r.pesajes ?? []).length,
+      await q(`select count(*)::int as v from pesaje_lineas where empresa_id = $1`)),
     exacto('Total de gastos', suma(r.gastos, (g) => g.total), await q(`select coalesce(sum(monto), 0)::float as v from gastos where empresa_id = $1`)),
     exacto('Total de ventas', suma(r.ventas, (v) => v.montoVenta),
       await q(`select coalesce(sum(round(peso_venta_kg * precio_kg)), 0)::float as v from ventas where empresa_id = $1`)),

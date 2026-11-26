@@ -7,7 +7,7 @@ const fechaCorta = (f: string) => f.split('-').reverse().join('/');
  * Pesas de la manga que el servidor no aceptó (por ejemplo, un animal que se movió después de bajar la lista).
  * No se pierden: se ven con sus kilos y se pueden mandar sin los aretes que no están, o descartar.
  */
-export function PesasRechazadas({ cola, pesas, onCambio }: { cola: Cola; pesas: PesaPendiente[]; onCambio(): void }) {
+export function PesasRechazadas({ cola, pesas, ajenas = 0, onCambio }: { cola: Cola; pesas: PesaPendiente[]; ajenas?: number; onCambio(): void }) {
   const [ocupado, setOcupado] = useState(false);
   const hacer = async (fn: () => Promise<unknown>) => {
     setOcupado(true);
@@ -18,9 +18,10 @@ export function PesasRechazadas({ cola, pesas, onCambio }: { cola: Cola; pesas: 
       onCambio();
     }
   };
-  if (!pesas.length) return null;
+  if (!pesas.length && !ajenas) return null;
   return (
     <div className="avisos-manga rechazadas" role="alert">
+      {ajenas > 0 && <p>{`En este teléfono hay ${ajenas === 1 ? '1 pesa' : `${ajenas} pesas`} de otra persona sin mandar: se mandan cuando esa persona entre.`}</p>}
       {pesas.map((p) => (
         <div key={p.clave}>
           <p><strong>⚖️ Pesa de {p.zonaNombre} del {fechaCorta(p.fecha)} no se guardó.</strong> {p.error}</p>

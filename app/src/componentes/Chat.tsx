@@ -14,7 +14,7 @@ import { Consumo } from './Consumo.js';
 import { PUESTO, type Finca } from './ElegirFinca.js';
 import { Manga } from './Manga.js';
 import { Mensaje } from './Mensaje.js';
-import { abrirCola, programarReintentos, sincronizar, type Cola, type PesaPendiente } from '../manga/cola.js';
+import { abrirCola, programarReintentos, sincronizar, sumarAvisos, type Cola, type PesaPendiente } from '../manga/cola.js';
 import { PesasRechazadas } from './PesasRechazadas.js';
 import { mandarPesa, textoMandada } from '../manga/enviar.js';
 
@@ -88,6 +88,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
 
   // Pesas de la manga guardadas sin señal: se mandan al abrir, cada minuto, al volver a la app y cuando vuelve la red.
   const [rechazadas, setRechazadas] = useState<PesaPendiente[]>([]);
+  const [ajenas, setAjenas] = useState(0);
   const reintentar = useRef<() => void>(() => undefined);
   useEffect(() => {
     let vivo = true;
@@ -100,11 +101,13 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
       try {
         const hechas: string[] = [];
         await sincronizar(c, async (p) => { hechas.push(textoMandada(await mandarPesa(p))); }, mia).catch(() => undefined);
-        const quedan = (await c.pendientes()).filter(mia);
+        const todas = await c.pendientes();
+        const quedan = todas.filter(mia);
         if (!vivo) return;
+        setAjenas(todas.length - quedan.length);
         setPendientes(quedan.filter((p) => !p.error).length);
         setRechazadas(quedan.filter((p) => p.error));
-        if (hechas.length) setAvisosManga((a) => [...a, ...hechas]);
+        if (hechas.length) setAvisosManga((a) => sumarAvisos(a, hechas));
       } finally {
         enCurso = false;
       }
@@ -199,7 +202,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
           <span className="suave"> · {PUESTO[finca.rol] ?? finca.rol}</span>
         </div>
         <button type="button" className="campana" aria-label="Documentos" onClick={() => setCatalogo({})}>📁</button>
-        {cola && <button type="button" className="campana" aria-label="Manga" onClick={() => setManga(true)}>⚖️</button>}
+        {cola && finca.rol !== 'contador' && <button type="button" className="campana" aria-label="Manga" onClick={() => setManga(true)}>⚖️</button>}
         <Avisos empresaId={finca.empresaId} />
         <nav className="chat-menu">
           <button type="button" className="enlace" onClick={() => setVerConversaciones(true)}>Conversaciones</button>
@@ -209,7 +212,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
         </nav>
       </header>
       <Consumo empresaId={finca.empresaId} rol={finca.rol} />
-      {cola && <PesasRechazadas cola={cola} pesas={rechazadas} onCambio={() => reintentar.current()} />}
+      {cola && <PesasRechazadas cola={cola} pesas={rechazadas} ajenas={ajenas} onCambio={() => reintentar.current()} />}
       {(pendientes > 0 || avisosManga.length > 0) && (
         <div className="avisos-manga" role="status">
           {pendientes > 0 && <p>⚖️ {pendientes === 1 ? '1 pesa pendiente de mandar' : `${pendientes} pesas pendientes de mandar`}: se manda sola cuando haya señal.</p>}
@@ -254,7 +257,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
       {manga && cola && (
         <Manga usuarioId={usuarioId} empresaId={finca.empresaId} cola={cola} hoy={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' })}
           onCerrar={() => setManga(false)}
-          onResultado={(t) => { setAvisosManga((a) => [...a, t]); reintentar.current(); }} />
+          onResultado={(t) => { setAvisosManga((a) => sumarAvisos(a, [t])); reintentar.current(); }} />
       )}
       {catalogo && (
         <div className="capa-catalogo">

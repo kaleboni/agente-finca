@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { puede } from '../auth/permisos.js';
 import { ubicacionActual } from '../calculos/ganado.js';
 import { comoUsuario } from '../db/sesion.js';
 import { cargarMovimientos } from '../dominio/cargar.js';
@@ -42,6 +43,8 @@ export async function atenderManga(ruta: string, req: IncomingMessage, res: Serv
   if (!ruta.startsWith('/manga/')) return false;
   const metodo = req.method ?? 'GET';
   const quien = await identidadDePedido(req, o);
+  // Pesa quien registra pesas en el chat (dueño, administrador, peón); el contador no.
+  if (!puede(quien.rol, 'registrar_pesa')) throw new ErrorPedido(403, 'Su puesto no registra pesas.');
   const empresaId = quien.empresaId;
   const hoy = (o.hoy ?? hoyCR)();
 

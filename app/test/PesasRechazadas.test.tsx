@@ -35,4 +35,9 @@ describe('pesas rechazadas', () => {
     await waitFor(() => expect(onCambio).toHaveBeenCalled());
     expect(await cola.pendientes()).toEqual([]);
   });
+
+  it('avisa si hay pesas de otra persona sin mandar en el teléfono', () => {
+    render(<PesasRechazadas cola={colaEnMemoria()} pesas={[]} ajenas={2} onCambio={vi.fn()} />);
+    expect(screen.getByText('En este teléfono hay 2 pesas de otra persona sin mandar: se mandan cuando esa persona entre.')).toBeTruthy();
+  });
 });

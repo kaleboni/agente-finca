@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api } from '../api.js';
+import { api, ErrorSesion } from '../api.js';
 import { guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type Cola, type LineaPesa, type ZonaManga } from '../manga/cola.js';
 import { mandarPesa, textoMandada, type PesaMandada } from '../manga/enviar.js';
-import { tokenVigente } from '../sesion.js';
+import { ErrorSinConexion, tokenVigente } from '../sesion.js';
 
 type ZonaLista = { id: string; nombre: string; cabezas: number };
 
 const DIA = 86_400_000;
 const dias = (desde: string, hasta: string) => Math.max(0, Math.round((Date.parse(hasta) - Date.parse(desde)) / DIA));
 const nuevaClave = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+/** Sin señal de verdad (no llegó al servidor), a diferencia de un error que el servidor sí contestó. */
+const esSinSenal = (e: unknown) => e instanceof TypeError || e instanceof ErrorSinConexion;
 const TECLAS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0'];
 
 /**
@@ -33,9 +35,15 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
       try {
         const r = await api<{ zonas: ZonaLista[] }>('/manga/zonas', { token: await tokenVigente(), empresaId });
         if (vivo) setZonas(r.zonas);
-      } catch {
+      } catch (e) {
         if (!vivo) return;
-        setSinSenal(true);
+        if (e instanceof ErrorSesion) {
+          setError(e.message);
+          setZonas([]);
+          return;
+        }
+        if (esSinSenal(e)) setSinSenal(true);
+        else setError((e as Error).message);
         setZonas(zonasGuardadas({ usuarioId, empresaId }));
       }
     })();
@@ -49,19 +57,22 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
       const z = { ...r, bajada: hoy };
       guardarZona(z, { usuarioId, empresaId });
       setZona(z);
-    } catch {
+    } catch (e) {
+      if (e instanceof ErrorSesion) return setError(e.message);
       const z = zonaGuardada(id, { usuarioId, empresaId });
       if (z) {
-        setSinSenal(true);
+        if (esSinSenal(e)) setSinSenal(true);
+        else setError(`${(e as Error).message} Uso la lista guardada en el teléfono.`);
         setZona(z);
-      } else setError('Sin señal, y esta zona no se ha bajado antes. Ábrala una vez con señal.');
+      } else setError(esSinSenal(e) ? 'Sin señal, y esta zona no se ha bajado antes. Ábrala una vez con señal.' : (e as Error).message);
     }
   }
 
   const animal = useMemo(() => zona?.animales.find((a) => a.arete.trim().toUpperCase() === arete.trim().toUpperCase()) ?? null, [zona, arete]);
   const peso = Number(kilos.replace(',', '.'));
   const repetido = animal ? lineas.some((l) => l.arete.toUpperCase() === animal.arete.toUpperCase()) : false;
-  const problema = !arete.trim() ? '' : !animal ? `${arete.trim()} no está en esta zona` : repetido ? `${animal.arete} ya se pesó` : '';
+  const kilosMal = peso >= 3000 ? `Revise los kilos: ${kilos} kg es demasiado.` : '';
+  const problema = (!arete.trim() ? '' : !animal ? `${arete.trim()} no está en esta zona` : repetido ? `${animal.arete} ya se pesó` : '') || kilosMal;
   const puedeAnotar = Boolean(animal) && !repetido && peso > 0 && peso < 3000;
   const diferencia = animal && peso > 0 ? peso - animal.ultimoPesoKg : null;
 
@@ -99,7 +110,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
 
         {!zona && (
           zonas === null ? <p className="suave">Buscando las zonas…</p>
-            : zonas.length === 0 ? <p className="vacio suave">{sinSenal ? 'Sin señal y no hay zonas bajadas. Abra la manga una vez con señal.' : 'No hay animales en ninguna zona.'}</p>
+            : zonas.length === 0 ? (error ? null : <p className="vacio suave">{sinSenal ? 'Sin señal y no hay zonas bajadas. Abra la manga una vez con señal.' : 'No hay animales en ninguna zona.'}</p>)
               : (
                 <ul className="lista-docs">
                   {zonas.map((z) => (
@@ -115,7 +126,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
           <>
             <p className="avance"><strong>{`${lineas.length} de ${zona.animales.length}`}</strong></p>
             <label className="campo-manga">Arete
-              <input aria-label="Arete" inputMode="numeric" list="aretes-zona" value={arete} onChange={(e) => setArete(e.target.value)} autoComplete="off" />
+              <input aria-label="Arete" inputMode="text" autoCapitalize="characters" list="aretes-zona" value={arete} onChange={(e) => setArete(e.target.value)} autoComplete="off" />
             </label>
             <datalist id="aretes-zona">{zona.animales.filter((a) => !lineas.some((l) => l.arete === a.arete)).map((a) => <option key={a.id} value={a.arete}>{a.tipo}</option>)}</datalist>
             <output className="kilos" aria-label="Kilos">{kilos || '—'} kg</output>

@@ -19,5 +19,7 @@ eval "$(URL="$URL" node -e '
 ')"
 
 umask 077
-pg_dump --no-owner --format=custom --file="$DESTINO/finca-$(date +%F).dump"
+# Solo el esquema public (los datos de la finca): el usuario postgres de Supabase no puede leer todos los esquemas
+# que maneja Supabase, y esos los respalda Supabase. Las cuentas (auth) se recrean invitando de nuevo.
+pg_dump --no-owner --no-privileges --schema=public --format=custom --file="$DESTINO/finca-$(date +%F).dump"
 find "$DESTINO" -name 'finca-*.dump' -mtime +14 -delete

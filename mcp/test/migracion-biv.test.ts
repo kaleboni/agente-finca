@@ -77,6 +77,7 @@ describe('migración de BIV', () => {
       ...r.animales.slice(2),
     ];
     r.gastos = r.gastos.filter((g) => !r.animales.some((a) => a.id === g.animalId));
+    r.pesajes = []; // la pesa de la muestra era del animal que aquí cambió de id
     const { resumen, paridad } = await migrar(r);
     expect(resumen.aretesRepetidos).toBe(1);
     expect(paridad.every((p) => p.ok)).toBe(true);
@@ -106,6 +107,35 @@ describe('migración de BIV', () => {
     const antes = (await uno<{ n: number }>(`select count(*)::int as n from zonas where empresa_id = $1`, [IDS.biv])).n;
     await migrar();
     expect((await uno<{ n: number }>(`select count(*)::int as n from zonas where empresa_id = $1`, [IDS.biv])).n).toBe(antes);
+  });
+});
+
+describe('respaldos raros: no se migra nada y se dice qué revisar', () => {
+  it('un animal de la lista que no está «En Finca»', async () => {
+    const r = muestra();
+    r.animales[0] = { ...r.animales[0], estado: 'Vendido' };
+    await expect(migrar(r)).rejects.toThrow(`${r.animales[0].arete} tiene estado «Vendido»`);
+    expect((await uno<{ n: number }>(`select count(*)::int as n from animales where empresa_id = $1`)).n).toBe(0);
+  });
+
+  it('un monto escrito como texto', async () => {
+    const r = muestra();
+    (r.animales[1] as unknown as Record<string, unknown>).totalCompra = '36.000';
+    await expect(migrar(r)).rejects.toThrow(`totalCompra del animal ${r.animales[1].arete} no es un número («36.000»)`);
+  });
+
+  it('una pesa de un animal que no existe cuenta en la paridad', async () => {
+    const r = muestra();
+    r.pesajes = [...(r.pesajes ?? []), { id: 'px', animalId: 'no-existe', fecha: '2026-06-10', peso: 300, nota: '' }];
+    const { paridad } = await migrar(r);
+    expect(paridad.find((p) => p.campo === 'Líneas de pesa')).toMatchObject({ appVieja: 2, nueva: 1, ok: false });
+  });
+
+  it('las notas de las pesas se guardan', async () => {
+    const r = muestra();
+    r.pesajes = [{ ...r.pesajes![0], nota: 'Después de vacunar' }];
+    await migrar(r);
+    expect((await uno<{ nota: string }>(`select nota from pesajes where empresa_id = $1`)).nota).toBe('App vieja · Después de vacunar');
   });
 });
 
