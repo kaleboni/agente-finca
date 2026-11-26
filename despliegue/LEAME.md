@@ -39,19 +39,35 @@ Qué hace el guion: 2 GB de memoria de intercambio, Node 26, Caddy (https autom�
 deja el MCP y el agente como servicios que se reinician solos, y programa una copia diaria de la base en
 `/var/backups/finca` (guarda 14 días).
 
-## 3. Pasar los datos de BIV
+## 3. Crear la finca (empieza vacía)
 
-Primero cree la cuenta del dueño en Supabase (Authentication → Users → Invite, con su correo). Luego, con un
-respaldo nuevo de la app vieja (Exportar → Respaldo), en el servidor:
+Primero invite en Supabase (Authentication → Users → Invite) a cada persona con su correo. Luego, en el servidor:
 
 ```bash
 cd /opt/finca/mcp
+sudo -u finca -H bash -c 'set -a; . ./.env; npx tsx scripts/crear-finca.ts --nombre "BIV" --region pacifico_norte \
+  --dueno correo@del.papa --dueno correo@del.hermano --peon correo@del.empleado --seco'
+```
+
+Muestra la finca, sus 11 zonas (Chiquero, Centro, Chilimate, Corral Pequeño, Romana, Corralón, Embudo, Panamá Afuera,
+Panamá Adentro, Bajo 1 y Bajo 2) y quién entra con qué puesto. Si se ve bien, se corre igual sin `--seco`.
+
+| Puesto | Qué puede |
+| --- | --- |
+| Dueño (papá y hermano) | Todo: ver números, registrar compras, ventas, pesas, movimientos, gastos y planilla |
+| Peón (empleado) | Solo mirar el ganado, los potreros y los insumos, sin montos. Lo que haya que anotar lo anota el dueño |
+
+### Opcional: pasar la historia de la app vieja
+
+Si algún día quieren la historia, con un respaldo de la app vieja (Exportar → Respaldo) y **antes** de ingresar
+datos nuevos:
+
+```bash
 sudo -u finca -H bash -c 'set -a; . ./.env; npx tsx scripts/migrar-biv.ts respaldo.json --crear "BIV" --dueno correo@del.dueno --seco'
 ```
 
-`--seco` muestra la tabla de paridad sin guardar nada. Si todo dice «sí», se corre igual sin `--seco`. Si algo no
-cuadra, no guarda nada. `--dueno` deja esa cuenta como dueña para que pueda entrar. Si ya existe una finca
-con ese nombre, no crea otra: dice su id para usar `--empresa <id>`. La app vieja no se toca.
+`--seco` muestra la paridad con la app vieja sin guardar nada; si todo dice «sí», se corre sin `--seco`. Si algo no
+cuadra, no guarda nada. La app vieja no se toca.
 
 ## 4. Revisar
 

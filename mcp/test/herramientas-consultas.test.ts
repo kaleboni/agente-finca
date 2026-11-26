@@ -14,7 +14,7 @@ const DINERO = ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial
 
 describe('permisos por puesto', () => {
   it('la tabla de permisos', () => {
-    expect(puede('peon', 'mover_animales')).toBe(true);
+    expect(puede('peon', 'mover_animales')).toBe(false);
     expect(puede('peon', 'registrar_compra')).toBe(false);
     expect(puede('contador', 'rentabilidad')).toBe(true);
     expect(puede('contador', 'registrar_gasto')).toBe(false);

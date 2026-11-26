@@ -39,11 +39,11 @@ afterEach(async () => {
 });
 
 describe('manga', () => {
-  it('el peón ve las zonas con animales y baja la lista de una', async () => {
-    const zonas = (await (await get('peon', '/manga/zonas')).json()).zonas;
+  it('quien anota ve las zonas con animales y baja la lista de una', async () => {
+    const zonas = (await (await get('dueno', '/manga/zonas')).json()).zonas;
     expect(zonas).toEqual(expect.arrayContaining([{ id: bajo1, nombre: 'Bajo 1', cabezas: 2 }, expect.objectContaining({ nombre: 'Centro', cabezas: 1 })]));
     expect(zonas).toHaveLength(2);
-    const r = await get('peon', `/manga/zona/${bajo1}`);
+    const r = await get('dueno', `/manga/zona/${bajo1}`);
     expect(r.status).toBe(200);
     const d = await r.json();
     expect(d.zona).toEqual({ id: bajo1, nombre: 'Bajo 1' });
@@ -53,21 +53,21 @@ describe('manga', () => {
 
   it('registra la pesa y con la misma clave no la duplica', async () => {
     const cuerpo = { clave: 'tel-1-abc', zonaId: bajo1, fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 324 }, { arete: '102', pesoKg: 262 }] };
-    const r1 = await pesar('peon', cuerpo);
+    const r1 = await pesar('dueno', cuerpo);
     expect(r1.status).toBe(201);
     const d1 = await r1.json();
     expect(d1.animales).toBe(2);
     expect(d1.pesos.find((p: { arete: string }) => p.arete === '101')).toMatchObject({ pesoKg: 324, diferenciaKg: 24, kgDia: 1 });
-    const r2 = await pesar('peon', cuerpo);
+    const r2 = await pesar('dueno', cuerpo);
     expect(r2.status).toBe(200);
     expect((await r2.json()).pesajeId).toBe(d1.pesajeId);
     expect(await cuantasPesas()).toBe(1);
-    const lista = await (await get('peon', `/manga/zona/${bajo1}`)).json();
+    const lista = await (await get('dueno', `/manga/zona/${bajo1}`)).json();
     expect(lista.animales.find((a: { arete: string }) => a.arete === '101')).toMatchObject({ ultimoPesoKg: 324, ultimaFecha: '2026-11-25' });
   });
 
   it('un arete que no está en la zona: 400 con los desconocidos y nada guardado', async () => {
-    const r = await pesar('peon', { clave: 'tel-2', zonaId: bajo1, fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 320 }, { arete: '201', pesoKg: 410 }, { arete: '999', pesoKg: 300 }] });
+    const r = await pesar('dueno', { clave: 'tel-2', zonaId: bajo1, fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 320 }, { arete: '201', pesoKg: 410 }, { arete: '999', pesoKg: 300 }] });
     expect(r.status).toBe(400);
     const d = await r.json();
     expect(d.desconocidos).toEqual(['201', '999']);
@@ -76,13 +76,14 @@ describe('manga', () => {
   });
 
   it('pedido mal formado: 400', async () => {
-    expect((await pesar('peon', { clave: '', zonaId: bajo1, fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 320 }] })).status).toBe(400);
-    expect((await pesar('peon', { clave: 'x', zonaId: bajo1, fecha: '25/11/2026', lineas: [{ arete: '101', pesoKg: 320 }] })).status).toBe(400);
-    expect((await pesar('peon', { clave: 'x', zonaId: bajo1, fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: -1 }] })).status).toBe(400);
-    expect((await pesar('peon', { clave: 'x', zonaId: bajo1, fecha: '2026-11-25', lineas: [] })).status).toBe(400);
+    expect((await pesar('dueno', { clave: '', zonaId: bajo1, fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 320 }] })).status).toBe(400);
+    expect((await pesar('dueno', { clave: 'x', zonaId: bajo1, fecha: '25/11/2026', lineas: [{ arete: '101', pesoKg: 320 }] })).status).toBe(400);
+    expect((await pesar('dueno', { clave: 'x', zonaId: bajo1, fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: -1 }] })).status).toBe(400);
+    expect((await pesar('dueno', { clave: 'x', zonaId: bajo1, fecha: '2026-11-25', lineas: [] })).status).toBe(400);
   });
 
-  it('el contador no pesa: 403 y nada guardado', async () => {
+  it('el contador y el peón no pesan: 403 y nada guardado', async () => {
+    expect((await get('peon', '/manga/zonas')).status).toBe(403);
     expect((await get('contador', '/manga/zonas')).status).toBe(403);
     const r = await pesar('contador', { clave: 'c', zonaId: bajo1, fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 320 }] });
     expect(r.status).toBe(403);

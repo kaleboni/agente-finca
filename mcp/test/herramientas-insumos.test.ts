@@ -160,9 +160,9 @@ describe('insumos y estabulado', () => {
     await escenario();
     await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-05' });
     await sembrarAnimal(db, { arete: 'E6', zona: 'Bajo 1', fecha: '2026-11-01' });
-    await llamar('peon', 'mover_animales', { aretes: ['E6'], zona: 'Estabulado', fecha: '2026-12-04' });
+    await llamar('admin', 'mover_animales', { aretes: ['E6'], zona: 'Estabulado', fecha: '2026-12-04' });
     expect(await costosAlimento('E6')).toBe(2 * 3940);
-    await llamar('peon', 'registrar_muerte', { arete: 'E3', fecha: '2026-12-05' });
+    await llamar('admin', 'registrar_muerte', { arete: 'E3', fecha: '2026-12-05' });
     const dias = (await llamar('dueno', 'costo_estabulado', { desde: '2026-12-01', hasta: '2026-12-05' })).datos.dias;
     expect(dias.map((d: { cabezas: number }) => d.cabezas)).toEqual([4, 4, 4, 5, 4]);
   });
@@ -180,7 +180,7 @@ describe('insumos y estabulado', () => {
     await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-05' });
     await llamar('dueno', 'anular_mezcla', { fecha: '2026-12-02' });
     await sembrarAnimal(db, { arete: 'E6', zona: 'Bajo 1', fecha: '2026-11-01' });
-    await llamar('peon', 'mover_animales', { aretes: ['E6'], zona: 'Estabulado', fecha: '2026-12-01' });
+    await llamar('admin', 'mover_animales', { aretes: ['E6'], zona: 'Estabulado', fecha: '2026-12-01' });
     expect(await existencia('Paca')).toBe(300 - 2 * 4);
     const dias = (await llamar('dueno', 'costo_estabulado', { desde: '2026-12-01', hasta: '2026-12-05' })).datos.dias;
     expect(dias.map((d: { fecha: string }) => d.fecha)).toEqual(['2026-12-01', '2026-12-03', '2026-12-04', '2026-12-05']);
@@ -227,7 +227,7 @@ describe('insumos y estabulado', () => {
   it('conteo físico ajusta', async () => {
     await escenario();
     await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
-    const r = await llamar('peon', 'registrar_conteo_insumo', { insumo: 'Paca', fecha: '2026-12-03', cantidadContada: 290 });
+    const r = await llamar('admin', 'registrar_conteo_insumo', { insumo: 'Paca', fecha: '2026-12-03', cantidadContada: 290 });
     expect(r.error).toBe(false);
     expect(r.datos).toMatchObject({ ajuste: -4, existencia: 290 });
     expect(await existencia('Paca')).toBe(290);
@@ -235,7 +235,7 @@ describe('insumos y estabulado', () => {
 
   it('el peón registra salidas sueltas', async () => {
     await escenario();
-    const r = await llamar('peon', 'registrar_salida_insumo', { insumo: 'Paca', fecha: '2026-12-05', cantidad: 10, zona: 'Bajo 1' });
+    const r = await llamar('admin', 'registrar_salida_insumo', { insumo: 'Paca', fecha: '2026-12-05', cantidad: 10, zona: 'Bajo 1' });
     expect(r.error).toBe(false);
     expect(await existencia('Paca')).toBe(290);
   });

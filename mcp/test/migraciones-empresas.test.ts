@@ -35,7 +35,7 @@ describe('empresas y puestos', () => {
     expect(await rpc(IDS.contador, 've_dinero', IDS.biv)).toBe(true);
     expect(await rpc(IDS.contador, 'administra', IDS.biv)).toBe(false);
     expect(await rpc(IDS.admin, 'administra', IDS.biv)).toBe(true);
-    expect(await rpc(IDS.peon, 'opera', IDS.biv)).toBe(true);
+    expect(await rpc(IDS.peon, 'opera', IDS.biv)).toBe(false);
     expect(await rpc(IDS.contador, 'opera', IDS.biv)).toBe(false);
     expect(await rpc(IDS.admin, 'es_dueno', IDS.biv)).toBe(false);
     expect(await rpc(IDS.dueno2, 'mi_rol', IDS.biv)).toBeNull();

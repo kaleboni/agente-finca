@@ -2,7 +2,8 @@ import type { Rol } from '../tipos.js';
 
 const TODOS = ['dueno', 'administrador', 'contador', 'peon'] as const;
 const VEN_DINERO = ['dueno', 'administrador', 'contador'] as const;
-const OPERAN = ['dueno', 'administrador', 'peon'] as const;
+// Anotan en la finca (pesas, movimientos, muertes, salidas y conteos de insumos). El peón solo mira (decisión de Kalid, 2026-11-26).
+const OPERAN = ['dueno', 'administrador'] as const;
 const ADMINISTRAN = ['dueno', 'administrador'] as const;
 const DUENO = ['dueno'] as const;
 

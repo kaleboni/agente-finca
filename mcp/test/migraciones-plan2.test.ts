@@ -54,11 +54,11 @@ describe('conversación en la huella', () => {
     await db.transaccion(async (tx) => {
       await tx.query(`set local role authenticated`);
       await tx.query(`select set_config('request.jwt.claims', $1, true), set_config('app.canal', 'app', true), set_config('app.conversacion', 'sesion-1', true)`,
-        [JSON.stringify({ sub: IDS.peon, role: 'authenticated' })]);
+        [JSON.stringify({ sub: IDS.admin, role: 'authenticated' })]);
       await tx.query(`insert into movimientos (empresa_id, animal_id, fecha, motivo) values ($1, $2, '2026-11-20', 'traslado')`, [IDS.biv, id]);
     });
     const a = await db.transaccion(async (tx) => (await tx.query<{ conversacion: string | null }>(
-      `select conversacion from auditoria where tabla = 'movimientos' and usuario_id = $1`, [IDS.peon])).rows);
+      `select conversacion from auditoria where tabla = 'movimientos' and usuario_id = $1`, [IDS.admin])).rows);
     expect(a).toEqual([{ conversacion: 'sesion-1' }]);
   });
 });

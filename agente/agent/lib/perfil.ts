@@ -28,7 +28,7 @@ export function textoPerfil(p: PerfilFinca, hoy: string): string {
   const lineas = [
     `Finca: ${p.nombre} · ${REGION[p.region] ?? p.region}${p.canton ? ` · ${p.canton}` : ''}. Tiene ${p.zonas} zonas y ${p.animalesEnFinca} animales en finca.`,
     `Hoy es ${fechaCR(hoy)}.`,
-    `Su puesto: ${PUESTO[p.rol] ?? p.rol}.${p.rol === 'peon' ? ' El peón no ve montos: nunca hable de precios, costos ni plata con él.' : ''}`,
+    `Su puesto: ${PUESTO[p.rol] ?? p.rol}.${p.rol === 'peon' ? ' El peón no ve montos: nunca hable de precios, costos ni plata con él. El peón solo mira: si quiere anotar algo (una pesa, un movimiento, una muerte, una salida de insumos), dígale que se lo pase al administrador o al dueño.' : ''}`,
   ];
   if (p.perfil.trim()) lineas.push(`Lo que el dueño contó de la finca: ${p.perfil.trim()}`);
   if (!p.zonas || (!p.perfil.trim() && !p.animalesEnFinca)) {

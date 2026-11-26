@@ -82,14 +82,14 @@ describe('editar y eliminar', () => {
   });
 
   it('eliminar una defunción devuelve el animal a su zona', async () => {
-    await llamar('peon', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-01' });
+    await llamar('admin', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-01' });
     const d = await uno<{ id: string }>(`select id from defunciones`);
     await llamar('dueno', 'eliminar_registro', { tabla: 'defunciones', id: d.id });
     expect((await llamar('peon', 'buscar_animales', { texto: 'T2' })).datos.animales[0]).toMatchObject({ estado: 'en_finca', zona: 'Bajo 1' });
   });
 
   it('corregir la fecha de una muerte mueve su salida', async () => {
-    await llamar('peon', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-10' });
+    await llamar('admin', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-10' });
     const d = await uno<{ id: string }>(`select id from defunciones`);
     const r = await llamar('admin', 'editar_registro', { tabla: 'defunciones', id: d.id, cambios: { fecha: '2026-12-05' } });
     expect(r.error).toBe(false);
@@ -101,8 +101,8 @@ describe('editar y eliminar', () => {
   });
 
   it('corregir la fecha de una muerte a antes de su último movimiento: error', async () => {
-    await llamar('peon', 'mover_animales', { aretes: ['T2'], zona: 'Bajo 2', fecha: '2026-12-03' });
-    await llamar('peon', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-10' });
+    await llamar('admin', 'mover_animales', { aretes: ['T2'], zona: 'Bajo 2', fecha: '2026-12-03' });
+    await llamar('admin', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-10' });
     const d = await uno<{ id: string }>(`select id from defunciones`);
     const r = await llamar('admin', 'editar_registro', { tabla: 'defunciones', id: d.id, cambios: { fecha: '2026-12-01' } });
     expect(r.error).toBe(true);
@@ -141,7 +141,7 @@ describe('editar y eliminar', () => {
     expect(await lineaDe('T1')).toMatchObject({ total_compra: 485000 });
     const mov = h.movimientos[0];
     expect(mov.id).toBeTruthy();
-    await llamar('peon', 'registrar_pesa', { fecha: '2026-12-08', pesos: [{ arete: 'T1', pesoKg: 315 }] });
+    await llamar('admin', 'registrar_pesa', { fecha: '2026-12-08', pesos: [{ arete: 'T1', pesoKg: 315 }] });
     const pesa = (await llamar('peon', 'historial_animal', { arete: 'T1' })).datos.pesas[0];
     expect((await llamar('admin', 'editar_registro', { tabla: 'pesaje_lineas', id: pesa.id, cambios: { peso_kg: 318 } })).error).toBe(false);
     expect((await llamar('peon', 'historial_animal', { arete: 'T1' })).datos.pesas[0].pesoKg).toBe(318);
@@ -159,7 +159,7 @@ describe('editar y eliminar', () => {
     expect((await llamar('admin', 'editar_registro', { tabla: 'insumo_compras', id: ent.compraId, cambios: { costo_unitario: 3700 } })).error).toBe(false);
     expect((await llamar('peon', 'existencias_insumos', { insumo: 'Paca' })).datos.movimientos[0]).not.toHaveProperty('costoUnitario');
 
-    await llamar('peon', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-05' });
+    await llamar('admin', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-05' });
     expect((await llamar('peon', 'lista_defunciones')).datos.defunciones[0].id).toBeTruthy();
     await llamar('admin', 'crear_lote_venta', { fecha: '2026-12-15', subasta: 'Cañas', comisionPct: 3.5, animales: [{ arete: 'T1', pesoKg: 400, precioKg: 1600 }] });
     const venta = (await llamar('contador', 'historial_ventas', { agrupar: 'animal' })).datos.ventas[0];

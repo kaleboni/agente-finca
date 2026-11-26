@@ -41,7 +41,7 @@ async function sembrarHistoria() {
   await llamar('admin', 'registrar_gasto', { fecha: '2026-11-01', categoria: 'paca', monto: 10000, asignacion: 'general' });
   await llamar('admin', 'crear_lote_venta', { fecha: '2026-11-15', subasta: 'Cañas', comisionPct: 3.5, nLiquidacion: 'L-1', animales: [{ arete: 'V1', pesoKg: 400, precioKg: 1500 }] });
   await llamar('admin', 'registrar_liquidacion_venta', { lote: 'L-1' });
-  await llamar('peon', 'registrar_muerte', { arete: 'M1', fecha: '2026-11-20', lugar: 'Bajo 1', motivo: 'Picadura' });
+  await llamar('admin', 'registrar_muerte', { arete: 'M1', fecha: '2026-11-20', lugar: 'Bajo 1', motivo: 'Picadura' });
 }
 
 describe('hojas de la app vieja', () => {

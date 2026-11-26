@@ -38,8 +38,11 @@ describe('tablas de insumos', () => {
     expect(entrada).toBeTruthy();
   });
 
-  it('el peón registra una salida', async () => {
-    await como(IDS.peon, (tx) => tx.query(
+  it('el peón no registra salidas (solo mira); el administrador sí', async () => {
+    await expect(como(IDS.peon, (tx) => tx.query(
+      `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad) values ($1, $2, '2026-12-02', 'salida', 2)`,
+      [IDS.biv, paca]))).rejects.toThrow(/row-level security/);
+    await como(IDS.admin, (tx) => tx.query(
       `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad) values ($1, $2, '2026-12-02', 'salida', 2)`,
       [IDS.biv, paca]));
     expect(await contar(IDS.peon, 'insumo_movimientos')).toBe(2);
@@ -66,14 +69,14 @@ describe('tablas de insumos', () => {
     expect(await contar(IDS.contador, 'insumo_compras')).toBe(1);
   });
 
-  it('el peón registra salidas sueltas pero no salidas de una mezcla', async () => {
+  it('el peón no registra salidas sueltas ni de una mezcla', async () => {
     const m = await mezcla('2026-12-01');
     await expect(como(IDS.peon, (tx) => tx.query(
       `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad, mezcla_id) values ($1, $2, '2026-12-01', 'salida', 2, $3)`,
       [IDS.biv, paca, m]))).rejects.toThrow(/row-level security/);
-    await como(IDS.peon, (tx) => tx.query(
+    await expect(como(IDS.peon, (tx) => tx.query(
       `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad) values ($1, $2, '2026-12-01', 'ajuste', -3)`,
-      [IDS.biv, paca]));
+      [IDS.biv, paca]))).rejects.toThrow(/row-level security/);
   });
 
   it('el peón no crea recetas ni registra costos', async () => {

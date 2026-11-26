@@ -18,7 +18,7 @@ async function finca() {
     fecha: '2026-11-23', subasta: 'Cañas', zona: 'Bajo 1',
     animales: [{ arete: 'T1', tipo: 'Toro', pesoKg: 300, precioKg: 1500, flete: 5000 }, { arete: 'T2', tipo: 'Toro', pesoKg: 320, precioKg: 1500 }],
   });
-  await llamar('peon', 'registrar_pesa', { fecha: '2026-12-08', pesos: [{ arete: 'T1', pesoKg: 330 }] });
+  await llamar('admin', 'registrar_pesa', { fecha: '2026-12-08', pesos: [{ arete: 'T1', pesoKg: 330 }] });
   await llamar('dueno', 'fijar_precio_mercado', { alcance: 'tipo', tipo: 'Toro', precioKg: 1600, fecha: '2026-12-10' });
   await llamar('dueno', 'registrar_gasto', { fecha: '2026-12-05', categoria: 'combustible', monto: 20000, asignacion: 'general' });
   await llamar('dueno', 'registrar_gasto', { fecha: '2026-12-06', categoria: 'veterinario', monto: 10000, asignacion: 'animales', aretes: ['T1'] });
@@ -55,7 +55,7 @@ describe('resumen de la finca', () => {
   it('resumen_finca: ganancia del mes y defunciones', async () => {
     await finca();
     await llamar('dueno', 'crear_lote_venta', { fecha: '2026-12-15', subasta: 'Cañas', comisionPct: 0, animales: [{ arete: 'T2', pesoKg: 400, precioKg: 1500 }] });
-    await llamar('peon', 'registrar_muerte', { arete: 'T1', fecha: '2026-12-18' });
+    await llamar('admin', 'registrar_muerte', { arete: 'T1', fecha: '2026-12-18' });
     const d = (await llamar('dueno', 'resumen_finca')).datos;
     expect(d).toMatchObject({ enFinca: 0, gananciaMes: 600000 - 480000, defunciones: 1, perdidaDefunciones: 455000 + 10000 });
   });
@@ -81,7 +81,7 @@ describe('avisos', () => {
   it('insumo por acabarse', async () => {
     await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Paca', unidad: 'paca', fecha: '2026-12-01', cantidad: 20, costoUnitario: 3600 });
     for (let d = 7; d <= 20; d++) {
-      await llamar('peon', 'registrar_salida_insumo', { insumo: 'Paca', fecha: `2026-12-${String(d).padStart(2, '0')}`, cantidad: 1 });
+      await llamar('admin', 'registrar_salida_insumo', { insumo: 'Paca', fecha: `2026-12-${String(d).padStart(2, '0')}`, cantidad: 1 });
     }
     const avisos = (await llamar('peon', 'avisos')).datos.avisos;
     expect(avisos.map((x: { tipo: string }) => x.tipo)).toContain('insumo_bajo');
@@ -104,7 +104,7 @@ describe('avisos', () => {
 describe('defunciones', () => {
   it('lista_defunciones: la pérdida solo para quien ve dinero', async () => {
     await finca();
-    await llamar('peon', 'registrar_muerte', { arete: 'T1', fecha: '2026-12-18', lugar: 'Bajo 1', motivo: 'rayo' });
+    await llamar('admin', 'registrar_muerte', { arete: 'T1', fecha: '2026-12-18', lugar: 'Bajo 1', motivo: 'rayo' });
     const peon = (await llamar('peon', 'lista_defunciones')).datos.defunciones;
     expect(peon).toEqual([expect.objectContaining({ fecha: '2026-12-18', arete: 'T1', tipo: 'Toro', lugar: 'Bajo 1', motivo: 'rayo', diasEnFinca: 25 })]);
     expect(peon[0]).not.toHaveProperty('perdida');

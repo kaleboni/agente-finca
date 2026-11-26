@@ -93,16 +93,17 @@ describe('servidor HTTP', () => {
     await c.close();
   });
 
-  it('el peón por HTTP no recibe herramientas de dinero', async () => {
+  it('el peón por HTTP no recibe herramientas de dinero ni de anotar', async () => {
     const c = await clienteHttp(await tokenDe('peon'), IDS.biv);
     const nombres = (await c.listTools()).tools.map((t) => t.name);
-    expect(nombres).toContain('mover_animales');
+    expect(nombres).toContain('buscar_animales');
+    expect(nombres).not.toContain('mover_animales');
     expect(nombres).not.toContain('rentabilidad');
     await c.close();
   });
 
   it('el canal llega hasta la huella', async () => {
-    const c = await clienteHttp(await tokenDe('peon'), IDS.biv, 'whatsapp');
+    const c = await clienteHttp(await tokenDe('admin'), IDS.biv, 'whatsapp');
     const r = await c.callTool({ name: 'mover_animales', arguments: { aretes: ['A1'], zona: 'Bajo 2', fecha: '2026-12-01' } });
     expect(r.isError).toBeFalsy();
     await c.close();
@@ -112,14 +113,12 @@ describe('servidor HTTP', () => {
   });
 
   it('el agente habla por el usuario y la huella guarda la conversación', async () => {
-    const c = await clienteHttp(await tokenDelAgente('peon'), IDS.biv, 'app', { 'X-Conversacion': 'ses-123' });
-    const nombres = (await c.listTools()).tools.map((t) => t.name);
-    expect(nombres).not.toContain('rentabilidad');
+    const c = await clienteHttp(await tokenDelAgente('admin'), IDS.biv, 'app', { 'X-Conversacion': 'ses-123' });
     const r = await c.callTool({ name: 'mover_animales', arguments: { aretes: ['A1'], zona: 'Bajo 1', fecha: '2026-12-02' } });
     expect(r.isError).toBeFalsy();
     await c.close();
     const huella = await db.transaccion(async (tx) => (await tx.query<{ usuario_id: string; conversacion: string | null }>(
       `select usuario_id, conversacion from auditoria where tabla = 'movimientos' and accion = 'INSERT' order by id desc limit 1`)).rows[0]);
-    expect(huella).toEqual({ usuario_id: IDS.peon, conversacion: 'ses-123' });
+    expect(huella).toEqual({ usuario_id: IDS.admin, conversacion: 'ses-123' });
   });
 });

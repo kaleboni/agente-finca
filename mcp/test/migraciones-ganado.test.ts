@@ -44,10 +44,10 @@ describe('tablas de ganado', () => {
     expect(await contar(IDS.contador, 'compra_lineas')).toBe(1);
   });
 
-  it('el peón registra movimientos pero no compras', async () => {
+  it('el peón no registra movimientos ni compras (solo mira)', async () => {
     const id = await altaAnimal(IDS.dueno, { arete: 'A1' });
-    await moverComo(IDS.peon, IDS.biv, id, await zonaId(db, IDS.biv, 'Bajo 1'));
-    expect(await contar(IDS.peon, 'movimientos')).toBe(1);
+    await expect(moverComo(IDS.peon, IDS.biv, id, await zonaId(db, IDS.biv, 'Bajo 1'))).rejects.toThrow(/row-level security/);
+    expect(await contar(IDS.peon, 'movimientos')).toBe(0);
     await expect(como(IDS.peon, (tx) =>
       tx.query(`insert into compras (empresa_id, fecha, subasta) values ($1, '2026-11-01', 'Cañas')`, [IDS.biv])))
       .rejects.toThrow(/row-level security/);
@@ -59,9 +59,9 @@ describe('tablas de ganado', () => {
     await expect(moverComo(IDS.contador, IDS.biv, id, null)).rejects.toThrow(/row-level security/);
   });
 
-  it('el peón agrega movimientos pero no los edita ni los borra', async () => {
+  it('el peón ve los movimientos pero no los edita ni los borra', async () => {
     const id = await altaAnimal(IDS.dueno, { arete: 'A1' });
-    await moverComo(IDS.peon, IDS.biv, id, null);
+    await moverComo(IDS.admin, IDS.biv, id, null);
     await como(IDS.peon, (tx) => tx.query(`update movimientos set fecha = '2026-12-01'`));
     await como(IDS.peon, (tx) => tx.query(`delete from movimientos`));
     const fechas = await como(IDS.peon, async (tx) =>
@@ -109,34 +109,32 @@ describe('tablas de ganado', () => {
 
   it('la auditoría guarda quién, qué y por dónde', async () => {
     const id = await altaAnimal(IDS.dueno, { arete: 'A1' });
-    await moverComo(IDS.peon, IDS.biv, id, null);
+    await moverComo(IDS.admin, IDS.biv, id, null);
     const filas = await como(IDS.dueno, async (tx) => (await tx.query<{ accion: string; usuario_id: string; canal: string }>(
-      `select accion, usuario_id, canal from auditoria where tabla = 'movimientos'`)).rows);
+      `select accion, usuario_id, canal from auditoria where tabla = 'movimientos' and usuario_id is not null`)).rows);
     expect(filas).toHaveLength(1);
-    expect(filas[0]).toMatchObject({ accion: 'INSERT', usuario_id: IDS.peon, canal: 'prueba' });
+    expect(filas[0]).toMatchObject({ accion: 'INSERT', usuario_id: IDS.admin, canal: 'prueba' });
     expect(await contar(IDS.peon, 'auditoria')).toBe(0);
   });
 
-  it('el peón solo cambia estado (a muerto) y observaciones de un animal', async () => {
+  it('el peón no cambia nada de un animal (solo mira)', async () => {
     const id = await altaAnimal(IDS.dueno, { arete: 'A1' });
-    await expect(como(IDS.peon, (tx) => tx.query(`update animales set peso_ingreso_kg = 500 where id = $1`, [id])))
-      .rejects.toThrow(/Solo el dueño o el administrador/);
-    await expect(como(IDS.peon, (tx) => tx.query(`update animales set estado = 'vendido' where id = $1`, [id])))
-      .rejects.toThrow(/Solo el dueño o el administrador/);
-    await como(IDS.peon, (tx) => tx.query(`update animales set estado = 'muerto', obs = 'rayo' where id = $1`, [id]));
+    await como(IDS.peon, (tx) => tx.query(`update animales set estado = 'muerto', obs = 'rayo', peso_ingreso_kg = 500 where id = $1`, [id])).catch(() => undefined);
+    const a = await db.transaccion(async (tx) => (await tx.query<{ estado: string; obs: string | null }>(`select estado, obs from animales where id = $1`, [id])).rows[0]);
+    expect(a).toEqual({ estado: 'en_finca', obs: null });
     await como(IDS.admin, (tx) => tx.query(`update animales set peso_ingreso_kg = 310, estado = 'en_finca' where id = $1`, [id]));
   });
 
   it('nadie falsea quién creó un registro ni lo cambia después', async () => {
     const id = await altaAnimal(IDS.dueno, { arete: 'A1' });
-    const mov = await como(IDS.peon, async (tx) => (await tx.query<{ id: string }>(
+    const mov = await como(IDS.admin, async (tx) => (await tx.query<{ id: string }>(
       `insert into movimientos (empresa_id, animal_id, fecha, motivo, creado_por, canal, creado_en)
        values ($1, $2, '2026-11-02', 'traslado', $3, 'app', '2020-01-01') returning id`, [IDS.biv, id, IDS.dueno])).rows[0].id);
     await como(IDS.dueno, (tx) => tx.query(
       `update movimientos set creado_por = $2, canal = 'whatsapp', fecha = '2026-11-03' where id = $1`, [mov, IDS.admin]));
     const f = await db.transaccion(async (tx) => (await tx.query<{ creado_por: string; canal: string; creado_en: string; fecha: string }>(
       `select creado_por, canal, creado_en, fecha from movimientos where id = $1`, [mov])).rows[0]);
-    expect(f).toMatchObject({ creado_por: IDS.peon, canal: 'prueba', fecha: '2026-11-03' });
+    expect(f).toMatchObject({ creado_por: IDS.admin, canal: 'prueba', fecha: '2026-11-03' });
     expect(f.creado_en.startsWith('2020')).toBe(false);
   });
 

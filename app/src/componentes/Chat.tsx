@@ -202,7 +202,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
           <span className="suave"> · {PUESTO[finca.rol] ?? finca.rol}</span>
         </div>
         <button type="button" className="campana" aria-label="Documentos" onClick={() => setCatalogo({})}>📁</button>
-        {cola && finca.rol !== 'contador' && <button type="button" className="campana" aria-label="Manga" onClick={() => setManga(true)}>⚖️</button>}
+        {cola && (finca.rol === 'dueno' || finca.rol === 'administrador') && <button type="button" className="campana" aria-label="Manga" onClick={() => setManga(true)}>⚖️</button>}
         <Avisos empresaId={finca.empresaId} />
         <nav className="chat-menu">
           <button type="button" className="enlace" onClick={() => setVerConversaciones(true)}>Conversaciones</button>

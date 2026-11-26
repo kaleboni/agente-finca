@@ -22,7 +22,7 @@ describe('gastos', () => {
   it('gasto por zona se reparte solo entre los que están ahí', async () => {
     for (const arete of ['T1', 'T2', 'T3']) await sembrarAnimal(db, { arete, zona: 'Bajo 1', fecha: '2026-11-01' });
     await sembrarAnimal(db, { arete: 'OTRO', zona: 'Bajo 2', fecha: '2026-11-01' });
-    await llamar('peon', 'registrar_muerte', { arete: 'T3', fecha: '2026-12-19' });
+    await llamar('admin', 'registrar_muerte', { arete: 'T3', fecha: '2026-12-19' });
     const r = await llamar('admin', 'registrar_gasto', { fecha: HOY, categoria: 'veterinario', monto: 1000, asignacion: 'zona', zona: 'Bajo 1' });
     expect(r.error).toBe(false);
     expect(r.datos.reparto).toEqual({ animales: 2, porAnimal: 500 });
@@ -131,7 +131,7 @@ describe('ventas', () => {
 
   it('no se vende un animal que no está en finca', async () => {
     await sembrarAnimal(db, { arete: 'T1', zona: 'Bajo 1' });
-    await llamar('peon', 'registrar_muerte', { arete: 'T1', fecha: '2026-12-01' });
+    await llamar('admin', 'registrar_muerte', { arete: 'T1', fecha: '2026-12-01' });
     const r = await llamar('admin', 'crear_lote_venta', { fecha: '2026-12-15', subasta: 'Cañas', comisionPct: 3.5, animales: [{ arete: 'T1', pesoKg: 320, precioKg: 1400 }] });
     expect(r.error).toBe(true);
     expect(r.texto).toMatch(/T1 no está en finca/);
