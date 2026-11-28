@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Guía del agente de la finca</title>
+<style>
+  @page { size: letter; margin: 14mm 14mm 14mm 14mm; }
+  :root { --verde: #2F5D3A; --verde-claro: #E3EBDF; --crema: #F3EFE6; --tinta: #1F2420; --suave: #5E655F; --borde: #D8D1C2; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; color: var(--tinta); font-size: 10.5pt; line-height: 1.4; }
+  h1 { color: var(--verde); font-size: 26pt; margin: 0 0 4pt; line-height: 1.1; }
+  h2 { color: var(--verde); font-size: 15pt; margin: 0 0 8pt; padding-bottom: 4pt; border-bottom: 2px solid var(--verde-claro); }
+  h3 { font-size: 11pt; margin: 0 0 4pt; }
+  p { margin: 0 0 6pt; }
+  .pagina { page-break-after: always; }
+  .pagina:last-child { page-break-after: auto; }
+  .portada { background: var(--crema); border-radius: 14px; padding: 22pt 22pt 18pt; margin-bottom: 14pt; }
+  .sub { color: var(--suave); font-size: 12pt; margin: 0; }
+  .pasos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8pt; margin: 10pt 0 14pt; }
+  .paso { border: 1px solid var(--borde); border-radius: 10px; padding: 9pt; background: #fff; }
+  .num { display: inline-grid; place-items: center; width: 20pt; height: 20pt; border-radius: 50%; background: var(--verde); color: #fff; font-weight: 700; margin-bottom: 4pt; }
+  .chat { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: 10pt; display: flex; flex-direction: column; gap: 6pt; }
+  .burbuja { max-width: 82%; padding: 6pt 9pt; border-radius: 12px; font-size: 10pt; }
+  .yo { align-self: flex-end; background: var(--verde); color: #fff; border-bottom-right-radius: 3px; }
+  .agente { align-self: flex-start; background: var(--crema); border-bottom-left-radius: 3px; }
+  .tarjeta { align-self: flex-start; border: 2px solid var(--verde); border-radius: 10px; padding: 7pt 9pt; background: #fff; font-size: 9.5pt; width: 72%; }
+  .tarjeta table { width: 100%; border-collapse: collapse; margin: 3pt 0 6pt; }
+  .tarjeta td { padding: 1.5pt 0; border-bottom: 1px dashed var(--borde); }
+  .tarjeta td:last-child { text-align: right; font-weight: 600; }
+  .botones { display: flex; gap: 6pt; }
+  .btn { flex: 1; text-align: center; border-radius: 7px; padding: 3pt 0; font-weight: 600; font-size: 9pt; }
+  .btn.si { background: var(--verde); color: #fff; }
+  .btn.no { border: 1px solid var(--verde); color: var(--verde); }
+  .actividad { color: var(--suave); font-size: 9pt; }
+  .grupos { display: grid; grid-template-columns: 1fr 1fr; gap: 9pt; }
+  .grupo { border: 1px solid var(--borde); border-radius: 10px; padding: 9pt 10pt; break-inside: avoid; background: #fff; }
+  .grupo h3 { color: var(--verde); display: flex; align-items: center; gap: 5pt; }
+  .grupo ul { margin: 0; padding-left: 13pt; }
+  .grupo li { margin-bottom: 3pt; }
+  .dice { color: var(--suave); font-style: italic; }
+  .dice::before { content: "«"; } .dice::after { content: "»"; }
+  .nota { background: var(--verde-claro); border-radius: 8px; padding: 7pt 9pt; font-size: 9.5pt; margin-top: 8pt; }
+  table.puestos { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  table.puestos th { background: var(--verde); color: #fff; text-align: left; padding: 5pt 6pt; }
+  table.puestos td { padding: 5pt 6pt; border-bottom: 1px solid var(--borde); vertical-align: top; }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 12pt; align-items: start; }
+  .consejos li { margin-bottom: 4pt; }
+  .pie { color: var(--suave); font-size: 8.5pt; text-align: center; margin-top: 12pt; }
+</style>
+</head>
+<body>
+
+<!-- Página 1 -->
+<section class="pagina">
+  <div class="portada">
+    <h1>El agente de la finca</h1>
+    <p class="sub">Cómo usarlo: se le escribe como en WhatsApp y él lleva el ganado, los potreros, el estabulado, los gastos, las ventas y la planilla.</p>
+  </div>
+
+  <h2>Empezar</h2>
+  <div class="pasos">
+    <div class="paso"><span class="num">1</span><h3>Entrar</h3><p>Abra el enlace que le manda Kalid y entre con su correo y clave.</p></div>
+    <div class="paso"><span class="num">2</span><h3>Dejarla en el teléfono</h3><p>En el menú del navegador, toque <b>«Agregar a pantalla de inicio»</b>. Queda como una app más.</p></div>
+    <div class="paso"><span class="num">3</span><h3>Escribirle</h3><p>Escriba normal, como le hablaría a una persona. También puede dictar con el micrófono del teclado.</p></div>
+  </div>
+
+  <div class="dos">
+    <div>
+      <h2>Así funciona</h2>
+      <p>Usted le dice qué pasó o qué quiere saber. El agente busca los datos de la finca y le responde con números reales: <b>nunca inventa un número</b>; todo cálculo lo hace el sistema.</p>
+      <p>Antes de guardar cualquier cosa, le muestra una <b>tarjeta para confirmar</b>. Si algo está mal, toque <b>Corregir</b> y dígale qué cambiar.</p>
+      <p>Arriba tiene: <b>📁</b> sus documentos, <b>🔔</b> los avisos de la finca y, en el menú, sus conversaciones.</p>
+    </div>
+    <div class="chat">
+      <div class="burbuja yo">Pasé D09 y D11 a Panamá Adentro hoy</div>
+      <div class="actividad">· preparando el movimiento…</div>
+      <div class="tarjeta">
+        <b>¿Lo guardo? mover animales</b>
+        <table>
+          <tr><td>Aretes</td><td>D09, D11</td></tr>
+          <tr><td>Zona</td><td>Panamá Adentro</td></tr>
+          <tr><td>Fecha</td><td>24/11/2026</td></tr>
+        </table>
+        <div class="botones"><span class="btn si">Confirmar</span><span class="btn no">Corregir</span></div>
+      </div>
+      <div class="burbuja agente">Listo: D09 y D11 quedaron en Panamá Adentro. Ahora hay 14 cabezas ahí.</div>
+    </div>
+  </div>
+
+  <div class="nota"><b>Con fotos:</b> toque 📎 y mande la foto de la factura de la subasta o de lo que anotaron en la libreta. El agente la lee, arma la tabla, marca lo que no se entiende con «¿?» y usted confirma.</div>
+</section>
+
+<!-- Página 2 -->
+<section class="pagina">
+  <h2>Todo lo que le puede pedir</h2>
+  <div class="grupos">
+    <div class="grupo">
+      <h3>🐂 Ganado</h3>
+      <ul>
+        <li>Registrar una compra (mejor con la foto de la factura) <span class="dice">Compré 12 novillos en Cañas, le mando la factura</span></li>
+        <li>Mover animales de zona <span class="dice">Pasé el lote del estabulado a Panamá</span></li>
+        <li>Registrar una pesa <span class="dice">Pesa de Bajo 1: D09 412, D11 398…</span></li>
+        <li>Registrar una muerte <span class="dice">Se murió D16 ayer en Bajo 2, picadura</span></li>
+        <li>Buscar un animal y ver su historia <span class="dice">¿Cómo va D09?</span></li>
+        <li>Ganado por zona y resumen de pesas <span class="dice">¿Cuántos hay en cada potrero?</span></li>
+      </ul>
+    </div>
+    <div class="grupo">
+      <h3>🌱 Potreros</h3>
+      <ul>
+        <li>Cómo está cada zona: ocupada o en descanso, y cuántos días <span class="dice">¿Qué potreros están listos?</span></li>
+        <li>Aviso cuando un potrero cumplió su descanso y cuando conviene rotar</li>
+        <li>Crear una zona nueva <span class="dice">Cree el potrero La Quebrada, 4 hectáreas</span></li>
+      </ul>
+    </div>
+    <div class="grupo">
+      <h3>🌾 Estabulado e insumos</h3>
+      <ul>
+        <li>Entradas de insumos <span class="dice">Llegaron 300 pacas a ₡3.500</span></li>
+        <li>La receta del mixer (se descuenta sola cada día) <span class="dice">Desde hoy el mixer lleva 2 pacas y 1 saco de coquito</span></li>
+        <li>Si un día no se dio <span class="dice">Hoy no se dio el mixer</span></li>
+        <li>Cuánto queda y para cuántos días <span class="dice">¿Cuántas pacas quedan?</span></li>
+        <li>Costo por cabeza por día <span class="dice">¿Cuánto me cuesta cada animal en el estabulado?</span></li>
+        <li>Conteo físico <span class="dice">Conté 180 pacas en la bodega</span></li>
+      </ul>
+    </div>
+    <div class="grupo">
+      <h3>💰 Plata y ventas</h3>
+      <ul>
+        <li>Gastos, generales, por zona o por animal <span class="dice">Pagué ₡45.000 de veterinario para D09 y D11</span></li>
+        <li>Precio de mercado y cuánto vale el hato <span class="dice">Hoy el kilo en Cañas está a ₡1.600</span></li>
+        <li>Rentabilidad y precio mínimo para no perder</li>
+        <li>Armar un lote para la subasta, con el texto listo para WhatsApp <span class="dice">Mando D09, D11 y D14 a la subasta del jueves</span></li>
+        <li>La liquidación de la subasta (con su foto) e historial de ventas</li>
+      </ul>
+    </div>
+    <div class="grupo">
+      <h3>📁 Documentos</h3>
+      <ul>
+        <li>Toda factura o foto queda en el catálogo 📁: Documentos, Fotos, Generados y Recibidos</li>
+        <li>Desde ahí: ver, descargar, compartir por WhatsApp o mandárselo a alguien de la finca</li>
+        <li>Los Excel de la app vieja <span class="dice">Páseme el Excel de ventas</span> (ingreso, gastos, ventas, salidas, defunciones o todo)</li>
+        <li>PDF <span class="dice">Hágame el PDF de la compra F-100</span> · <span class="dice">el estado de la finca</span> · <span class="dice">el inventario</span></li>
+      </ul>
+    </div>
+    <div class="grupo">
+      <h3>👷 Planilla</h3>
+      <ul>
+        <li>Registrar empleados y cambiarles el salario</li>
+        <li>Preparar la planilla con los totales del periodo <span class="dice">Quincena: Juan 12 días y 4 horas extra, Pedro 15 días</span></li>
+        <li>Aprobarla y sacar el PDF o Excel</li>
+        <li>Estimar una liquidación <span class="dice">¿Cuánto le toca a Pedro si se va el 30?</span></li>
+        <li>Todo con CCSS e INS; siempre es un <b>estimado</b>: revíselo con el contador</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- Página 3 -->
+<section class="pagina">
+  <div class="dos">
+    <div>
+      <h2>🔔 Avisos y recordatorios</h2>
+      <p>Llegan solos a la campana (y al teléfono si da permiso de notificaciones):</p>
+      <ul class="consejos">
+        <li>Toca pesar una zona (cada 15 días).</li>
+        <li>Un insumo se está acabando.</li>
+        <li>Un potrero está listo o conviene rotar.</li>
+        <li>Animales con más de 90 días, en pérdida o sin precio actualizado.</li>
+        <li>El estabulado cuesta más de lo que engordan.</li>
+        <li>Resumen de la semana, los lunes.</li>
+        <li>Día de pago de la planilla y de la CCSS.</li>
+      </ul>
+      <p>También puede preguntar <span class="dice">¿Qué hay pendiente?</span> o <span class="dice">¿Cómo está la finca?</span></p>
+    </div>
+    <div>
+      <h2>✏️ Corregir</h2>
+      <p>Cualquier registro se puede editar o borrar: <span class="dice">La pesa de D09 era 420, no 412</span>. El sistema guarda quién cambió qué y cuándo; el dueño lo ve con <span class="dice">¿Qué se cambió esta semana?</span></p>
+      <h2 style="margin-top:12pt">💬 Conversaciones</h2>
+      <p>Cada persona tiene sus conversaciones privadas: nadie lee el chat de otro. Con <b>Nueva conversación</b> empieza otra; con <b>Conversaciones</b> vuelve a una anterior.</p>
+    </div>
+  </div>
+
+  <h2 style="margin-top:12pt">Quién ve qué</h2>
+  <table class="puestos">
+    <tr><th>Puesto</th><th>Ve</th><th>Hace</th></tr>
+    <tr><td><b>Dueño</b></td><td>Todo, incluido el consumo de IA</td><td>Todo; decide quién entra y si el administrador ve la planilla</td></tr>
+    <tr><td><b>Administrador</b></td><td>Ganado, potreros, insumos, gastos y ventas; la planilla solo si el dueño se la activa</td><td>Compras, movimientos, pesas, insumos, gastos</td></tr>
+    <tr><td><b>Contador</b></td><td>Gastos, ventas, planilla y documentos</td><td>Prepara y revisa la planilla</td></tr>
+    <tr><td><b>Peón</b></td><td>Dónde está el ganado, pesas e insumos; <b>ningún monto</b></td><td><b>Solo mira</b>: lo que haya que anotar se lo pasa al dueño</td></tr>
+  </table>
+
+  <h2 style="margin-top:14pt">Consejos</h2>
+  <ul class="consejos">
+    <li>Una cosa por mensaje sale mejor que muchas juntas.</li>
+    <li>Puede decir «hoy» o «ayer»; si falta un dato (arete, zona, fecha), el agente se lo pregunta.</li>
+    <li>El peón solo mira; usted anota lo que él le pase, escrito o con una foto de la libreta.</li>
+    <li>Lea la tarjeta antes de confirmar: lo que confirma es lo que queda guardado.</li>
+    <li>Para pesar en la manga sin señal, toque ⚖️: la pesa queda en el teléfono y se manda sola cuando vuelve la señal.</li>
+  </ul>
+  <p class="pie">Dudas o algo que no funcione: escríbale a Kalid.</p>
+</section>
+</body>
+</html>
