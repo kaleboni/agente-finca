@@ -66,7 +66,7 @@ pres.addSection({ title: 'Portada' });
 let s = pres.addSlide({ masterName: 'PORTADA', sectionTitle: 'Portada' });
 s.addText('Un mandador que lleva las cuentas', { placeholder: 'title' });
 s.addText('El agente de la finca: su finca en un chat, y cada cabeza con su costo y su ganancia al día', { placeholder: 'body' });
-txt(s, 'Primer cliente: finca BIV · Noviembre 2026', { x: M, y: 6.5, w: 8, h: 0.4, fontSize: 14, color: C.accent3, objectName: 'Pie portada' });
+txt(s, 'Noviembre 2026 · Las cifras son de una finca de ejemplo', { x: M, y: 6.5, w: 8, h: 0.4, fontSize: 14, color: C.accent3, objectName: 'Pie portada' });
 s.addNotes('Idea en una frase: un mandador que lleva las cuentas. Esta presentación sigue el método de Juan Guerrero: primero el problema, después el insight y al final cómo se construye.');
 
 // 2 · El problema: el 2 %
@@ -76,11 +76,11 @@ s.addText('El engorde vive de un margen que no se ve', { placeholder: 'title' })
 tarjeta(s, M, 1.6, 5.4, 4.9, 'Tarjeta cifra', C.text2);
 txt(s, '2 %', { x: M + 0.4, y: 1.9, w: 4.6, h: 1.9, fontSize: 110, bold: true, color: C.background1, fontFace: 'Cambria', objectName: 'Cifra 2%' });
 txt(s, 'de ganancia neta sobre lo vendido', { x: M + 0.4, y: 3.9, w: 4.6, h: 0.5, fontSize: 20, color: C.accent6, objectName: 'Cifra etiqueta' });
-txt(s, 'Finca BIV, respaldo de junio 2026', { x: M + 0.4, y: 5.8, w: 4.6, h: 0.4, fontSize: 12, color: C.accent3, objectName: 'Cifra fuente' });
+txt(s, 'Finca de ejemplo con números típicos', { x: M + 0.4, y: 5.8, w: 4.6, h: 0.4, fontSize: 12, color: C.accent3, objectName: 'Cifra fuente' });
 const filas = [
-  ['82', 'ventas registradas'],
-  ['₡24 067 150', 'vendidos en subasta'],
-  ['₡477 457', 'de ganancia neta en total'],
+  ['60', 'animales vendidos en un año'],
+  ['₡30 000 000', 'vendidos en subasta'],
+  ['₡600 000', 'de ganancia neta en total'],
 ];
 filas.forEach(([n, et], i) => {
   const y = 1.75 + i * 1.25;
@@ -89,7 +89,7 @@ filas.forEach(([n, et], i) => {
 });
 txt(s, 'Un animal que come de más, un potrero mal rotado o una comisión mal sacada se comen esa ganancia. Y el finquero se entera cuando la liquidación de la subasta ya llegó.',
   { x: 6.6, y: 5.5, w: 6.1, h: 1.1, fontSize: 16, objectName: 'Consecuencia' });
-s.addNotes('82 ventas por 24 millones dejaron 477 mil de ganancia: 1,98 %. Con ese margen, cualquier error de costo se come la ganancia.');
+s.addNotes('Ejemplo ficticio: 60 animales vendidos por 30 millones dejan 600 mil de ganancia, el 2 %. Con ese margen, cualquier error de costo se come la ganancia.');
 
 // 3 · Cómo se lleva hoy
 s = pres.addSlide({ masterName: 'CONTENIDO', sectionTitle: 'El problema' });
@@ -130,12 +130,12 @@ const burbuja = (x, y, w, h, t, mia, n) => {
   s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.12, fill: { color: mia ? C.accent6 : C.background1 }, line: { color: mia ? C.accent6 : C.background1 }, objectName: `Burbuja ${n}` });
   txt(s, t, { x: x + 0.12, y: y + 0.08, w: w - 0.24, h: h - 0.16, fontSize: 12, valign: 'middle', objectName: `Burbuja ${n} texto` });
 };
-burbuja(M + 1.05, 1.95, 2.85, 0.75, 'Compré 6 en Montecillos de Upala (foto de la factura)', true, 1);
-burbuja(M + 0.3, 2.9, 3.5, 1.55, '¿Lo guardo? Compra de 6 animales\n248 · 544 · 570 · 773 · 805 · 826\nTotal ₡963 418 (flete incluido)', false, 2);
+burbuja(M + 1.05, 1.95, 2.85, 0.75, 'Compré 5 novillos en la subasta (foto de la factura)', true, 1);
+burbuja(M + 0.3, 2.9, 3.5, 1.55, '¿Lo guardo? Compra de 5 animales\n101 · 102 · 103 · 104 · 105\nTotal ₡1 250 000 (flete incluido)', false, 2);
 s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: M + 0.45, y: 4.6, w: 1.6, h: 0.42, rectRadius: 0.1, fill: { color: C.accent1 }, line: { color: C.accent1 }, objectName: 'Botón confirmar' });
 txt(s, 'Confirmar', { x: M + 0.45, y: 4.6, w: 1.6, h: 0.42, fontSize: 12, bold: true, color: C.background1, align: 'center', valign: 'middle', objectName: 'Botón confirmar texto' });
 burbuja(M + 1.05, 5.25, 2.85, 0.5, '¿Cómo está la finca?', true, 3);
-burbuja(M + 0.3, 5.9, 3.5, 0.75, '46 animales · ₡8,6 M invertidos · ganancia neta ₡477 457', false, 4);
+burbuja(M + 0.3, 5.9, 3.5, 0.75, '40 animales · ₡12 M invertidos · ganancia neta ₡600 000', false, 4);
 // a la derecha: tres puntos
 const como = [
   ['Una línea y una foto', 'El agente lee la factura y arma la compra completa.'],
@@ -148,7 +148,7 @@ como.forEach(([t, d], i) => {
   txt(s, t, { x: 6.55, y: y - 0.05, w: 6.2, h: 0.5, fontSize: 22, bold: true, color: C.text2, fontFace: 'Cambria', objectName: `Punto ${i + 1} título` });
   txt(s, d, { x: 6.55, y: y + 0.5, w: 6.2, h: 0.8, fontSize: 16, objectName: `Punto ${i + 1} texto` });
 });
-s.addNotes('Datos reales de BIV: la compra del 15/05 en Montecillos de Upala y el resumen de junio.');
+s.addNotes('Conversación de ejemplo con datos ficticios.');
 
 // 6 · Tesis de diseño
 pres.addSection({ title: 'Cómo se construye' });
@@ -199,7 +199,7 @@ s = pres.addSlide({ masterName: 'CONTENIDO', sectionTitle: 'Cómo se construye' 
 s.addText('La fase 1 ya está construida y probada', { placeholder: 'title' });
 const hechos = [
   ['520', 'pruebas automáticas', 'Sistema de la finca, app y agente'],
-  ['₡174', 'de diferencia', 'Al pasar 82 ventas de la app vieja: solo redondeo de comisión'],
+  ['100 %', 'cuadra con la app vieja', 'Animales, kilos, inversión, gastos y ventas coinciden al pasar los datos'],
   ['0', 'pesas perdidas', 'La manga guarda sin señal y manda sola, sin duplicar'],
 ];
 hechos.forEach(([n, t, d], i) => {
@@ -211,7 +211,7 @@ hechos.forEach(([n, t, d], i) => {
 });
 txt(s, 'Falta para probarlo de verdad: el servidor en internet, la llave de la IA y evaluaciones del agente con conversaciones reales.',
   { x: M, y: 5.5, w: W - 2 * M, h: 0.9, fontSize: 18, color: C.text1, objectName: 'Falta' });
-s.addNotes('384 pruebas del servidor, 88 de la app y 48 del agente. La migración de BIV cuadra en conteos, kilos, inversión, gastos y ventas.');
+s.addNotes('384 pruebas del servidor, 88 de la app y 48 del agente. Al pasar los datos de la app vieja todo cuadra; la única diferencia es de redondeo en la comisión.');
 
 // 9 · Sección: lo que hay que validar
 pres.addSection({ title: 'Lo que sigue' });
