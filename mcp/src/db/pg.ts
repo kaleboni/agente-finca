@@ -3,9 +3,11 @@ import type { Db, Tx } from '../tipos.js';
 import { lectores } from './tipos-pg.js';
 
 /** Postgres de verdad (Supabase). Cada transacción usa un cliente del pool. */
-export function crearDbPg(url: string): Db {
+export function crearDbPg(url: string, max = Number(process.env.PG_POOL_MAX ?? 10)): Db {
+  // En Vercel cada instancia abre su propio pool: PG_POOL_MAX bajo (2-3) y el pooler de Supabase en modo transaction.
   const pool = new pg.Pool({
     connectionString: url,
+    max,
     types: {
       getTypeParser: ((oid: number, formato?: 'text' | 'binary') =>
         lectores[oid] ?? pg.types.getTypeParser(oid, formato)) as typeof pg.types.getTypeParser,

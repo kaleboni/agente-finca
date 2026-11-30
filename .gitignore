@@ -5,3 +5,4 @@ dist
 .eve
 .output
 .env.local
+.vercel

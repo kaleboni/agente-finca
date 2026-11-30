@@ -1,0 +1,6 @@
+# Nunca subir secretos ni datos locales a Vercel (vercel deploy desde la PC sube la carpeta).
+.env
+.env.*
+!.env.ejemplo
+../.datos-dev
+test
