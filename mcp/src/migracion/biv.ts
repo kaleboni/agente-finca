@@ -1,3 +1,4 @@
+import { TOPE_IA_POR_DEFECTO } from '../dominio/alta-finca.js';
 import { redondear2 } from '../calculos/numeros.js';
 import { cargarLotes } from '../dominio/ventas.js';
 import { ErrorFinca } from '../errores.js';
@@ -250,7 +251,7 @@ export async function empresaParaMigrar(tx: Tx, o: { empresa?: string; crear?: s
   } else if (o.crear) {
     const ya = (await tx.query<{ id: string }>(`select id from empresas where lower(trim(nombre)) = lower(trim($1))`, [o.crear])).rows[0];
     if (ya) throw new ErrorFinca(`Ya existe una finca llamada ${o.crear} (${ya.id}). Para migrar en esa, use --empresa ${ya.id}.`);
-    id = (await tx.query<{ id: string }>(`insert into empresas (nombre, region) values ($1, $2) returning id`, [o.crear, o.region ?? 'zona_norte'])).rows[0].id;
+    id = (await tx.query<{ id: string }>(`insert into empresas (nombre, region, tope_ia_usd) values ($1, $2, $3) returning id`, [o.crear, o.region ?? 'zona_norte', TOPE_IA_POR_DEFECTO])).rows[0].id;
   } else throw new ErrorFinca('Diga en qué finca: --empresa <id> o --crear "Nombre".');
   if (o.dueno) {
     const u = (await tx.query<{ id: string }>(`select id from auth.users where lower(email) = lower(trim($1))`, [o.dueno])).rows[0];

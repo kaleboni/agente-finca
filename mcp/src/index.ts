@@ -22,6 +22,8 @@ if (problemas.length) {
 }
 
 const puerto = Number(process.env.PORT ?? 3100);
+// Solo dentro del servidor: la app llega por Caddy (/api) y el agente por 127.0.0.1. HOST=0.0.0.0 solo si hace falta.
+const host = process.env.HOST?.trim() || '127.0.0.1';
 const db = process.env.DATABASE_URL
   ? crearDbPg(process.env.DATABASE_URL)
   : await crearDbPglite(process.env.DB_LOCAL ?? DB_LOCAL_POR_DEFECTO);
@@ -36,6 +38,6 @@ const devLogin = process.env.DEV_LOGIN === '1' && !process.env.DATABASE_URL && p
   ? { secreto: process.env.JWT_SECRET }
   : undefined;
 
-crearApp({ db, verificar, devLogin, tareasSecreto: process.env.TAREAS_SECRETO, almacen: crearAlmacen(process.env) }).listen(puerto, () => {
-  console.log(`MCP de la finca escuchando en http://localhost:${puerto}/mcp (${process.env.DATABASE_URL ? 'Postgres' : 'base local de desarrollo'})`);
+crearApp({ db, verificar, devLogin, tareasSecreto: process.env.TAREAS_SECRETO, almacen: crearAlmacen(process.env) }).listen(puerto, host, () => {
+  console.log(`MCP de la finca escuchando en http://${host}:${puerto}/mcp (${process.env.DATABASE_URL ? 'Postgres' : 'base local de desarrollo'})`);
 });

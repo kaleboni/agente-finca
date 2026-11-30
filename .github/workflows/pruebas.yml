@@ -1,0 +1,46 @@
+# Corre las pruebas, los tipos y las construcciones de las tres partes en cada cambio.
+# No usa secretos: el MCP se prueba con su base local (PGlite) y el agente sin llamar a Claude.
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [mcp, agente, app]
+    defaults:
+      run:
+        working-directory: ${{ matrix.parte }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ${{ matrix.parte }}/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Pruebas
+        run: npx vitest run
+      - name: Tipos
+        if: matrix.parte != 'app'
+        run: npx tsc --noEmit
+      - name: Construir el agente
+        if: matrix.parte == 'agente'
+        run: npx eve build
+      - name: Construir la app
+        if: matrix.parte == 'app'
+        run: npm run build

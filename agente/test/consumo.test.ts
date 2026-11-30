@@ -57,14 +57,14 @@ describe('modelo según el consumo del mes', () => {
 
   it('en aviso, el modelo base', async () => {
     nivel = 'aviso';
-    expect(modeloPara(await nivelDeEmpresa(BIV))).toBe('claude-opus-5-5');
+    expect(modeloPara(await nivelDeEmpresa(BIV))).toBe('claude-sonnet-5-5');
   });
 
   it('si el MCP no responde, el modelo base', async () => {
     expect(await nivelDeEmpresa('00000000-0000-0000-0000-0000000000e9')).toBe('normal');
     const antes = process.env.MCP_URL;
     process.env.MCP_URL = 'http://127.0.0.1:9';
-    expect(modeloPara(await nivelDeEmpresa(BIV))).toBe('claude-opus-5-5');
+    expect(modeloPara(await nivelDeEmpresa(BIV))).toBe('claude-sonnet-5-5');
     process.env.MCP_URL = antes;
   });
 });

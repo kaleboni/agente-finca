@@ -23,7 +23,13 @@ fi
 
 paso "Paquetes del sistema"
 apt-get update -y
-apt-get install -y curl ca-certificates gnupg debian-keyring debian-archive-keyring apt-transport-https openssl
+apt-get install -y curl ca-certificates gnupg debian-keyring debian-archive-keyring apt-transport-https openssl unattended-upgrades
+# Parches de seguridad de Debian solos, todos los días (sin reiniciar el servidor por su cuenta).
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<APT
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT
+systemctl enable --now unattended-upgrades
 
 if ! command -v node >/dev/null || [[ "$(node -v)" != v26.* ]]; then
   curl -fsSL https://deb.nodesource.com/setup_26.x | bash -
@@ -105,7 +111,7 @@ sed "s/finca.ejemplo.com/$DOMINIO/" "$RAIZ/despliegue/Caddyfile" > /etc/caddy/Ca
 caddy validate --config /etc/caddy/Caddyfile
 systemctl reload caddy || systemctl restart caddy
 
-paso "Respaldo diario de la base (fuera de Supabase, 14 días)"
+paso "Respaldo diario de la base y las conversaciones (14 días aquí; copia en Cloud Storage si hay RESPALDO_GCS)"
 install -d -o finca -g finca -m 700 /var/backups/finca
 install -o root -g root -m 755 "$RAIZ/despliegue/respaldo.sh" /usr/local/bin/finca-respaldo
 cat > /etc/cron.d/finca-respaldo <<CRON
@@ -118,5 +124,8 @@ paso "Revisión"
 sleep 5
 curl -fsS http://127.0.0.1:3100/salud >/dev/null && echo "MCP: bien" || echo "MCP: NO responde (journalctl -u finca-mcp -n 50)"
 curl -fsS -o /dev/null http://127.0.0.1:2000/eve/v1/health && echo "Agente: bien" || echo "Agente: revisar (journalctl -u finca-agente -n 50)"
+grep -qE '^RESPALDO_GCS=.+' "$RAIZ/mcp/.env" && echo "Respaldo fuera del servidor: $(grep -E '^RESPALDO_GCS=' "$RAIZ/mcp/.env" | cut -d= -f2-)" \
+  || echo "Aviso: falta RESPALDO_GCS en mcp/.env; el respaldo queda solo en este disco (ver LEAME.md, paso 1)."
+
 echo
 echo "Listo. Abra https://$DOMINIO en el teléfono."
