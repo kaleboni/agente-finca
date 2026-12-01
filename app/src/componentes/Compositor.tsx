@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { aDataUrl, subirDocumento } from '../documentos/api.js';
 import { reducirImagen } from '../documentos/reducir.js';
 import { tokenVigente } from '../sesion.js';
+import { Icono } from './Iconos.js';
 
 export type ParteMensaje = { type: 'text'; text: string } | { type: 'file'; data: string; mediaType: string; filename: string };
 
@@ -40,6 +41,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
   const [mandando, setMandando] = useState(false);
   const camara = useRef<HTMLInputElement>(null);
   const archivo = useRef<HTMLInputElement>(null);
+  const campo = useRef<HTMLTextAreaElement>(null);
 
   const agregar = (lista: FileList | null) => {
     if (!lista?.length) return;
@@ -95,6 +97,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
         return;
       }
       setTexto('');
+      if (campo.current) campo.current.style.height = '';
       setAdjuntos([]);
       for (const d of yaSubidos) onQuitarYaSubido?.(d.id);
     } finally {
@@ -119,7 +122,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
         <ul className="fichas">
           {yaSubidos.map((d) => (
             <li key={d.id} className="ficha">
-              <span aria-hidden="true">📁 </span><span className="nombre-ficha">{d.nombre}</span>
+              <Icono nombre="carpeta" tam={16} /><span className="nombre-ficha">{d.nombre}</span>
               <button type="button" className="quitar" aria-label={`Quitar ${d.nombre}`} onClick={() => onQuitarYaSubido?.(d.id)}>✕</button>
             </li>
           ))}
@@ -129,7 +132,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
         <ul className="fichas">
           {adjuntos.map((a) => (
             <li key={a.clave} className={`ficha ${a.estado}`}>
-              <span aria-hidden="true">{a.archivo.type.startsWith('image/') ? '🖼' : '📄'} </span>
+              <Icono nombre={a.archivo.type.startsWith('image/') ? 'hoja' : 'carpeta'} tam={16} />
               <span className="nombre-ficha">{a.archivo.name}</span>
               {a.estado === 'subiendo' && <span className="suave"> · subiendo…</span>}
               {a.error && <span className="error"> {a.error}</span>}
@@ -140,7 +143,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
       )}
       <div className="fila-escribir">
         <div className="adjuntar">
-          <button type="button" className="clip" aria-label="Adjuntar" aria-expanded={menu} onClick={() => setMenu((m) => !m)} disabled={deshabilitado}>📎</button>
+          <button type="button" className="clip" aria-label="Adjuntar" aria-expanded={menu} onClick={() => setMenu((m) => !m)} disabled={deshabilitado}><Icono nombre="clip" /></button>
           {menu && (
             <div className="menu-adjuntar">
               <button type="button" onClick={() => camara.current?.click()}>Cámara</button>
@@ -153,14 +156,22 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
         <label htmlFor="mensaje" className="oculto">Mensaje</label>
         <textarea
           id="mensaje"
+          ref={campo}
           rows={1}
-          placeholder={deshabilitado ? 'Recuperando la conversación…' : 'Escriba aquí…'}
+          placeholder={deshabilitado ? 'Recuperando la conversación…' : 'Pregunte o cuente qué pasó…'}
           value={texto}
-          onChange={(e) => setTexto(e.target.value)}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            // Crece con el texto hasta un tope (el CSS pone el máximo).
+            e.target.style.height = 'auto';
+            e.target.style.height = `${e.target.scrollHeight}px`;
+          }}
           onKeyDown={teclas}
           disabled={deshabilitado}
         />
-        <button type="submit" className="boton" disabled={deshabilitado || mandando || (!texto.trim() && !adjuntos.length && !yaSubidos.length)}>Mandar</button>
+        <button type="submit" className="enviar" aria-label="Mandar" title="Mandar" disabled={deshabilitado || mandando || (!texto.trim() && !adjuntos.length && !yaSubidos.length)}>
+          {mandando ? <span className="girando" aria-hidden="true" /> : <Icono nombre="enviar" />}
+        </button>
       </div>
     </form>
   );

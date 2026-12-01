@@ -1,0 +1,47 @@
+/** Íconos de trazo, del mismo grosor, en lugar de emojis (que cambian de un teléfono a otro). */
+const TRAZOS = {
+  carpeta: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
+  balanza: <><path d="M12 3v18M5 21h14M6 7h12" /><path d="M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z" /></>,
+  nuevo: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></>,
+  menu: <path d="M4 7h16M4 12h16M4 17h10" />,
+  clip: <path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9" />,
+  enviar: <path d="M12 19V5M5 12l7-7 7 7" />,
+  cerrar: <path d="M6 6l12 12M18 6L6 18" />,
+  charla: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />,
+  salir: <><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 17l-5-5 5-5M5 12h11" /></>,
+  cambiar: <><path d="M4 9h13l-3-3M20 15H7l3 3" /></>,
+  pulso: <path d="M3 12h4l3-7 4 14 3-7h4" />,
+  lista: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4 6h.01M4 12h.01M4 18h.01" /></>,
+  etiqueta: <><path d="M20 13l-7 7-9-9V4h7z" /><circle cx="7.5" cy="7.5" r="1" /></>,
+  moneda: <><circle cx="12" cy="12" r="9" /><path d="M14.5 9a2.5 2 0 0 0-2.5-1.5c-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2a2.5 2 0 0 1-2.5-1.5M12 6v1.5M12 16.5V18" /></>,
+  paca: <><rect x="3" y="7" width="18" height="11" rx="2" /><path d="M8 7v11M16 7v11" /></>,
+  hoja: <><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14z" /><path d="M5 19l7-7" /></>,
+  calendario: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
+  copiar: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h8" /></>,
+  listo: <path d="M5 12l5 5 9-10" />,
+} as const;
+
+export type NombreIcono = keyof typeof TRAZOS;
+
+export function Icono({ nombre, tam = 22 }: { nombre: NombreIcono; tam?: number }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width={tam} height={tam} fill="none" stroke="currentColor"
+      strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="icono">
+      {TRAZOS[nombre]}
+    </svg>
+  );
+}
+
+/** La marca del agente: un brote sobre la línea del potrero. */
+export function MarcaAgente({ tam = 30 }: { tam?: number }) {
+  return (
+    <span className="marca-agente" style={{ width: tam, height: tam }} aria-hidden="true">
+      <svg viewBox="0 0 32 32" width={tam * 0.62} height={tam * 0.62} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 25h24" />
+        <path d="M16 25V14" />
+        <path d="M16 15c0-5 3-8 9-8 0 5-3 8-9 8z" />
+        <path d="M16 18c0-4-2.5-6.5-7-6.5 0 4 2.5 6.5 7 6.5z" />
+      </svg>
+    </span>
+  );
+}

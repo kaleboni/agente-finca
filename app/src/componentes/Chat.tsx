@@ -2,7 +2,10 @@ import { showsActivity } from 'eve/events';
 import { useEveAgent, type EveMessage, type EveToolPart } from 'eve/react';
 import { useEffect, useRef, useState } from 'react';
 import { tokenVigente } from '../sesion.js';
-import { Actividad } from './Actividad.js';
+import { Actividad, estaCorriendo } from './Actividad.js';
+import { Horizonte, momentoDe, saludoDe } from './Horizonte.js';
+import { Icono, MarcaAgente, type NombreIcono } from './Iconos.js';
+import { separarSiguientes } from '../siguientes.js';
 import { Avisos } from './Avisos.js';
 import { guardarConversacion, listaConversaciones, tituloDe, type Conversacion } from '../conversaciones.js';
 import { Catalogo } from './Catalogo.js';
@@ -57,10 +60,25 @@ export function llamadaVisible(p: EveToolPart): { nombre: string; datos: unknown
   return { nombre: p.name, datos: datosDeLlamada(entrada) };
 }
 
-const SUGERENCIAS: Record<string, string[]> = {
-  peon: ['¿Qué hay pendiente hoy?', '¿Cuántas pacas quedan?', '¿Qué potreros están listos?'],
-  otro: ['¿Cómo está la finca?', '¿Qué hay pendiente?', '¿Cuánto cuesta el estabulado por cabeza?'],
+interface Sugerencia { icono: NombreIcono; titulo: string; detalle: string; pregunta: string }
+
+const SUGERENCIAS: Record<string, Sugerencia[]> = {
+  peon: [
+    { icono: 'calendario', titulo: 'Lo de hoy', detalle: 'Qué toca hacer', pregunta: '¿Qué hay pendiente hoy?' },
+    { icono: 'paca', titulo: 'Pacas', detalle: 'Cuántas quedan', pregunta: '¿Cuántas pacas quedan?' },
+    { icono: 'hoja', titulo: 'Potreros', detalle: 'Cuáles están listos', pregunta: '¿Qué potreros están listos?' },
+    { icono: 'balanza', titulo: 'Anotar una pesa', detalle: 'Arete y kilos', pregunta: 'Quiero anotar una pesa' },
+  ],
+  otro: [
+    { icono: 'pulso', titulo: 'Cómo va la finca', detalle: 'Ganado y plata, en corto', pregunta: '¿Cómo está la finca?' },
+    { icono: 'lista', titulo: 'Lo pendiente', detalle: 'Avisos y tareas', pregunta: '¿Qué hay pendiente hoy?' },
+    { icono: 'etiqueta', titulo: 'Para vender', detalle: 'Los animales listos', pregunta: '¿Qué animales conviene vender?' },
+    { icono: 'moneda', titulo: 'Estabulado', detalle: 'Costo por cabeza al día', pregunta: '¿Cuánto cuesta el estabulado por cabeza?' },
+  ],
 };
+
+/** Si el mensaje ya trae texto: la marca del agente va solo junto al texto, no junto a una respuesta que aún no empieza. */
+const conTexto = (m: EveMessage) => m.parts.some((p) => p.type === 'text' && Boolean((p as { text?: string }).text?.trim()));
 
 export default Chat;
 
@@ -85,6 +103,8 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const [cola, setCola] = useState<Cola | null>(null);
   const [avisosManga, setAvisosManga] = useState<string[]>([]);
   const [pendientes, setPendientes] = useState(0);
+  const [menu, setMenu] = useState(false);
+  const [momento] = useState(() => momentoDe());
 
   // Pesas de la manga guardadas sin señal: se mandan al abrir, cada minuto, al volver a la app y cuando vuelve la red.
   const [rechazadas, setRechazadas] = useState<PesaPendiente[]>([]);
@@ -184,7 +204,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
         />
       );
     }
-    if (p.state === 'rejected') return <p key={p.callId ?? i} className="actividad">· no se guardó {nombreLegible(nombre)}</p>;
+    if (p.state === 'rejected') return <p key={p.callId ?? i} className="actividad hecho">No se guardó: {nombreLegible(nombre)}</p>;
     const salida = 'output' in p ? p.output : undefined;
     if (p.state === 'completed' && salida) {
       return <DocumentoChip key={p.callId ?? i} salida={salida} onAbrir={(id) => setCatalogo({ abrirId: id })} />;
@@ -193,25 +213,42 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   });
 
   const sugerencias = SUGERENCIAS[finca.rol === 'peon' ? 'peon' : 'otro'];
+  const puedeManga = Boolean(cola) && (finca.rol === 'dueno' || finca.rol === 'administrador');
+
+  // Los siguientes pasos que propuso el agente en su última respuesta: botones debajo, mientras no esté ocupado.
+  const ultimo = agente.messages.at(-1);
+  const siguientes = !ocupado && ultimo?.role === 'assistant'
+    ? separarSiguientes(ultimo.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n')).siguientes
+    : [];
+  const herramientaCorriendo = ultimo?.role === 'assistant' && ultimo.parts.some((p) => p.type === 'tool' && 'state' in p && estaCorriendo(String(p.state)));
+
+  useEffect(() => {
+    if (!menu) return;
+    const tecla = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') setMenu(false); };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [menu]);
+
+  const delMenu = (accion: () => void) => () => { setMenu(false); accion(); };
 
   return (
     <div className="chat">
       <header className="chat-cabeza">
-        <div>
-          <strong>{finca.nombre}</strong>
-          <span className="suave"> · {PUESTO[finca.rol] ?? finca.rol}</span>
+        <div className="finca-nombre">
+          <MarcaAgente tam={34} />
+          <div>
+            <strong>{finca.nombre}</strong>
+            <span>{PUESTO[finca.rol] ?? finca.rol}</span>
+          </div>
         </div>
-        <button type="button" className="campana" aria-label="Documentos" onClick={() => setCatalogo({})}>📁</button>
-        {cola && (finca.rol === 'dueno' || finca.rol === 'administrador') && <button type="button" className="campana" aria-label="Manga" onClick={() => setManga(true)}>⚖️</button>}
-        <Avisos empresaId={finca.empresaId} />
-        <nav className="chat-menu">
-          <button type="button" className="enlace" onClick={() => setVerConversaciones(true)}>Conversaciones</button>
-          <button type="button" className="enlace" onClick={nuevaConversacion}>Nueva conversación</button>
-          {puedeCambiar && <button type="button" className="enlace" onClick={onCambiarFinca}>Cambiar finca</button>}
-          <button type="button" className="enlace" onClick={onSalir}>Salir</button>
-        </nav>
+        <div className="chat-iconos">
+          {puedeManga && <button type="button" className="boton-icono" aria-label="Manga" title="Manga" onClick={() => setManga(true)}><Icono nombre="balanza" /></button>}
+          <Avisos empresaId={finca.empresaId} />
+          <button type="button" className="boton-icono" aria-label="Nueva conversación" title="Nueva conversación" onClick={nuevaConversacion}><Icono nombre="nuevo" /></button>
+          <button type="button" className="boton-icono" aria-label="Menú" aria-expanded={menu} onClick={() => setMenu(true)}><Icono nombre="menu" /></button>
+        </div>
       </header>
-      <Consumo empresaId={finca.empresaId} rol={finca.rol} />
+      <Consumo empresaId={finca.empresaId} rol={finca.rol} soloAlerta />
       {cola && <PesasRechazadas cola={cola} pesas={rechazadas} ajenas={ajenas} onCambio={() => reintentar.current()} />}
       {(pendientes > 0 || avisosManga.length > 0) && (
         <div className="avisos-manga" role="status">
@@ -223,23 +260,50 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
 
       <div className="chat-mensajes" aria-live="polite">
         {agente.messages.length === 0 && !reanudando && (
-          <div className="chat-vacio">
-            <p>Pregúntele lo que quiera de la finca, o dígale qué registrar.</p>
+          <div className="bienvenida">
+            <div className="bienvenida-cielo">
+              <Horizonte momento={momento} alto={168} />
+              <h1 className="saludo">
+                <span>{saludoDe(momento)}.</span>
+                <span>¿Qué hacemos hoy en {finca.nombre}?</span>
+              </h1>
+            </div>
+            <p className="suave bienvenida-texto">Pregunte lo que quiera de la finca, o dígale qué anotar: pesas, compras, gastos, movimientos.</p>
             <div className="sugerencias">
               {sugerencias.map((s) => (
-                <button key={s} type="button" className="boton secundario" onClick={() => void mandar(s)}>{s}</button>
+                <button key={s.titulo} type="button" className="sugerencia" onClick={() => void mandar(s.pregunta)}>
+                  <span className="sugerencia-icono"><Icono nombre={s.icono} tam={20} /></span>
+                  <span className="sugerencia-titulo">{s.titulo}</span>
+                  <span className="sugerencia-detalle">{s.detalle}</span>
+                </button>
               ))}
             </div>
           </div>
         )}
         {agente.messages.map((m) => (
           <article key={m.id} className={m.role === 'user' ? 'turno usuario' : 'turno agente'}>
-            <Mensaje partes={m.parts} deUsuario={m.role === 'user'} />
-            {m.role === 'assistant' && partesDe(m)}
+            {m.role === 'assistant' && (conTexto(m) ? <MarcaAgente tam={28} /> : <span className="marca-hueco" aria-hidden="true" />)}
+            <div className="turno-cuerpo">
+              <Mensaje partes={m.parts} deUsuario={m.role === 'user'} />
+              {m.role === 'assistant' && partesDe(m)}
+            </div>
             {m.metadata?.status === 'failed' && <p className="error">No se pudo mandar. Revise la señal e intente de nuevo.</p>}
           </article>
         ))}
-        {ocupado && <p className="actividad">· pensando…</p>}
+        {ocupado && !herramientaCorriendo && (
+          <div className="pensando" role="status">
+            {ultimo?.role === 'assistant' && conTexto(ultimo) ? <span className="marca-hueco" aria-hidden="true" /> : <MarcaAgente tam={28} />}
+            <span className="puntos" aria-hidden="true"><i /><i /><i /></span>
+            <span className="oculto">Pensando…</span>
+          </div>
+        )}
+        {siguientes.length > 0 && (
+          <div className="siguientes" aria-label="Siguientes pasos">
+            {siguientes.map((t) => (
+              <button key={t} type="button" className="siguiente" onClick={() => void mandar(t)}>{t}</button>
+            ))}
+          </div>
+        )}
         {agente.error && <p role="alert" className="error">{agente.error.message}</p>}
         {errorEnvio && <p role="alert" className="error">{errorEnvio}</p>}
         <div ref={fin} />
@@ -247,6 +311,23 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
 
       <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={mandarEnvio}
         yaSubidos={yaSubidos} onQuitarYaSubido={(id) => setYaSubidos((l) => l.filter((d) => d.id !== id))} />
+      {menu && (
+        <div className="capa-menu" onClick={() => setMenu(false)}>
+          <nav className="hoja-menu" aria-label="Menú" onClick={(e) => e.stopPropagation()}>
+            <div className="hoja-cabeza">
+              <strong>{finca.nombre}</strong>
+              <button type="button" className="boton-icono" aria-label="Cerrar menú" onClick={() => setMenu(false)}><Icono nombre="cerrar" /></button>
+            </div>
+            <button type="button" className="opcion-menu" onClick={delMenu(nuevaConversacion)}><Icono nombre="nuevo" />Nueva conversación</button>
+            <button type="button" className="opcion-menu" onClick={delMenu(() => setVerConversaciones(true))}><Icono nombre="charla" />Conversaciones</button>
+            <button type="button" className="opcion-menu" onClick={delMenu(() => setCatalogo({}))}><Icono nombre="carpeta" />Documentos</button>
+            {puedeManga && <button type="button" className="opcion-menu" onClick={delMenu(() => setManga(true))}><Icono nombre="balanza" />Manga</button>}
+            {puedeCambiar && <button type="button" className="opcion-menu" onClick={delMenu(onCambiarFinca)}><Icono nombre="cambiar" />Cambiar finca</button>}
+            <Consumo empresaId={finca.empresaId} rol={finca.rol} />
+            <button type="button" className="opcion-menu salir" onClick={delMenu(onSalir)}><Icono nombre="salir" />Salir</button>
+          </nav>
+        </div>
+      )}
       {verConversaciones && (
         <div className="capa-catalogo">
           <Conversaciones usuarioId={usuarioId} empresaId={finca.empresaId} actual={sesionId}
