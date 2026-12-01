@@ -63,6 +63,16 @@ export function normalizar(s: string): string {
   return s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ');
 }
 
+/**
+ * El arete como se guarda: el de SENASA (9 dígitos) siempre como 00-158-9413, aunque lo escriban con espacios,
+ * puntos o sin guiones; cualquier otro, en mayúsculas. Igual que normalizar_arete() en la base.
+ */
+export function normalizarArete(s: string): string {
+  const d = s.replace(/[\s.\-–]/g, '');
+  if (/^\d{9}$/.test(d)) return `${d.slice(0, 2)}-${d.slice(2, 5)}-${d.slice(5)}`;
+  return s.trim().replace(/\s+/g, ' ').toUpperCase();
+}
+
 export interface AnimalBuscado {
   id: string;
   arete: string;
@@ -72,15 +82,29 @@ export interface AnimalBuscado {
   tipo: string;
 }
 
-/** El animal con ese arete en esta finca (prefiere el que está en finca). */
+/**
+ * El animal con ese arete en esta finca (prefiere el que está en finca). Si no hay uno con el arete completo,
+ * acepta los últimos dígitos ("el 9413") cuando solo un animal en finca termina así.
+ */
 export async function buscarAnimalPorArete(tx: Tx, empresaId: string, arete: string): Promise<AnimalBuscado> {
   const f = (await tx.query<AnimalBuscado>(
     `select id, arete, estado, fecha_ingreso, peso_ingreso_kg, tipo from animales
       where empresa_id = $1 and arete <> '' and upper(arete) = upper($2)
       order by (estado = 'en_finca') desc, fecha_ingreso desc, creado_en desc limit 1`,
-    [empresaId, arete.trim()])).rows[0];
-  if (!f) throw new ErrorFinca(`No encontré el animal ${arete}.`);
-  return f;
+    [empresaId, normalizarArete(arete)])).rows[0];
+  if (f) return f;
+  const digitos = arete.replace(/\D/g, '');
+  if (digitos.length >= 3 && digitos.length < 9 && digitos.length === arete.replace(/[\s.\-–]/g, '').length) {
+    const parecidos = (await tx.query<AnimalBuscado>(
+      `select id, arete, estado, fecha_ingreso, peso_ingreso_kg, tipo from animales
+        where empresa_id = $1 and estado = 'en_finca' and regexp_replace(arete, '\\D', '', 'g') like '%' || $2`,
+      [empresaId, digitos])).rows;
+    if (parecidos.length === 1) return parecidos[0];
+    if (parecidos.length > 1) {
+      throw new ErrorFinca(`Hay ${parecidos.length} animales que terminan en ${digitos}: ${parecidos.slice(0, 6).map((p) => p.arete).join(', ')}. Diga el arete completo.`);
+    }
+  }
+  throw new ErrorFinca(`No encontré el animal ${arete}.`);
 }
 
 /** El último movimiento del animal que no es su salida (venta o muerte): una salida no puede ir antes que él. */

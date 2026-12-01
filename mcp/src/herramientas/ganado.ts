@@ -10,7 +10,7 @@ import { registrarPesa } from '../dominio/pesa.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
-import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
+import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, normalizarArete, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
 import { colones, fecha, kg, numero, tabla } from './formato.js';
 
 const ESTADOS = ['en_finca', 'vendido', 'muerto'] as const;
@@ -66,7 +66,8 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
       camionero: z.string().optional(),
       zona: z.string().describe('Zona donde quedan los animales'),
       animales: z.array(z.object({
-        arete: z.string().describe('Arete; vacío si no tiene'),
+        arete: z.string().describe('Arete de SENASA (por ejemplo 00-158-9413): es el que identifica al animal. Vacío si no tiene'),
+        tiquete: z.string().max(30).optional().describe('Número de tiquete que le tocó en la subasta (cambia en cada subasta; es aparte del arete)'),
         tipo: z.string().min(1).describe('Toro, Novillo, Novilla, Vaca...'),
         sexo: z.string().optional(),
         raza: z.string().optional(),
@@ -82,8 +83,9 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     annotations: REGISTRO,
   }, async (args: {
     fecha: string; subasta: string; numeroFactura?: string; documentoId?: string; camionero?: string; zona: string;
-    animales: { arete: string; tipo: string; sexo?: string; raza?: string; color?: string; pesoKg: number; precioKg: number; flete?: number; cd?: boolean; iv?: boolean; obs?: string }[];
+    animales: { arete: string; tiquete?: string; tipo: string; sexo?: string; raza?: string; color?: string; pesoKg: number; precioKg: number; flete?: number; cd?: boolean; iv?: boolean; obs?: string }[];
   }, tx) => {
+    for (const a of args.animales) a.arete = a.arete.trim() ? normalizarArete(a.arete) : '';
     const zona = await buscarZona(tx, empresaId, args.zona);
     const aretes = args.animales.map((a) => a.arete.trim()).filter(Boolean);
     const vistos = new Set<string>();
@@ -106,10 +108,10 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     let total = 0;
     for (const a of args.animales) {
       const id = (await tx.query<{ id: string }>(
-        `insert into animales (empresa_id, arete, tipo, sexo, raza, color, compra_id, fecha_ingreso, peso_ingreso_kg, subasta_origen, cd, iv, obs)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
+        `insert into animales (empresa_id, arete, tipo, sexo, raza, color, compra_id, fecha_ingreso, peso_ingreso_kg, subasta_origen, cd, iv, obs, tiquete_compra)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
         [empresaId, a.arete.trim(), a.tipo, a.sexo ?? null, a.raza ?? null, a.color ?? null, compraId, args.fecha, a.pesoKg, args.subasta,
-          a.cd ?? null, a.iv ?? null, a.obs ?? null])).rows[0].id;
+          a.cd ?? null, a.iv ?? null, a.obs ?? null, a.tiquete?.trim() || null])).rows[0].id;
       const monto = Math.round(a.pesoKg * a.precioKg);
       const flete = a.flete ?? 0;
       await tx.query(
@@ -148,8 +150,8 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     const mover: { id: string; arete: string; de: string | null }[] = [];
     const vistos = new Set<string>();
     for (const arete of args.aretes) {
-      if (vistos.has(arete.toUpperCase())) continue;
-      vistos.add(arete.toUpperCase());
+      if (vistos.has(normalizarArete(arete))) continue;
+      vistos.add(normalizarArete(arete));
       let a;
       try {
         a = await buscarAnimalPorArete(tx, empresaId, arete);
@@ -348,10 +350,12 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
     const defuncion = (await tx.query<{ id: string; fecha: string; lugar: string | null; motivo: string | null }>(
       `select id, fecha, lugar, motivo from defunciones where empresa_id = $1 and animal_id = $2`, [empresaId, animal.id])).rows[0] ?? null;
 
-    const datos: Record<string, unknown> = { animal, compraId: (await tx.query<{ compra_id: string | null }>(
-      `select compra_id from animales where id = $1`, [animal.id])).rows[0].compra_id, movimientos, pesas, defuncion };
+    const extra = (await tx.query<{ compra_id: string | null; tiquete_compra: string | null; subasta_origen: string | null }>(
+      `select compra_id, tiquete_compra, subasta_origen from animales where id = $1`, [animal.id])).rows[0];
+    const datos: Record<string, unknown> = { animal, compraId: extra.compra_id, tiqueteCompra: extra.tiquete_compra, movimientos, pesas, defuncion };
     const partes = [
-      `Animal ${animal.arete || '—'} · ${animal.tipo} · ${animal.estado.replace('_', ' ')} · ${animal.zona ?? 'sin zona'} · ${animal.diasEnFinca} días · ${kg(animal.pesoActualKg)}`,
+      `Animal ${animal.arete || '—'} · ${animal.tipo} · ${animal.estado.replace('_', ' ')} · ${animal.zona ?? 'sin zona'} · ${animal.diasEnFinca} días · ${kg(animal.pesoActualKg)}`
+        + (extra.tiquete_compra ? ` · tiquete ${extra.tiquete_compra}${extra.subasta_origen ? ` en ${extra.subasta_origen}` : ''}` : ''),
       '', 'Movimientos', tabla(['Fecha', 'De', 'A', 'Motivo'], movimientos.map((m) => [fecha(m.fecha), m.de, m.a ?? 'fuera de la finca', m.motivo])),
       '', 'Pesas', tabla(['Fecha', 'Peso', 'Diferencia', 'kg/día'], [
         [fecha(animal.fechaIngreso), kg(animal.pesoIngresoKg), 'ingreso', null],

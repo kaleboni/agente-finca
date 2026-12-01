@@ -9,3 +9,5 @@ description: Registrar una pesa (kilos por arete) y leer la ganancia de peso por
 - A un animal recién comprado se le da **un mes** antes de juzgarlo: el primer mes cuesta ver el cambio. Los avisos ya respetan eso (engorde bajo es menos de medio kilo al día pasado el mes).
 - Si no hay pesas recientes, dígalo: sin pesar no se sabe cuáles engordan. Si la romana no se está usando, recomiende pesar al menos al mes de entrar y antes de vender.
 - Para ver cómo van las pesas por zona, use `resumen_pesas`; para un animal, `historial_animal`.
+
+- Los aretes son los de SENASA (00-158-9413). En la manga la gente suele decir solo el final ("el 9413"): sirve si solo un animal en finca termina así; si hay varios, la herramienta lo dice y hay que pedir el arete completo.

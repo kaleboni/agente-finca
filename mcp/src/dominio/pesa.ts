@@ -1,3 +1,4 @@
+import { buscarAnimalPorArete, normalizarArete } from '../herramientas/comun.js';
 import { diasEntre } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
 import { ErrorFinca } from '../errores.js';
@@ -59,24 +60,28 @@ export async function registrarPesa(tx: Tx, empresaId: string, args: {
     `select id, arete, estado, fecha_ingreso from animales
       where empresa_id = $1 and arete <> '' and upper(arete) = any($2)
       order by (estado = 'en_finca') desc, fecha_ingreso desc, creado_en desc`,
-    [empresaId, args.pesos.map((p) => p.arete.trim().toUpperCase())])).rows;
+    [empresaId, args.pesos.map((p) => normalizarArete(p.arete))])).rows;
   const porArete = new Map<string, (typeof candidatos)[number]>();
   for (const c of candidatos) if (!porArete.has(c.arete.toUpperCase())) porArete.set(c.arete.toUpperCase(), c);
   const problemas: string[] = [];
   const lineas: Linea[] = [];
   const vistos = new Set<string>();
   for (const p of args.pesos) {
-    const clave = p.arete.trim().toUpperCase();
+    const clave = normalizarArete(p.arete);
     if (vistos.has(clave)) {
       problemas.push(`${p.arete} viene repetido`);
       continue;
     }
     vistos.add(clave);
-    const a = porArete.get(clave);
-    if (!a) problemas.push(`No encontré el animal ${p.arete}`);
+    // Sin el arete completo, se acepta el final ("el 9413") si solo un animal en finca termina así.
+    const a = porArete.get(clave) ?? await buscarAnimalPorArete(tx, empresaId, p.arete).catch((e: Error) => {
+      problemas.push(e.message.replace(/\.$/, ''));
+      return undefined;
+    });
+    if (!a) continue;
     else if (a.estado !== 'en_finca') problemas.push(`${p.arete} no está en finca`);
     else if (args.fecha < a.fecha_ingreso) problemas.push(`la fecha es anterior al ingreso de ${p.arete} (${fecha(a.fecha_ingreso)})`);
-    else lineas.push({ id: a.id, arete: p.arete, pesoKg: p.pesoKg });
+    else lineas.push({ id: a.id, arete: a.arete, pesoKg: p.pesoKg });
   }
   if (problemas.length) throw new ErrorFinca(`No se guardó la pesa: ${problemas.join('; ')}.`);
   const pesos = await compararConAnterior(tx, empresaId, args.fecha, lineas);

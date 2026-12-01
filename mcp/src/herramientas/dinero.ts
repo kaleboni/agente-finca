@@ -11,7 +11,7 @@ import { cargarLotes, ventasLiquidadas, type LoteCargado } from '../dominio/vent
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
-import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
+import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, normalizarArete, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
 import { colones, fecha, kg, tabla } from './formato.js';
 
 const CATEGORIAS = ['paca', 'alimento', 'empleado', 'veterinario', 'combustible', 'mantenimiento', 'otro'] as const;
@@ -183,7 +183,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       camionero: z.string().optional(),
       animales: z.array(z.object({
         arete: z.string().min(1), pesoKg: z.number().positive(), precioKg: z.number().positive(),
-        flete: z.number().min(0).optional(), idVenta: z.string().optional(), obs: z.string().optional(),
+        flete: z.number().min(0).optional(), idVenta: z.string().optional().describe('Tiquete de la subasta donde se vende (cambia en cada subasta; el arete es el que manda)'), obs: z.string().optional(),
       })).min(1),
     },
     annotations: REGISTRO,
@@ -193,8 +193,8 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
     const elegidos: { id: string; arete: string; tipo: string; ingreso: string }[] = [];
     const vistos = new Set<string>();
     for (const v of args.animales) {
-      if (vistos.has(v.arete.toUpperCase())) { problemas.push(`${v.arete} viene repetido`); continue; }
-      vistos.add(v.arete.toUpperCase());
+      if (vistos.has(normalizarArete(v.arete))) { problemas.push(`${v.arete} viene repetido`); continue; }
+      vistos.add(normalizarArete(v.arete));
       try {
         const a = await buscarAnimalPorArete(tx, empresaId, v.arete);
         if (a.estado !== 'en_finca') problemas.push(`${v.arete} no está en finca`);
@@ -268,7 +268,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
     annotations: REGISTRO,
   }, async (args: { lote: string; nLiquidacion?: string; documentoId?: string; comisionPct?: number; adelanto?: number; animales?: { arete: string; pesoKg?: number; precioKg?: number; flete?: number }[] }, tx) => {
     const lote = buscarLote(await cargarLotes(tx, empresaId), args.lote);
-    const cambios = (args.animales ?? []).map((c) => ({ c, v: lote.ventas.find((v) => v.arete.toUpperCase() === c.arete.trim().toUpperCase()) }));
+    const cambios = (args.animales ?? []).map((c) => ({ c, v: lote.ventas.find((v) => normalizarArete(v.arete) === normalizarArete(c.arete)) }));
     const fuera = cambios.filter((x) => !x.v).map((x) => `${x.c.arete} no está en ese lote`);
     if (fuera.length) throw new ErrorFinca(`No se guardó la liquidación: ${fuera.join('; ')}.`);
     if (args.documentoId) await vincularDocumento(tx, empresaId, args.documentoId, 'liquidacion_venta');

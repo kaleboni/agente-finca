@@ -45,7 +45,7 @@ describe('registros de ganado', () => {
       animales: [{ arete: 'T3', tipo: 'Toro', pesoKg: 300, precioKg: 1500 }, { arete: 't1', tipo: 'Toro', pesoKg: 310, precioKg: 1500 }],
     });
     expect(r.error).toBe(true);
-    expect(r.texto).toMatch(/t1 ya está en finca/);
+    expect(r.texto).toMatch(/T1 ya está en finca/);
     expect(await contar(`select 1 from animales`)).toBe(2);
     expect(await contar(`select 1 from compras`)).toBe(1);
   });

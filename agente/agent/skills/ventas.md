@@ -6,3 +6,6 @@ description: Vender un lote en subasta, precio mínimo, documentos (CD e IV) y l
 3. Cuando llega la liquidación de la subasta, `registrar_liquidacion_venta` con el número de liquidación, la comisión real, el adelanto y los kilos y precios finales.
 4. `historial_ventas` muestra los lotes y, por animal, la ganancia neta.
 La comisión de subasta suele rondar el 3,5 % si no se conoce otra.
+
+- Al vender, anote el tiquete de la subasta de venta de cada animal en `idVenta` (el arete de SENASA es el que manda).
+- Después de una venta o una muerte, recuérdele a la persona **dar de baja el arete en Trazar Agro** (la plataforma de SENASA para las guías), si no lo ha hecho.
