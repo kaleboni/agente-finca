@@ -5,4 +5,7 @@ description: Registrar una pesa (kilos por arete) y leer la ganancia de peso por
 - Pida la fecha, la zona y la lista de arete y kilos. Acepte la lista como venga (una línea por animal, o una foto de la libreta si ya está transcrita).
 - Registre con `registrar_pesa`. La respuesta trae, por animal, la diferencia con la pesa anterior y los kilos por día.
 - Señale los animales que bajaron de peso o que ganan mucho menos que el resto (por ejemplo, menos de la mitad del promedio de la pesa): pueden estar enfermos.
+- Referencia del campo: en potrero con suplemento lo normal ronda **1 kg al día**, pero depende de la dieta, la raza, la genética y la conversión de cada animal (en 41 días, dos vacas de un mismo lote ganaron 500 y 850 g al día). Una dieta cara tiene que verse en el engorde.
+- A un animal recién comprado se le da **un mes** antes de juzgarlo: el primer mes cuesta ver el cambio. Los avisos ya respetan eso (engorde bajo es menos de medio kilo al día pasado el mes).
+- Si no hay pesas recientes, dígalo: sin pesar no se sabe cuáles engordan. Si la romana no se está usando, recomiende pesar al menos al mes de entrar y antes de vender.
 - Para ver cómo van las pesas por zona, use `resumen_pesas`; para un animal, `historial_animal`.

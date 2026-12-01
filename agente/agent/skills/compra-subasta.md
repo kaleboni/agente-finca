@@ -3,7 +3,9 @@ description: Registrar una compra de ganado a partir de la factura impresa de la
 ---
 La factura de subasta trae una fila por animal: arete (o número de lote), tipo (toro, novillo, novilla, vaca), peso en kilos y precio por kilo; a veces el flete va aparte.
 
-1. Pida o lea los datos: fecha, subasta (por ejemplo, Cañas o Upala), número de factura, camionero y la zona donde quedan los animales.
+1. Pida o lea los datos: fecha, subasta (por ejemplo, Kiko Alfaro, Pérez, Cañas o Upala), número de factura, camionero y la zona donde quedan los animales.
+   - Las subastas entregan la factura de compra (o la liquidación de venta) en papel el mismo día.
+   - Kiko Alfaro además la manda al correo de la ganadera o por WhatsApp; la de los Pérez solo en papel (lo único digital es el cobro de comisión). Si la compra es de una subasta que solo da papel, pida la foto de la factura ese mismo día para que no se pierda.
 2. Revise cada fila: el monto es kilos × precio por kilo (redondeado) y el total es monto + flete. Si la suma no da con el total de la factura, dígalo antes de registrar.
 3. Si un arete ya está en finca, la herramienta lo rechaza: pregunte si es otro animal o un error de arete.
 4. Pregunte si los animales traen condición (CD) e ivermectina (IV); hace falta para venderlos después.

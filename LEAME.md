@@ -84,7 +84,8 @@ sin guardar nada; sin `--seco` la guarda, y solo si todo cuadra.
 
 ## Ponerlo en internet
 
-Ver [despliegue/LEAME.md](despliegue/LEAME.md): Google Cloud (capa gratis, proyecto aparte) y Supabase.
+Ver [despliegue/VERCEL.md](despliegue/VERCEL.md): Vercel y Supabase, sin servidor que mantener. La alternativa con
+servidor propio (Google Cloud, capa gratis) está en [despliegue/LEAME.md](despliegue/LEAME.md).
 
 ## Pruebas
 

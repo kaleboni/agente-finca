@@ -3,10 +3,12 @@ import { precioActualizado, rentabilidad } from '../calculos/dinero.js';
 import { epoca, estadoZonas } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
 import { sugerencias } from '../calculos/recordatorios.js';
+import { avisosCampo, DIAS_SIN_PESAR } from '../calculos/salud.js';
 import { regionDe } from '../herramientas/ganado.js';
 import { estadoInsumos } from '../herramientas/insumos.js';
 import type { Tx } from '../tipos.js';
 import { cargarAnimales, cargarMovimientos, type AnimalCargado } from './cargar.js';
+import { estadoPlanesDeEmpresa, hallazgosAbiertos, sinPesar } from './salud.js';
 
 /** Precio actualizado como la app vieja: precio de mercado propio o ya pesado. */
 export const actualizado = (a: AnimalCargado) => precioActualizado(a.precioMercado?.fuente ?? 'compra', a.ganancia.gananciaUltimaKg !== null);
@@ -76,5 +78,11 @@ export async function avisosDeEmpresa(tx: Tx, empresaId: string, hoy: string, co
     if (estados[i].libreDesde) episodios.set(`zona_lista:${z.id}`, estados[i].libreDesde!);
     if (estados[i].ocupadaDesde) episodios.set(`rotar_zona:${z.id}`, estados[i].ocupadaDesde!);
   });
-  return { avisos: avisosPara([...calcularAvisos(entrada, hoy), ...extra], conDinero), episodios };
+  const campo = avisosCampo({
+    animales: enFinca.map((a) => ({ id: a.id, arete: a.arete, diasEnFinca: a.diasEnFinca, kgDiaTotal: a.ganancia.kgDiaTotal, gananciaUltimaKg: a.ganancia.gananciaUltimaKg, pesoActualKg: a.pesoActualKg })),
+    sinPesar: await sinPesar(tx, empresaId, hoy, DIAS_SIN_PESAR),
+    planes: await estadoPlanesDeEmpresa(tx, empresaId, hoy),
+    hallazgos: await hallazgosAbiertos(tx, empresaId),
+  });
+  return { avisos: avisosPara([...calcularAvisos(entrada, hoy), ...campo, ...extra], conDinero), episodios };
 }

@@ -35,6 +35,7 @@ const SOLO_DUENO: readonly Rol[] = ['dueno'];
 const PUESTOS: Partial<Record<TipoRecordatorio, readonly Rol[]>> = {
   pesa: CAMPO, zona_lista: CAMPO, rotar_zona: CAMPO, insumo_bajo: CAMPO, sin_ubicacion: CAMPO,
   mas_90_dias: MANDO, sugerir_potrero: MANDO,
+  tratamiento_pendiente: CAMPO, hallazgo_abierto: CAMPO, perdio_peso: MANDO, engorda_poco: MANDO, sin_pesar: MANDO,
   resumen_semanal: SOLO_DUENO, consumo_ia: SOLO_DUENO,
 };
 
@@ -115,6 +116,8 @@ const FRASE_GRUPO: Partial<Record<TipoAviso, string>> = {
   en_perdida: 'están en pérdida al precio de hoy',
   sin_precio: 'no tienen precio de mercado actualizado',
   sin_ubicacion: 'no tienen ubicación',
+  perdio_peso: 'bajaron de peso en la última pesa',
+  engorda_poco: 'engordan poco (menos de medio kilo al día pasado el primer mes)',
 };
 
 const listaAretes = (aretes: string[]): string => {

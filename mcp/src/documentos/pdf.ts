@@ -28,7 +28,15 @@ const TAM = 9;
 const ALTO_FILA = 15;
 
 /** Un PDF carta vertical con título, subtítulo y secciones de texto o tablas (el encabezado se repite en cada página). */
-export async function armarPdf(d: { titulo: string; subtitulo: string; secciones: SeccionPdf[]; pie?: string }, opciones: { comprimir?: boolean } = {}): Promise<Uint8Array> {
+export interface ImagenPdf {
+  titulo: string;
+  bytes: Uint8Array;
+}
+
+/** JPEG o PNG: lo único que el PDF puede llevar como página (una webp queda fuera). */
+export const imagenSirve = (mime: string) => mime === 'image/jpeg' || mime === 'image/png';
+
+export async function armarPdf(d: { titulo: string; subtitulo: string; secciones: SeccionPdf[]; pie?: string; imagenes?: ImagenPdf[] }, opciones: { comprimir?: boolean } = {}): Promise<Uint8Array> {
   const doc = new PDFDocument({ size: 'LETTER', margin: MARGEN, compress: opciones.comprimir ?? true, info: { Title: paraPdf(d.titulo), Producer: 'Agente de la finca' } });
   const partes: Buffer[] = [];
   doc.on('data', (b: Buffer) => partes.push(b));
@@ -54,6 +62,13 @@ export async function armarPdf(d: { titulo: string; subtitulo: string; secciones
   if (d.pie) {
     if (doc.y + 30 > limite()) doc.addPage();
     doc.font('Helvetica-Oblique').fontSize(8).fillColor('#5E655F').text(paraPdf(d.pie), MARGEN, doc.y, { width: ancho });
+  }
+  // Cada imagen (una factura fotografiada) en su propia página, con su nombre arriba.
+  for (const img of d.imagenes ?? []) {
+    doc.addPage();
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#1F2420').text(paraPdf(img.titulo), MARGEN, MARGEN, { width: ancho });
+    const y = doc.y + 6;
+    doc.image(Buffer.from(img.bytes), MARGEN, y, { fit: [ancho, doc.page.height - y - MARGEN], align: 'center' });
   }
   doc.end();
   await fin;

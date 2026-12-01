@@ -31,9 +31,9 @@ describe('mensaje', () => {
 });
 
 describe('actividad', () => {
-  it('dice qué está consultando mientras corre', () => {
+  it('dice qué está revisando mientras corre', () => {
     const { container } = render(<Actividad nombre="finca__existencias_insumos" estado="running" />);
-    expect(container.textContent).toContain('consultando existencias insumos');
+    expect(container.textContent).toContain('Revisando existencias insumos');
   });
 
   it('cuando termina no dice nada', () => {

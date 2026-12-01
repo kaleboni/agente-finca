@@ -15,8 +15,15 @@ eval "$(URL="$URL" node -e '
   const c = String.fromCharCode(39), b = String.fromCharCode(92);
   const q = (s) => c + String(s).split(c).join(c + b + c + c) + c;
   console.log(`export PGHOST=${q(u.hostname)} PGPORT=${q(u.port || 5432)} PGUSER=${q(decodeURIComponent(u.username))}`
-    + ` PGPASSWORD=${q(decodeURIComponent(u.password))} PGDATABASE=${q(u.pathname.slice(1) || "postgres")} PGSSLMODE=require`);
+    + ` PGPASSWORD=${q(decodeURIComponent(u.password))} PGDATABASE=${q(u.pathname.slice(1) || "postgres")}`);
 ')"
+
+# Cifrada siempre; con Supabase, además verificada contra su CA (require solo cifra, no comprueba con quién habla).
+if [[ "$PGHOST" == *.supabase.com || "$PGHOST" == *.supabase.co ]]; then
+  export PGSSLMODE=verify-full PGSSLROOTCERT="$RAIZ/despliegue/supabase-ca-2021.crt"
+else
+  export PGSSLMODE=require
+fi
 
 umask 077
 # Solo el esquema public (los datos de la finca): el usuario postgres de Supabase no puede leer todos los esquemas

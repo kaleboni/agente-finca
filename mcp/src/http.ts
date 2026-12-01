@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { ErrorAcceso, ErrorToken } from './errores.js';
 import { hoyCR } from './fechas.js';
@@ -17,7 +17,12 @@ export type { OpcionesApp } from './rutas/comun.js';
  * servidor MCP hecho para ese usuario. Además, las rutas de la app (`rutas/app.ts`).
  */
 export function crearApp(o: OpcionesApp): Server {
-  return createServer(async (req, res) => {
+  return createServer(crearManejador(o));
+}
+
+/** El manejador de pedidos, sin servidor: lo usan `crearApp` (servidor propio) y la función de Vercel (`api/`). */
+export function crearManejador(o: OpcionesApp): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+  return async (req, res) => {
     try {
       const ruta = new URL(req.url ?? '/', 'http://localhost').pathname;
       if (ruta === '/salud' && req.method === 'GET') return responder(res, 200, { ok: true });
@@ -48,5 +53,5 @@ export function crearApp(o: OpcionesApp): Server {
       console.error(e);
       return responder(res, 500, { error: 'Error interno.' });
     }
-  });
+  };
 }

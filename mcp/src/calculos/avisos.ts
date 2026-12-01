@@ -4,7 +4,8 @@ import { fechaCR } from './numeros.js';
 export type TipoAviso =
   | 'mas_90_dias' | 'en_perdida' | 'sin_precio' | 'sin_ubicacion'
   | 'zona_lista' | 'rotar_zona' | 'insumo_bajo' | 'mezcla_sin_costo'
-  | 'estabulado_no_rinde' | 'sugerir_potrero';
+  | 'estabulado_no_rinde' | 'sugerir_potrero'
+  | 'perdio_peso' | 'engorda_poco' | 'sin_pesar' | 'tratamiento_pendiente' | 'hallazgo_abierto';
 
 export interface Aviso {
   tipo: TipoAviso;

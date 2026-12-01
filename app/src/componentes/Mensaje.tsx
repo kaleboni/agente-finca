@@ -1,6 +1,8 @@
 import type { EveMessage } from 'eve/react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { Icono } from './Iconos.js';
+import { separarSiguientes } from '../siguientes.js';
 
 // Las tablas van dentro de una caja con scroll horizontal: en el teléfono una tabla ancha no rompe la pantalla.
 const COMPONENTES: Components = {
@@ -24,12 +26,12 @@ export function Mensaje({ partes, deUsuario }: { partes: EveMessage['parts']; de
     : [];
   if (!textos.length && !archivos.length) return null;
   return (
-    <div className={deUsuario ? 'burbuja usuario' : 'burbuja agente'}>
+    <div className={deUsuario ? 'burbuja usuario' : 'respuesta'}>
       {textos.map((p, i) => deUsuario
         ? <p key={p.id ?? i} className="texto-usuario">{p.text}</p>
-        : <Markdown key={p.id ?? i} remarkPlugins={[remarkGfm]} components={COMPONENTES} disallowedElements={SIN_IMAGENES} unwrapDisallowed>{p.text}</Markdown>)}
+        : <Markdown key={p.id ?? i} remarkPlugins={[remarkGfm]} components={COMPONENTES} disallowedElements={SIN_IMAGENES} unwrapDisallowed>{separarSiguientes(p.text).cuerpo}</Markdown>)}
       {archivos.map((a, i) => (
-        <p key={`f${i}`} className="ficha-archivo">{a.mediaType?.startsWith('image/') ? '🖼' : '📄'} {a.filename ?? 'archivo'}</p>
+        <p key={`f${i}`} className="ficha-archivo"><Icono nombre={a.mediaType?.startsWith('image/') ? 'hoja' : 'carpeta'} tam={16} /> {a.filename ?? 'archivo'}</p>
       ))}
     </div>
   );

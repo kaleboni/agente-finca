@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { conSupabase, entrar, type SesionApp } from '../sesion.js';
+import { Horizonte, momentoDe } from './Horizonte.js';
 
 export function Entrar({ onEntrar }: { onEntrar: (s: SesionApp) => void }) {
   const [correo, setCorreo] = useState('');
@@ -22,10 +23,13 @@ export function Entrar({ onEntrar }: { onEntrar: (s: SesionApp) => void }) {
   }
 
   return (
-    <main className="pantalla-centro">
-      <form className="tarjeta" onSubmit={enviar}>
-        <h1>La finca</h1>
-        <p className="suave">Hable con el agente de su finca: ganado, potreros, insumos y plata.</p>
+    <main className="pantalla-entrar">
+      <div className="entrar-cielo">
+        <Horizonte momento={momentoDe()} alto={240} />
+      </div>
+      <form className="tarjeta tarjeta-entrar" onSubmit={enviar}>
+        <h1 className="titulo-app">La finca</h1>
+        <p className="suave">El agente que lleva su finca con usted: ganado, potreros, insumos y plata, desde el teléfono.</p>
         <label htmlFor="correo">Correo</label>
         <input id="correo" type="email" autoComplete="email" inputMode="email" value={correo} onChange={(e) => setCorreo(e.target.value)} required />
         <label htmlFor="clave">Clave</label>

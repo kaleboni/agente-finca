@@ -1,7 +1,9 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { unirDictado, useDictado } from '../dictado.js';
 import { aDataUrl, subirDocumento } from '../documentos/api.js';
 import { reducirImagen } from '../documentos/reducir.js';
 import { tokenVigente } from '../sesion.js';
+import { Icono } from './Iconos.js';
 
 export type ParteMensaje = { type: 'text'; text: string } | { type: 'file'; data: string; mediaType: string; filename: string };
 
@@ -40,6 +42,18 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
   const [mandando, setMandando] = useState(false);
   const camara = useRef<HTMLInputElement>(null);
   const archivo = useRef<HTMLInputElement>(null);
+  const campo = useRef<HTMLTextAreaElement>(null);
+  const crecer = () => {
+    const t = campo.current;
+    if (!t) return;
+    // Crece con el texto hasta un tope (el CSS pone el máximo).
+    t.style.height = 'auto';
+    t.style.height = `${t.scrollHeight}px`;
+  };
+  const dictado = useDictado((frase) => {
+    setTexto((t) => unirDictado(t, frase));
+    requestAnimationFrame(crecer);
+  });
 
   const agregar = (lista: FileList | null) => {
     if (!lista?.length) return;
@@ -51,6 +65,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
   async function mandar() {
     const limpio = texto.trim();
     if ((!limpio && !adjuntos.length && !yaSubidos.length) || deshabilitado || mandando) return;
+    if (dictado.escuchando) dictado.detener();
     setMandando(true);
     try {
       const partes: ParteMensaje[] = [{ type: 'text', text: limpio || 'Le mando este documento.' }];
@@ -95,6 +110,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
         return;
       }
       setTexto('');
+      if (campo.current) campo.current.style.height = '';
       setAdjuntos([]);
       for (const d of yaSubidos) onQuitarYaSubido?.(d.id);
     } finally {
@@ -119,7 +135,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
         <ul className="fichas">
           {yaSubidos.map((d) => (
             <li key={d.id} className="ficha">
-              <span aria-hidden="true">📁 </span><span className="nombre-ficha">{d.nombre}</span>
+              <Icono nombre="carpeta" tam={16} /><span className="nombre-ficha">{d.nombre}</span>
               <button type="button" className="quitar" aria-label={`Quitar ${d.nombre}`} onClick={() => onQuitarYaSubido?.(d.id)}>✕</button>
             </li>
           ))}
@@ -129,7 +145,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
         <ul className="fichas">
           {adjuntos.map((a) => (
             <li key={a.clave} className={`ficha ${a.estado}`}>
-              <span aria-hidden="true">{a.archivo.type.startsWith('image/') ? '🖼' : '📄'} </span>
+              <Icono nombre={a.archivo.type.startsWith('image/') ? 'hoja' : 'carpeta'} tam={16} />
               <span className="nombre-ficha">{a.archivo.name}</span>
               {a.estado === 'subiendo' && <span className="suave"> · subiendo…</span>}
               {a.error && <span className="error"> {a.error}</span>}
@@ -140,7 +156,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
       )}
       <div className="fila-escribir">
         <div className="adjuntar">
-          <button type="button" className="clip" aria-label="Adjuntar" aria-expanded={menu} onClick={() => setMenu((m) => !m)} disabled={deshabilitado}>📎</button>
+          <button type="button" className="clip" aria-label="Adjuntar" aria-expanded={menu} onClick={() => setMenu((m) => !m)} disabled={deshabilitado}><Icono nombre="clip" /></button>
           {menu && (
             <div className="menu-adjuntar">
               <button type="button" onClick={() => camara.current?.click()}>Cámara</button>
@@ -153,15 +169,35 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
         <label htmlFor="mensaje" className="oculto">Mensaje</label>
         <textarea
           id="mensaje"
+          ref={campo}
           rows={1}
-          placeholder={deshabilitado ? 'Recuperando la conversación…' : 'Escriba aquí…'}
+          placeholder={deshabilitado ? 'Recuperando la conversación…' : dictado.escuchando ? 'Hable con calma…' : 'Pregunte o cuente qué pasó…'}
           value={texto}
-          onChange={(e) => setTexto(e.target.value)}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            crecer();
+          }}
           onKeyDown={teclas}
           disabled={deshabilitado}
         />
-        <button type="submit" className="boton" disabled={deshabilitado || mandando || (!texto.trim() && !adjuntos.length && !yaSubidos.length)}>Mandar</button>
+        {dictado.disponible && (dictado.escuchando || (!texto.trim() && !adjuntos.length && !yaSubidos.length && !mandando)) ? (
+          <button type="button" className={`enviar microfono${dictado.escuchando ? ' grabando' : ''}`} disabled={deshabilitado}
+            aria-label={dictado.escuchando ? 'Dejar de dictar' : 'Dictar por voz'} title={dictado.escuchando ? 'Dejar de dictar' : 'Dictar por voz'}
+            aria-pressed={dictado.escuchando} onClick={() => (dictado.escuchando ? dictado.detener() : dictado.empezar())}>
+            <Icono nombre={dictado.escuchando ? 'detener' : 'microfono'} />
+          </button>
+        ) : (
+          <button type="submit" className="enviar" aria-label="Mandar" title="Mandar" disabled={deshabilitado || mandando || (!texto.trim() && !adjuntos.length && !yaSubidos.length)}>
+            {mandando ? <span className="girando" aria-hidden="true" /> : <Icono nombre="enviar" />}
+          </button>
+        )}
       </div>
+      {dictado.escuchando && (
+        <p className="dictando" role="status"><span className="punto-vivo" aria-hidden="true" />{dictado.oyendo || 'Escuchando… cuente todo lo que pasó, después lo revisa y lo manda.'}</p>
+      )}
+      {dictado.error && (
+        <p className="error-dictado" role="alert">{dictado.error} <button type="button" onClick={dictado.limpiarError}>Entendido</button></p>
+      )}
     </form>
   );
 }

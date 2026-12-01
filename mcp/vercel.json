@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --no-audit --no-fund",
+  "buildCommand": "mkdir -p vacio && echo 'Sin archivos estáticos: todo pasa por api/entrada.ts' > vacio/.mantener",
+  "outputDirectory": "vacio",
+  "functions": {
+    "api/entrada.ts": {
+      "maxDuration": 60,
+      "includeFiles": "node_modules/pdfkit/js/data/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/:ruta(.*)",
+      "destination": "/api/entrada?__ruta=:ruta"
+    }
+  ]
+}
