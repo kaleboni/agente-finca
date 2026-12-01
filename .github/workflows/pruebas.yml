@@ -33,8 +33,14 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ matrix.parte }}/package-lock.json
       - run: npm ci --no-audit --no-fund
+      # El agente revisa tipos de archivos de mcp/ (token compartido): necesita esas dependencias también.
+      - name: Dependencias del MCP para el agente
+        if: matrix.parte == 'agente'
+        working-directory: mcp
+        run: npm ci --no-audit --no-fund
       - name: Pruebas
-        run: npx vitest run
+        # El MCP levanta una base en memoria (PGlite) por archivo de prueba: con muchos a la vez, el runner se queda sin memoria.
+        run: npx vitest run ${{ matrix.parte == 'mcp' && '--maxWorkers=2' || '' }}
       - name: Tipos
         if: matrix.parte != 'app'
         run: npx tsc --noEmit
