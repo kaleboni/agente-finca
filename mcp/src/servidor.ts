@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Almacen } from './documentos/almacen.js';
+import { registrarHerramientasCampo } from './herramientas/campo.js';
 import { registrarHerramientasConsumo } from './herramientas/consumo.js';
 import { registrarHerramientasDinero } from './herramientas/dinero.js';
 import { registrarHerramientasDocumentos } from './herramientas/documentos.js';
@@ -27,6 +28,7 @@ export function crearServidor(ctx: Contexto): McpServer {
   registrarHerramientasResumen(server, ctx);
   registrarHerramientasGanado(server, ctx);
   registrarHerramientasInsumos(server, ctx);
+  registrarHerramientasCampo(server, ctx);
   registrarHerramientasDinero(server, ctx);
   registrarHerramientasRegistros(server, ctx);
   registrarHerramientasConsumo(server, ctx);

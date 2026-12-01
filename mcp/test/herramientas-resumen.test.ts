@@ -67,8 +67,8 @@ describe('avisos', () => {
     await llamar('dueno', 'fijar_precio_mercado', { alcance: 'global', precioKg: 1000, fecha: '2026-12-10' });
     await sembrarAnimal(db, { arete: 'S1', zona: null });
     const tipos = async (u: Usuario) => (await llamar(u, 'avisos')).datos.avisos.map((a: { tipo: string }) => a.tipo).sort();
-    expect(await tipos('dueno')).toEqual(['en_perdida', 'mas_90_dias', 'sin_ubicacion']);
-    expect(await tipos('peon')).toEqual(['mas_90_dias', 'sin_ubicacion']);
+    expect(await tipos('dueno')).toEqual(['en_perdida', 'mas_90_dias', 'sin_pesar', 'sin_ubicacion']);
+    expect(await tipos('peon')).toEqual(['mas_90_dias', 'sin_pesar', 'sin_ubicacion']);
   });
 
   it('potrero listo para entrar', async () => {

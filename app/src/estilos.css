@@ -363,6 +363,22 @@ td { font-variant-numeric: tabular-nums; }
 .enviar:hover:not(:disabled) { background: var(--pasto-vivo); }
 .enviar:active:not(:disabled) { transform: scale(0.92); }
 .enviar:disabled { background: var(--linea); color: var(--suave); cursor: default; }
+/* Dictar: el mismo botón redondo; mientras escucha se pone rojo y late, como una grabación. */
+.enviar.microfono { background: var(--sabana); color: var(--tinta); }
+.enviar.microfono:hover:not(:disabled) { background: #E6AA3A; }
+.enviar.microfono.grabando { background: var(--rojo); color: var(--papel); animation: latido 1.4s ease-in-out infinite; }
+@keyframes latido {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(178 58 43 / 0.45); }
+  50% { box-shadow: 0 0 0 10px rgb(178 58 43 / 0); }
+}
+.dictando {
+  margin: 0.4rem 4px 0; display: flex; gap: 0.5rem; align-items: baseline;
+  color: var(--suave); font-size: 0.9rem; line-height: 1.35;
+}
+.punto-vivo { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--rojo); transform: translateY(-1px); animation: titila 1s steps(2, start) infinite; }
+@keyframes titila { to { visibility: hidden; } }
+.error-dictado { margin: 0.4rem 4px 0; color: var(--rojo); font-size: 0.9rem; }
+.error-dictado button { margin-left: 0.4rem; border: 0; background: none; color: var(--pasto); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
 .adjuntar { position: relative; }
 .menu-adjuntar {

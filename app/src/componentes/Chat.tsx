@@ -62,18 +62,30 @@ export function llamadaVisible(p: EveToolPart): { nombre: string; datos: unknown
 
 interface Sugerencia { icono: NombreIcono; titulo: string; detalle: string; pregunta: string }
 
-const SUGERENCIAS: Record<string, Sugerencia[]> = {
+const SUGERENCIAS: Record<'peon' | 'administrador' | 'dueno' | 'contador', Sugerencia[]> = {
   peon: [
     { icono: 'calendario', titulo: 'Lo de hoy', detalle: 'Qué toca hacer', pregunta: '¿Qué hay pendiente hoy?' },
+    { icono: 'ojo', titulo: 'Por atender', detalle: 'Cojos, heridos, vampiro', pregunta: '¿Qué animales hay que atender?' },
     { icono: 'paca', titulo: 'Pacas', detalle: 'Cuántas quedan', pregunta: '¿Cuántas pacas quedan?' },
     { icono: 'hoja', titulo: 'Potreros', detalle: 'Cuáles están listos', pregunta: '¿Qué potreros están listos?' },
-    { icono: 'balanza', titulo: 'Anotar una pesa', detalle: 'Arete y kilos', pregunta: 'Quiero anotar una pesa' },
   ],
-  otro: [
+  administrador: [
+    { icono: 'lista', titulo: 'Lo pendiente', detalle: 'Avisos y tareas de hoy', pregunta: '¿Qué hay pendiente hoy?' },
+    { icono: 'ojo', titulo: 'Revisé un potrero', detalle: 'Conteo y lo que vio', pregunta: 'Quiero anotar la revisión de un potrero.' },
+    { icono: 'salud', titulo: 'Tratamientos', detalle: 'Vitaminas, desparasitante…', pregunta: 'Quiero anotar lo que se le aplicó al ganado.' },
+    { icono: 'carpeta', titulo: 'Carpeta del mes', detalle: 'Para la contadora', pregunta: 'Prepáreme la carpeta de compras y ventas del mes pasado para la contadora.' },
+  ],
+  dueno: [
     { icono: 'pulso', titulo: 'Cómo va la finca', detalle: 'Ganado y plata, en corto', pregunta: '¿Cómo está la finca?' },
     { icono: 'lista', titulo: 'Lo pendiente', detalle: 'Avisos y tareas', pregunta: '¿Qué hay pendiente hoy?' },
+    { icono: 'salud', titulo: 'Salud del ganado', detalle: 'Tratamientos y por atender', pregunta: '¿Cómo está el ganado de salud? ¿Qué hay por atender?' },
     { icono: 'etiqueta', titulo: 'Para vender', detalle: 'Los animales listos', pregunta: '¿Qué animales conviene vender?' },
-    { icono: 'moneda', titulo: 'Estabulado', detalle: 'Costo por cabeza al día', pregunta: '¿Cuánto cuesta el estabulado por cabeza?' },
+  ],
+  contador: [
+    { icono: 'carpeta', titulo: 'Carpeta del mes', detalle: 'Compras y ventas con facturas', pregunta: 'Prepáreme la carpeta de compras y ventas del mes pasado.' },
+    { icono: 'moneda', titulo: 'Gastos del mes', detalle: 'Por categoría', pregunta: '¿Cuánto se gastó este mes y en qué?' },
+    { icono: 'etiqueta', titulo: 'Ventas', detalle: 'Liquidaciones', pregunta: '¿Qué ventas hubo este mes?' },
+    { icono: 'pulso', titulo: 'Cómo va la finca', detalle: 'En corto', pregunta: '¿Cómo está la finca?' },
   ],
 };
 
@@ -212,7 +224,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     return <Actividad key={p.callId ?? i} nombre={nombre} estado={p.state} />;
   });
 
-  const sugerencias = SUGERENCIAS[finca.rol === 'peon' ? 'peon' : 'otro'];
+  const sugerencias = SUGERENCIAS[finca.rol as keyof typeof SUGERENCIAS] ?? SUGERENCIAS.dueno;
   const puedeManga = Boolean(cola) && (finca.rol === 'dueno' || finca.rol === 'administrador');
 
   // Los siguientes pasos que propuso el agente en su última respuesta: botones debajo, mientras no esté ocupado.
@@ -268,7 +280,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
                 <span>¿Qué hacemos hoy en {finca.nombre}?</span>
               </h1>
             </div>
-            <p className="suave bienvenida-texto">Pregunte lo que quiera de la finca, o dígale qué anotar: pesas, compras, gastos, movimientos.</p>
+            <p className="suave bienvenida-texto">Pregunte lo que quiera de la finca o cuéntele qué pasó, escrito o con el micrófono: pesas, tratamientos, gastos, compras, lo que vio en el potrero.</p>
             <div className="sugerencias">
               {sugerencias.map((s) => (
                 <button key={s.titulo} type="button" className="sugerencia" onClick={() => void mandar(s.pregunta)}>

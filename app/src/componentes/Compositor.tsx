@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { unirDictado, useDictado } from '../dictado.js';
 import { aDataUrl, subirDocumento } from '../documentos/api.js';
 import { reducirImagen } from '../documentos/reducir.js';
 import { tokenVigente } from '../sesion.js';
@@ -42,6 +43,17 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
   const camara = useRef<HTMLInputElement>(null);
   const archivo = useRef<HTMLInputElement>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
+  const crecer = () => {
+    const t = campo.current;
+    if (!t) return;
+    // Crece con el texto hasta un tope (el CSS pone el máximo).
+    t.style.height = 'auto';
+    t.style.height = `${t.scrollHeight}px`;
+  };
+  const dictado = useDictado((frase) => {
+    setTexto((t) => unirDictado(t, frase));
+    requestAnimationFrame(crecer);
+  });
 
   const agregar = (lista: FileList | null) => {
     if (!lista?.length) return;
@@ -53,6 +65,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
   async function mandar() {
     const limpio = texto.trim();
     if ((!limpio && !adjuntos.length && !yaSubidos.length) || deshabilitado || mandando) return;
+    if (dictado.escuchando) dictado.detener();
     setMandando(true);
     try {
       const partes: ParteMensaje[] = [{ type: 'text', text: limpio || 'Le mando este documento.' }];
@@ -158,21 +171,33 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
           id="mensaje"
           ref={campo}
           rows={1}
-          placeholder={deshabilitado ? 'Recuperando la conversación…' : 'Pregunte o cuente qué pasó…'}
+          placeholder={deshabilitado ? 'Recuperando la conversación…' : dictado.escuchando ? 'Hable con calma…' : 'Pregunte o cuente qué pasó…'}
           value={texto}
           onChange={(e) => {
             setTexto(e.target.value);
-            // Crece con el texto hasta un tope (el CSS pone el máximo).
-            e.target.style.height = 'auto';
-            e.target.style.height = `${e.target.scrollHeight}px`;
+            crecer();
           }}
           onKeyDown={teclas}
           disabled={deshabilitado}
         />
-        <button type="submit" className="enviar" aria-label="Mandar" title="Mandar" disabled={deshabilitado || mandando || (!texto.trim() && !adjuntos.length && !yaSubidos.length)}>
-          {mandando ? <span className="girando" aria-hidden="true" /> : <Icono nombre="enviar" />}
-        </button>
+        {dictado.disponible && (dictado.escuchando || (!texto.trim() && !adjuntos.length && !yaSubidos.length && !mandando)) ? (
+          <button type="button" className={`enviar microfono${dictado.escuchando ? ' grabando' : ''}`} disabled={deshabilitado}
+            aria-label={dictado.escuchando ? 'Dejar de dictar' : 'Dictar por voz'} title={dictado.escuchando ? 'Dejar de dictar' : 'Dictar por voz'}
+            aria-pressed={dictado.escuchando} onClick={() => (dictado.escuchando ? dictado.detener() : dictado.empezar())}>
+            <Icono nombre={dictado.escuchando ? 'detener' : 'microfono'} />
+          </button>
+        ) : (
+          <button type="submit" className="enviar" aria-label="Mandar" title="Mandar" disabled={deshabilitado || mandando || (!texto.trim() && !adjuntos.length && !yaSubidos.length)}>
+            {mandando ? <span className="girando" aria-hidden="true" /> : <Icono nombre="enviar" />}
+          </button>
+        )}
       </div>
+      {dictado.escuchando && (
+        <p className="dictando" role="status"><span className="punto-vivo" aria-hidden="true" />{dictado.oyendo || 'Escuchando… cuente todo lo que pasó, después lo revisa y lo manda.'}</p>
+      )}
+      {dictado.error && (
+        <p className="error-dictado" role="alert">{dictado.error} <button type="button" onClick={dictado.limpiarError}>Entendido</button></p>
+      )}
     </form>
   );
 }

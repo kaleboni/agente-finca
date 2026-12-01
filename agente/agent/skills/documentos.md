@@ -9,7 +9,7 @@ description: "Documentos: leer facturas y fotos de libreta, vincularlas al regis
 
 **Generar documentos** con `generar_documento`:
 - Excel como los de la app vieja: `excel_ingreso`, `excel_gastos`, `excel_ventas`, `excel_salidas`, `excel_defunciones` o `excel_todo`.
-- PDF: `pdf_compra` (con el número de factura), `pdf_estado_finca`, `pdf_inventario` (sin montos, sirve para el peón).
+- PDF: `pdf_compra` (con el número de factura), `pdf_estado_finca`, `pdf_inventario` (sin montos, sirve para el peón), `pdf_carpeta_mes` (compras y ventas del mes con sus facturas, para el contador; ver la guía del contador).
 - El archivo queda en el catálogo (📁 → Generados); diga el nombre y que ahí lo puede abrir, descargar o compartir.
 
 **Buscar** con `buscar_documentos` (por texto, tipo o fechas). Para cambiar el tipo de un documento (por ejemplo, una foto que es la guía de SENASA), `clasificar_documento`.

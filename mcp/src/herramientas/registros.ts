@@ -23,6 +23,11 @@ export const EDITABLES: Record<string, readonly string[]> = {
   ventas_lotes: ['fecha', 'subasta', 'comision_pct', 'adelanto', 'n_liquidacion', 'camionero'],
   zonas: ['nombre', 'tipo', 'hectareas', 'pasto', 'descanso_lluviosa_dias', 'descanso_seca_dias', 'ocupacion_max_dias', 'activa'],
   defunciones: ['fecha', 'lugar', 'motivo', 'obs'],
+  tratamientos: ['fecha', 'producto', 'cantidad', 'unidad', 'motivo', 'obs'],
+  plan_sanitario: ['nombre', 'producto', 'cada_dias', 'activo'],
+  revisiones: ['fecha', 'contados', 'nota'],
+  hallazgos: ['tipo', 'detalle', 'atendido_en', 'atencion'],
+  notas: ['fecha', 'texto', 'tema'],
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
