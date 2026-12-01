@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { crearFinca } from '../src/dominio/alta-finca.js';
+import { crearFinca, TOPE_IA_POR_DEFECTO } from '../src/dominio/alta-finca.js';
 import { ZONAS_VIEJAS } from '../src/migracion/biv.js';
 import type { Db } from '../src/tipos.js';
 import { crearDbPrueba, IDS, sembrar } from './ayuda/db.js';
@@ -32,6 +32,20 @@ describe('crear una finca vacía', () => {
       { usuario_id: IDS.dueno, rol: 'dueno' }, { usuario_id: IDS.admin, rol: 'dueno' }, { usuario_id: IDS.peon, rol: 'peon' },
     ].sort((a, b) => a.rol.localeCompare(b.rol) || a.usuario_id.localeCompare(b.usuario_id)));
     expect((await filas<{ n: number }>(`select count(*)::int as n from animales where empresa_id = $1`, [id]))[0].n).toBe(0);
+  });
+
+  it('nace con el tope de IA por defecto (sin tope, el gasto no tendría límite)', async () => {
+    const id = await crear();
+    const [e] = await filas<{ tope: string }>(`select tope_ia_usd::text as tope from empresas where id = $1`, [id]);
+    expect(Number(e.tope)).toBe(TOPE_IA_POR_DEFECTO);
+  });
+
+  it('acepta otro tope de IA, pero no uno vacío o negativo', async () => {
+    const id = await crear({ topeIaUsd: 50 });
+    const [e] = await filas<{ tope: string }>(`select tope_ia_usd::text as tope from empresas where id = $1`, [id]);
+    expect(Number(e.tope)).toBe(50);
+    await expect(crear({ nombre: 'Otra', topeIaUsd: 0 })).rejects.toThrow('El tope de IA tiene que ser mayor que cero');
+    await expect(crear({ nombre: 'Otra', topeIaUsd: Number.NaN })).rejects.toThrow('El tope de IA tiene que ser mayor que cero');
   });
 
   it('un correo sin cuenta: no crea nada y dice cuál falta', async () => {

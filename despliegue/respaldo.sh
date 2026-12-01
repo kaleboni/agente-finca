@@ -21,5 +21,24 @@ eval "$(URL="$URL" node -e '
 umask 077
 # Solo el esquema public (los datos de la finca): el usuario postgres de Supabase no puede leer todos los esquemas
 # que maneja Supabase, y esos los respalda Supabase. Las cuentas (auth) se recrean invitando de nuevo.
-pg_dump --no-owner --no-privileges --schema=public --format=custom --file="$DESTINO/finca-$(date +%F).dump"
-find "$DESTINO" -name 'finca-*.dump' -mtime +14 -delete
+HOY="$(date +%F)"
+pg_dump --no-owner --no-privileges --schema=public --format=custom --file="$DESTINO/finca-$HOY.dump"
+
+# Las conversaciones del agente viven en el disco del servidor (eve), no en Supabase.
+CONVERSACIONES="$RAIZ/agente/.eve/.workflow-data"
+if [[ -d "$CONVERSACIONES" ]]; then
+  tar -czf "$DESTINO/conversaciones-$HOY.tar.gz" -C "$RAIZ/agente/.eve" .workflow-data
+fi
+
+find "$DESTINO" \( -name 'finca-*.dump' -o -name 'conversaciones-*.tar.gz' \) -mtime +14 -delete
+
+# Copia fuera del servidor: si se pierde la VM, los respaldos siguen en Cloud Storage.
+# RESPALDO_GCS=gs://<bucket> en mcp/.env; la VM necesita permiso de escritura en Storage (ver LEAME.md).
+GCS="$(grep -E '^RESPALDO_GCS=' "$RAIZ/mcp/.env" | head -1 | cut -d= -f2- || true)"
+if [[ -n "$GCS" ]]; then
+  for f in "$DESTINO/finca-$HOY.dump" "$DESTINO/conversaciones-$HOY.tar.gz"; do
+    [[ -f "$f" ]] && gcloud storage cp --quiet "$f" "${GCS%/}/" 
+  done
+else
+  echo "Aviso: sin RESPALDO_GCS, el respaldo queda solo en este disco." >&2
+fi
