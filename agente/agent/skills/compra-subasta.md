@@ -1,7 +1,9 @@
 ---
 description: Registrar una compra de ganado a partir de la factura impresa de la subasta (arete, tipo, kilos, precio por kilo, flete).
 ---
-La factura de subasta trae una fila por animal: arete (o número de lote), tipo (toro, novillo, novilla, vaca), peso en kilos y precio por kilo; a veces el flete va aparte.
+La factura de subasta trae una fila por animal: arete, tiquete de la subasta, tipo (toro, novillo, novilla, vaca), peso en kilos y precio por kilo; a veces el flete va aparte.
+
+**El arete es el de SENASA** (por ejemplo 00-158-9413): por ley lo lleva todo bovino para moverse, venderse o ir al matadero, y no se repite nunca en Costa Rica, como una placa. Es lo que identifica al animal en la finca. El **tiquete** es el número que le tocó en esa subasta (por ejemplo, el 28 en Nicoya): cambia en cada subasta. Guárdelo en `tiquete` al comprar y en `idVenta` al vender, pero nunca lo use en lugar del arete.
 
 1. Pida o lea los datos: fecha, subasta (por ejemplo, Kiko Alfaro, Pérez, Cañas o Upala), número de factura, camionero y la zona donde quedan los animales.
    - Las subastas entregan la factura de compra (o la liquidación de venta) en papel el mismo día.

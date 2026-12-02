@@ -1,3 +1,4 @@
+import { normalizarArete } from '../herramientas/comun.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { puede } from '../auth/permisos.js';
 import { ubicacionActual } from '../calculos/ganado.js';
@@ -91,8 +92,8 @@ export async function atenderManga(ruta: string, req: IncomingMessage, res: Serv
       // En la manga se pesa lo que está en la zona: un arete de otra zona casi siempre es un error de tecleo.
       const aqui = await enZona(tx, empresaId, zona.id, p.fecha);
       const aretes = new Map((await tx.query<{ id: string; arete: string }>(
-        `select id, arete from animales where empresa_id = $1 and id = any($2)`, [empresaId, [...aqui]])).rows.map((a) => [a.arete.trim().toUpperCase(), a.id]));
-      const desconocidos = p.lineas.map((l) => l.arete.trim()).filter((a) => !aretes.has(a.toUpperCase()));
+        `select id, arete from animales where empresa_id = $1 and id = any($2)`, [empresaId, [...aqui]])).rows.map((a) => [normalizarArete(a.arete), a.id]));
+      const desconocidos = p.lineas.map((l) => l.arete.trim()).filter((a) => !aretes.has(normalizarArete(a)));
       if (desconocidos.length) throw Object.assign(new ErrorPedido(400, `No se guardó la pesa: ${desconocidos.join(', ')} no están en ${zona.nombre}.`), { desconocidos });
       const pesa = await registrarPesa(tx, empresaId, { fecha: p.fecha, zonaId: zona.id, clave: p.clave, nota: 'Manga', pesos: p.lineas });
       return { zona, pesa };
