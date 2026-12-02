@@ -9,7 +9,7 @@ import { fecha, tabla } from './formato.js';
 
 /** Tablas y columnas que se pueden corregir. Cualquier otra cosa se rechaza. */
 export const EDITABLES: Record<string, readonly string[]> = {
-  animales: ['arete', 'tiquete_compra', 'tipo', 'sexo', 'raza', 'color', 'fecha_ingreso', 'peso_ingreso_kg', 'cd', 'iv', 'obs'],
+  animales: ['arete', 'tiquete_compra', 'tipo', 'sexo', 'raza', 'color', 'fecha_ingreso', 'peso_ingreso_kg', 'cd', 'iv', 'senas', 'obs'],
   compra_lineas: ['precio_kg', 'flete'],
   compras: ['fecha', 'subasta', 'numero_factura', 'camionero', 'obs'],
   movimientos: ['fecha'],

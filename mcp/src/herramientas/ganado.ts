@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { veDinero } from '../auth/permisos.js';
 import { diasEntre, epoca, estadoZonas, ubicacionActual, type Region } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
+import { buscarPorSenas, sexoDe, type AnimalConSenas } from '../calculos/senas.js';
 import { cargarAnimales, cargarMovimientos, type AnimalCargado } from '../dominio/cargar.js';
 import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
 import { registrarPesa } from '../dominio/pesa.js';
@@ -71,7 +72,8 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
         tipo: z.string().min(1).describe('Toro, Novillo, Novilla, Vaca...'),
         sexo: z.string().optional(),
         raza: z.string().optional(),
-        color: z.string().optional(),
+        color: z.string().optional().describe('Color como lo dicen en la finca: gris, hosco, barcino, colorado, blanco...'),
+        senas: z.string().max(300).optional().describe('Señas particulares para reconocerlo: mancha en la frente, orejas rojas, le falta un dedo, cacho quebrado...'),
         pesoKg: z.number().positive(),
         precioKg: z.number().positive(),
         flete: z.number().min(0).optional(),
@@ -83,7 +85,7 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     annotations: REGISTRO,
   }, async (args: {
     fecha: string; subasta: string; numeroFactura?: string; documentoId?: string; camionero?: string; zona: string;
-    animales: { arete: string; tiquete?: string; tipo: string; sexo?: string; raza?: string; color?: string; pesoKg: number; precioKg: number; flete?: number; cd?: boolean; iv?: boolean; obs?: string }[];
+    animales: { arete: string; tiquete?: string; tipo: string; sexo?: string; raza?: string; color?: string; senas?: string; pesoKg: number; precioKg: number; flete?: number; cd?: boolean; iv?: boolean; obs?: string }[];
   }, tx) => {
     for (const a of args.animales) a.arete = a.arete.trim() ? normalizarArete(a.arete) : '';
     const zona = await buscarZona(tx, empresaId, args.zona);
@@ -108,10 +110,10 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     let total = 0;
     for (const a of args.animales) {
       const id = (await tx.query<{ id: string }>(
-        `insert into animales (empresa_id, arete, tipo, sexo, raza, color, compra_id, fecha_ingreso, peso_ingreso_kg, subasta_origen, cd, iv, obs, tiquete_compra)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
+        `insert into animales (empresa_id, arete, tipo, sexo, raza, color, compra_id, fecha_ingreso, peso_ingreso_kg, subasta_origen, cd, iv, obs, tiquete_compra, senas)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning id`,
         [empresaId, a.arete.trim(), a.tipo, a.sexo ?? null, a.raza ?? null, a.color ?? null, compraId, args.fecha, a.pesoKg, args.subasta,
-          a.cd ?? null, a.iv ?? null, a.obs ?? null, a.tiquete?.trim() || null])).rows[0].id;
+          a.cd ?? null, a.iv ?? null, a.obs ?? null, a.tiquete?.trim() || null, a.senas?.trim() || null])).rows[0].id;
       const monto = Math.round(a.pesoKg * a.precioKg);
       const flete = a.flete ?? 0;
       await tx.query(
@@ -268,6 +270,54 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
     };
   });
 
+  agregar(server, ctx, 'identificar_animal', {
+    description: 'Encuentra un animal cuando no se sabe el arete, por cómo lo describen: "el toretillo gris que compramos en Limonal el 30, '
+      + 'como de 300 kilos, con una mancha en la frente". Filtra por lo seguro (sexo, tipo, subasta, fecha de compra, peso, zona) y ordena por '
+      + 'las palabras de la descripción (color, raza, señas). Si quedan varios, dice qué característica conviene preguntar para separarlos.',
+    inputSchema: {
+      descripcion: z.string().optional().describe('Color, raza y señas en palabras de la persona: "gris, orejas rojas, le falta un dedo"'),
+      sexo: z.enum(['macho', 'hembra']).optional(),
+      tipo: z.string().optional().describe('Toro, Novillo, Novilla, Vaca, Ternero...'),
+      subasta: z.string().optional().describe('Subasta donde se compró (basta parte del nombre)'),
+      compradoDesde: zFecha.optional().describe('Si dicen "lo compramos el lunes" o "a finales de noviembre", el rango de fechas de compra'),
+      compradoHasta: zFecha.optional(),
+      pesoKg: z.number().positive().optional().describe('Peso aproximado de hoy: se busca con un margen de ±12 %'),
+      zona: z.string().optional().describe('Potrero o zona donde se cree que está'),
+      incluirSalidos: z.boolean().optional().describe('También vendidos y muertos (por defecto solo los que están en finca)'),
+    },
+    annotations: LECTURA,
+  }, async (args: { descripcion?: string; sexo?: 'macho' | 'hembra'; tipo?: string; subasta?: string; compradoDesde?: string; compradoHasta?: string; pesoKg?: number; zona?: string; incluirSalidos?: boolean }, tx) => {
+    const cargados = (await cargarAnimales(tx, empresaId, false, ctx.hoy())).filter((a) => args.incluirSalidos || a.estado === 'en_finca');
+    const rasgos = new Map((await tx.query<{ id: string; sexo: string | null; raza: string | null; color: string | null; senas: string | null; obs: string | null; subasta_origen: string | null; tiquete_compra: string | null }>(
+      `select id, sexo, raza, color, senas, obs, subasta_origen, tiquete_compra from animales where empresa_id = $1`, [empresaId])).rows.map((r) => [r.id, r]));
+    const animales: AnimalConSenas[] = cargados.map((a) => {
+      const r = rasgos.get(a.id);
+      return {
+        id: a.id, arete: a.arete, tipo: a.tipo, sexo: r?.sexo ?? null, raza: r?.raza ?? null, color: r?.color ?? null, senas: r?.senas ?? null,
+        obs: r?.obs ?? null, subasta: r?.subasta_origen ?? null, tiquete: r?.tiquete_compra ?? null, fechaIngreso: a.fechaIngreso,
+        pesoActualKg: a.pesoActualKg, zona: a.zona,
+      };
+    });
+    const r = buscarPorSenas(animales, args);
+    const MAX = 8;
+    const filas = r.candidatos.slice(0, MAX).map((a) => [
+      a.arete || '—', a.tipo, sexoDe(a) ?? '—', [a.color, a.raza, a.senas].filter(Boolean).join(', ') || 'sin señas anotadas',
+      a.subasta ? `${a.subasta} ${fecha(a.fechaIngreso)}` : fecha(a.fechaIngreso), kg(a.pesoActualKg), a.zona ?? '—']);
+    const n = r.candidatos.length;
+    const encabezado = n === 0 ? 'Ningún animal coincide con eso. Pruebe quitando un dato (por ejemplo la fecha o el peso).'
+      : n === 1 ? `Es este: ${r.candidatos[0].arete || 'sin arete'}.`
+      : `${n} animales coinciden${n > MAX ? ` (muestro ${MAX})` : ''}.`;
+    const pregunta = r.reparto[0]
+      ? `\n\nPara separarlos, lo que más ayuda es el ${r.reparto[0].caracteristica}: `
+        + r.reparto[0].grupos.map((g) => `${g.n} ${g.valor}`).join(', ') + '.'
+      : '';
+    const aviso = r.sinSenas && n > 1 ? `\n\n${r.sinSenas} de estos no tienen color ni señas anotadas: conviene anotarlas.` : '';
+    return {
+      texto: `${encabezado}${n ? `\n\n${tabla(['Arete', 'Tipo', 'Sexo', 'Cómo es', 'Comprado', 'Peso', 'Zona'], filas)}` : ''}${pregunta}${aviso}`,
+      datos: { candidatos: r.candidatos.slice(0, MAX).map((a) => ({ id: a.id, arete: a.arete, coincide: a.coincide })), total: n, reparto: r.reparto.slice(0, 3) },
+    };
+  });
+
   agregar(server, ctx, 'ganado_por_zona', {
     description: 'Cuántas cabezas y cuántos kilos hay en cada zona hoy, y cuántos animales no tienen ubicación.',
     inputSchema: {},
@@ -350,12 +400,14 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
     const defuncion = (await tx.query<{ id: string; fecha: string; lugar: string | null; motivo: string | null }>(
       `select id, fecha, lugar, motivo from defunciones where empresa_id = $1 and animal_id = $2`, [empresaId, animal.id])).rows[0] ?? null;
 
-    const extra = (await tx.query<{ compra_id: string | null; tiquete_compra: string | null; subasta_origen: string | null }>(
-      `select compra_id, tiquete_compra, subasta_origen from animales where id = $1`, [animal.id])).rows[0];
-    const datos: Record<string, unknown> = { animal, compraId: extra.compra_id, tiqueteCompra: extra.tiquete_compra, movimientos, pesas, defuncion };
+    const extra = (await tx.query<{ compra_id: string | null; tiquete_compra: string | null; subasta_origen: string | null; sexo: string | null; raza: string | null; color: string | null; senas: string | null }>(
+      `select compra_id, tiquete_compra, subasta_origen, sexo, raza, color, senas from animales where id = $1`, [animal.id])).rows[0];
+    const aspecto = [extra.color, extra.raza, extra.senas].filter(Boolean).join(' · ');
+    const datos: Record<string, unknown> = { animal, compraId: extra.compra_id, tiqueteCompra: extra.tiquete_compra, sexo: extra.sexo, raza: extra.raza, color: extra.color, senas: extra.senas, movimientos, pesas, defuncion };
     const partes = [
       `Animal ${animal.arete || '—'} · ${animal.tipo} · ${animal.estado.replace('_', ' ')} · ${animal.zona ?? 'sin zona'} · ${animal.diasEnFinca} días · ${kg(animal.pesoActualKg)}`
         + (extra.tiquete_compra ? ` · tiquete ${extra.tiquete_compra}${extra.subasta_origen ? ` en ${extra.subasta_origen}` : ''}` : ''),
+      ...(aspecto ? [`Cómo es: ${aspecto}`] : []),
       '', 'Movimientos', tabla(['Fecha', 'De', 'A', 'Motivo'], movimientos.map((m) => [fecha(m.fecha), m.de, m.a ?? 'fuera de la finca', m.motivo])),
       '', 'Pesas', tabla(['Fecha', 'Peso', 'Diferencia', 'kg/día'], [
         [fecha(animal.fechaIngreso), kg(animal.pesoIngresoKg), 'ingreso', null],
