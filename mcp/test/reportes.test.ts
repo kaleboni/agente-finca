@@ -15,7 +15,8 @@ let almacen: Almacen;
 
 /** El texto visible de un PDF sin comprimir: pdfkit escribe cada trozo como <hex> dentro de TJ. */
 function textoDe(pdf: Uint8Array): string {
-  const crudo = Buffer.from(pdf).toString('latin1');
+  // Sin el /ID del trailer: es aleatorio y a veces trae el byte A2, que en latin1 es «¢».
+  const crudo = Buffer.from(pdf).toString('latin1').replace(/\/ID\s*\[[^\]]*\]/g, '');
   return [...crudo.matchAll(/<([0-9a-f]+)>/gi)].map((m) => Buffer.from(m[1], 'hex').toString('latin1')).join('');
 }
 

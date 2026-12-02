@@ -73,7 +73,6 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
         sexo: z.string().optional(),
         raza: z.string().optional(),
         color: z.string().optional().describe('Color como lo dicen en la finca: gris, hosco, barcino, colorado, blanco...'),
-        senas: z.string().max(300).optional().describe('Solo si alguien dice una seña que no viene en la factura (las observaciones de la factura van en obs)'),
         pesoKg: z.number().positive(),
         precioKg: z.number().positive(),
         flete: z.number().min(0).optional(),
@@ -85,7 +84,7 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     annotations: REGISTRO,
   }, async (args: {
     fecha: string; subasta: string; numeroFactura?: string; documentoId?: string; camionero?: string; zona: string;
-    animales: { arete: string; tiquete?: string; tipo: string; sexo?: string; raza?: string; color?: string; senas?: string; pesoKg: number; precioKg: number; flete?: number; cd?: boolean; iv?: boolean; obs?: string }[];
+    animales: { arete: string; tiquete?: string; tipo: string; sexo?: string; raza?: string; color?: string; pesoKg: number; precioKg: number; flete?: number; cd?: boolean; iv?: boolean; obs?: string }[];
   }, tx) => {
     for (const a of args.animales) a.arete = a.arete.trim() ? normalizarArete(a.arete) : '';
     const zona = await buscarZona(tx, empresaId, args.zona);
@@ -110,10 +109,10 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     let total = 0;
     for (const a of args.animales) {
       const id = (await tx.query<{ id: string }>(
-        `insert into animales (empresa_id, arete, tipo, sexo, raza, color, compra_id, fecha_ingreso, peso_ingreso_kg, subasta_origen, cd, iv, obs, tiquete_compra, senas)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning id`,
+        `insert into animales (empresa_id, arete, tipo, sexo, raza, color, compra_id, fecha_ingreso, peso_ingreso_kg, subasta_origen, cd, iv, obs, tiquete_compra)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
         [empresaId, a.arete.trim(), a.tipo, a.sexo ?? null, a.raza ?? null, a.color ?? null, compraId, args.fecha, a.pesoKg, args.subasta,
-          a.cd ?? null, a.iv ?? null, a.obs ?? null, a.tiquete?.trim() || null, a.senas?.trim() || null])).rows[0].id;
+          a.cd ?? null, a.iv ?? null, a.obs ?? null, a.tiquete?.trim() || null])).rows[0].id;
       const monto = Math.round(a.pesoKg * a.precioKg);
       const flete = a.flete ?? 0;
       await tx.query(
@@ -273,7 +272,7 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
   agregar(server, ctx, 'identificar_animal', {
     description: 'Encuentra un animal cuando no se sabe el arete, por cómo lo describen: "el toretillo gris que compramos en Limonal el 30, '
       + 'como de 300 kilos, con una mancha en la frente". Filtra por lo seguro (sexo, tipo, subasta, fecha de compra, peso, zona) y ordena por '
-      + 'las palabras de la descripción (color, raza, señas). Si quedan varios, dice qué característica conviene preguntar para separarlos.',
+      + 'las palabras de la descripción contra lo que traía la factura (color, raza, observaciones). Si quedan varios, dice qué característica conviene preguntar para separarlos.',
     inputSchema: {
       descripcion: z.string().optional().describe('Color, raza y señas en palabras de la persona: "gris, orejas rojas, le falta un dedo"'),
       sexo: z.enum(['macho', 'hembra']).optional(),
@@ -288,12 +287,12 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
     annotations: LECTURA,
   }, async (args: { descripcion?: string; sexo?: 'macho' | 'hembra'; tipo?: string; subasta?: string; compradoDesde?: string; compradoHasta?: string; pesoKg?: number; zona?: string; incluirSalidos?: boolean }, tx) => {
     const cargados = (await cargarAnimales(tx, empresaId, false, ctx.hoy())).filter((a) => args.incluirSalidos || a.estado === 'en_finca');
-    const rasgos = new Map((await tx.query<{ id: string; sexo: string | null; raza: string | null; color: string | null; senas: string | null; obs: string | null; subasta_origen: string | null; tiquete_compra: string | null }>(
-      `select id, sexo, raza, color, senas, obs, subasta_origen, tiquete_compra from animales where empresa_id = $1`, [empresaId])).rows.map((r) => [r.id, r]));
+    const rasgos = new Map((await tx.query<{ id: string; sexo: string | null; raza: string | null; color: string | null; obs: string | null; subasta_origen: string | null; tiquete_compra: string | null }>(
+      `select id, sexo, raza, color, obs, subasta_origen, tiquete_compra from animales where empresa_id = $1`, [empresaId])).rows.map((r) => [r.id, r]));
     const animales: AnimalConSenas[] = cargados.map((a) => {
       const r = rasgos.get(a.id);
       return {
-        id: a.id, arete: a.arete, tipo: a.tipo, sexo: r?.sexo ?? null, raza: r?.raza ?? null, color: r?.color ?? null, senas: r?.senas ?? null,
+        id: a.id, arete: a.arete, tipo: a.tipo, sexo: r?.sexo ?? null, raza: r?.raza ?? null, color: r?.color ?? null,
         obs: r?.obs ?? null, subasta: r?.subasta_origen ?? null, tiquete: r?.tiquete_compra ?? null, fechaIngreso: a.fechaIngreso,
         pesoActualKg: a.pesoActualKg, pesoIngresoKg: a.pesoIngresoKg, zona: a.zona,
       };
@@ -301,7 +300,7 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
     const r = buscarPorSenas(animales, args);
     const MAX = 8;
     const filas = r.candidatos.slice(0, MAX).map((a) => [
-      a.arete || '—', a.tipo, sexoDe(a) ?? '—', [a.color, a.raza, a.obs, a.senas].filter(Boolean).join(', ') || '—',
+      a.arete || '—', a.tipo, sexoDe(a) ?? '—', [a.color, a.raza, a.obs].filter(Boolean).join(', ') || '—',
       a.subasta ? `${a.subasta} ${fecha(a.fechaIngreso)}` : fecha(a.fechaIngreso), kg(a.pesoActualKg), a.zona ?? '—']);
     const n = r.candidatos.length;
     const encabezado = n === 0 ? 'Ningún animal coincide con eso. Pruebe quitando un dato (por ejemplo la fecha o el peso).'
@@ -399,10 +398,10 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
     const defuncion = (await tx.query<{ id: string; fecha: string; lugar: string | null; motivo: string | null }>(
       `select id, fecha, lugar, motivo from defunciones where empresa_id = $1 and animal_id = $2`, [empresaId, animal.id])).rows[0] ?? null;
 
-    const extra = (await tx.query<{ compra_id: string | null; tiquete_compra: string | null; subasta_origen: string | null; sexo: string | null; raza: string | null; color: string | null; senas: string | null }>(
-      `select compra_id, tiquete_compra, subasta_origen, sexo, raza, color, senas from animales where id = $1`, [animal.id])).rows[0];
-    const aspecto = [extra.color, extra.raza, extra.senas].filter(Boolean).join(' · ');
-    const datos: Record<string, unknown> = { animal, compraId: extra.compra_id, tiqueteCompra: extra.tiquete_compra, sexo: extra.sexo, raza: extra.raza, color: extra.color, senas: extra.senas, movimientos, pesas, defuncion };
+    const extra = (await tx.query<{ compra_id: string | null; tiquete_compra: string | null; subasta_origen: string | null; sexo: string | null; raza: string | null; color: string | null; obs: string | null }>(
+      `select compra_id, tiquete_compra, subasta_origen, sexo, raza, color, obs from animales where id = $1`, [animal.id])).rows[0];
+    const aspecto = [extra.sexo, extra.raza, extra.color, extra.obs].filter(Boolean).join(' · ');
+    const datos: Record<string, unknown> = { animal, compraId: extra.compra_id, tiqueteCompra: extra.tiquete_compra, sexo: extra.sexo, raza: extra.raza, color: extra.color, obs: extra.obs, movimientos, pesas, defuncion };
     const partes = [
       `Animal ${animal.arete || '—'} · ${animal.tipo} · ${animal.estado.replace('_', ' ')} · ${animal.zona ?? 'sin zona'} · ${animal.diasEnFinca} días · ${kg(animal.pesoActualKg)}`
         + (extra.tiquete_compra ? ` · tiquete ${extra.tiquete_compra}${extra.subasta_origen ? ` en ${extra.subasta_origen}` : ''}` : ''),

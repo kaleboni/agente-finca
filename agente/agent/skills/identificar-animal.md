@@ -1,5 +1,5 @@
 ---
-description: "Encontrar un animal cuando nadie se acuerda del arete: por cómo lo describen (el toretillo gris de Limonal, la novilla hosca que le falta un dedo, la de la mancha en la frente, como de 300 kilos) y anotar color y señas para poder encontrarlo después."
+description: "Encontrar un animal cuando nadie se acuerda del arete: por cómo lo describen (el toretillo gris de Limonal, la novilla hosca que le falta un dedo, la de la mancha en la frente, como de 300 kilos), a partir de los datos de las facturas de compra."
 ---
 Los ganaderos no hablan con aretes: dicen "el toretillo que compramos en Limonal el 30", "aquella novilla hosca", "el que tiene un dedo menos", "la de orejas rojas". El agente tiene que encontrarlo como lo haría el administrador, sin que haya que llamarlo.
 

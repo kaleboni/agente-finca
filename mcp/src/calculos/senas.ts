@@ -11,7 +11,6 @@ export interface AnimalConSenas {
   sexo: string | null;
   raza: string | null;
   color: string | null;
-  senas: string | null;
   obs: string | null;
   subasta: string | null;
   tiquete: string | null;
@@ -79,7 +78,7 @@ export function sexoDe(a: Pick<AnimalConSenas, 'sexo' | 'tipo'>): 'macho' | 'hem
   return null;
 }
 
-const rasgos = (a: AnimalConSenas) => [a.tipo, a.raza, a.color, a.senas, a.obs].filter(Boolean).join(' ');
+const rasgos = (a: AnimalConSenas) => [a.tipo, a.sexo, a.raza, a.color, a.obs].filter(Boolean).join(' ');
 
 function rangoPeso(kg: number): string {
   const base = Math.floor(kg / 50) * 50;

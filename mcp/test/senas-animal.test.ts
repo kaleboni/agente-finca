@@ -14,7 +14,7 @@ beforeEach(async () => {
   await llamar('admin', 'registrar_compra', {
     fecha: '2026-11-30', subasta: 'Limonal', zona: 'Bajo 1',
     animales: [
-      { arete: '001589413', tipo: 'Torete', color: 'gris', senas: 'orejas rojas', pesoKg: 300, precioKg: 1500 },
+      { arete: '001589413', tipo: 'Torete', color: 'gris', obs: 'orejas rojas', pesoKg: 300, precioKg: 1500 },
       { arete: '001589414', tipo: 'Torete', sexo: 'Macho', raza: 'Brahman', color: 'gris', obs: 'renco de la pata trasera', pesoKg: 310, precioKg: 1500 },
       { arete: '001589415', tipo: 'Torete', color: 'negro', pesoKg: 295, precioKg: 1500 },
       { arete: '001589416', tipo: 'Novilla', sexo: 'Hembra', color: 'hosca', obs: 'preñada, le falta un dedo', pesoKg: 280, precioKg: 1400 },
@@ -22,7 +22,7 @@ beforeEach(async () => {
   });
   await llamar('admin', 'registrar_compra', {
     fecha: '2026-11-20', subasta: 'Cañas', zona: 'Bajo 1',
-    animales: [{ arete: '001589500', tipo: 'Torete', color: 'gris', senas: 'orejas rojas', pesoKg: 420, precioKg: 1500 }],
+    animales: [{ arete: '001589500', tipo: 'Torete', color: 'gris', obs: 'orejas rojas', pesoKg: 420, precioKg: 1500 }],
   });
 });
 
@@ -62,7 +62,7 @@ describe('identificar un animal por sus señas', () => {
     expect((await llamar('peon', 'identificar_animal', { subasta: 'Upala' })).texto).toMatch(/Ningún animal coincide/);
   });
 
-  it('las señas salen en la historia del animal', async () => {
-    expect((await llamar('peon', 'historial_animal', { arete: '9416' })).texto).toMatch(/Cómo es: hosca/);
+  it('los datos de la factura salen en la historia del animal', async () => {
+    expect((await llamar('peon', 'historial_animal', { arete: '9416' })).texto).toMatch(/Cómo es: Hembra · hosca · preñada, le falta un dedo/);
   });
 });
