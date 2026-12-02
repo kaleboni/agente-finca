@@ -73,13 +73,13 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
         sexo: z.string().optional(),
         raza: z.string().optional(),
         color: z.string().optional().describe('Color como lo dicen en la finca: gris, hosco, barcino, colorado, blanco...'),
-        senas: z.string().max(300).optional().describe('Señas particulares para reconocerlo: mancha en la frente, orejas rojas, le falta un dedo, cacho quebrado...'),
+        senas: z.string().max(300).optional().describe('Solo si alguien dice una seña que no viene en la factura (las observaciones de la factura van en obs)'),
         pesoKg: z.number().positive(),
         precioKg: z.number().positive(),
         flete: z.number().min(0).optional(),
         cd: z.boolean().optional().describe('Trae condición (CD)'),
         iv: z.boolean().optional().describe('Trae ivermectina (IV)'),
-        obs: z.string().optional(),
+        obs: z.string().optional().describe('Observaciones de la factura tal como vienen: renco, preñada, cacho quebrado...'),
       })).min(1),
     },
     annotations: REGISTRO,
@@ -281,7 +281,7 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
       subasta: z.string().optional().describe('Subasta donde se compró (basta parte del nombre)'),
       compradoDesde: zFecha.optional().describe('Si dicen "lo compramos el lunes" o "a finales de noviembre", el rango de fechas de compra'),
       compradoHasta: zFecha.optional(),
-      pesoKg: z.number().positive().optional().describe('Peso aproximado de hoy: se busca con un margen de ±12 %'),
+      pesoKg: z.number().positive().optional().describe('Peso aproximado, el de la subasta o el de ahora: se busca con un margen de ±12 % contra los dos'),
       zona: z.string().optional().describe('Potrero o zona donde se cree que está'),
       incluirSalidos: z.boolean().optional().describe('También vendidos y muertos (por defecto solo los que están en finca)'),
     },
@@ -295,13 +295,13 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
       return {
         id: a.id, arete: a.arete, tipo: a.tipo, sexo: r?.sexo ?? null, raza: r?.raza ?? null, color: r?.color ?? null, senas: r?.senas ?? null,
         obs: r?.obs ?? null, subasta: r?.subasta_origen ?? null, tiquete: r?.tiquete_compra ?? null, fechaIngreso: a.fechaIngreso,
-        pesoActualKg: a.pesoActualKg, zona: a.zona,
+        pesoActualKg: a.pesoActualKg, pesoIngresoKg: a.pesoIngresoKg, zona: a.zona,
       };
     });
     const r = buscarPorSenas(animales, args);
     const MAX = 8;
     const filas = r.candidatos.slice(0, MAX).map((a) => [
-      a.arete || '—', a.tipo, sexoDe(a) ?? '—', [a.color, a.raza, a.senas].filter(Boolean).join(', ') || 'sin señas anotadas',
+      a.arete || '—', a.tipo, sexoDe(a) ?? '—', [a.color, a.raza, a.obs, a.senas].filter(Boolean).join(', ') || '—',
       a.subasta ? `${a.subasta} ${fecha(a.fechaIngreso)}` : fecha(a.fechaIngreso), kg(a.pesoActualKg), a.zona ?? '—']);
     const n = r.candidatos.length;
     const encabezado = n === 0 ? 'Ningún animal coincide con eso. Pruebe quitando un dato (por ejemplo la fecha o el peso).'
@@ -311,9 +311,8 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
       ? `\n\nPara separarlos, lo que más ayuda es el ${r.reparto[0].caracteristica}: `
         + r.reparto[0].grupos.map((g) => `${g.n} ${g.valor}`).join(', ') + '.'
       : '';
-    const aviso = r.sinSenas && n > 1 ? `\n\n${r.sinSenas} de estos no tienen color ni señas anotadas: conviene anotarlas.` : '';
     return {
-      texto: `${encabezado}${n ? `\n\n${tabla(['Arete', 'Tipo', 'Sexo', 'Cómo es', 'Comprado', 'Peso', 'Zona'], filas)}` : ''}${pregunta}${aviso}`,
+      texto: `${encabezado}${n ? `\n\n${tabla(['Arete', 'Tipo', 'Sexo', 'Cómo es', 'Comprado', 'Peso', 'Zona'], filas)}` : ''}${pregunta}`,
       datos: { candidatos: r.candidatos.slice(0, MAX).map((a) => ({ id: a.id, arete: a.arete, coincide: a.coincide })), total: n, reparto: r.reparto.slice(0, 3) },
     };
   });

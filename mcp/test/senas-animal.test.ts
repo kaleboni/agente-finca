@@ -15,9 +15,9 @@ beforeEach(async () => {
     fecha: '2026-11-30', subasta: 'Limonal', zona: 'Bajo 1',
     animales: [
       { arete: '001589413', tipo: 'Torete', color: 'gris', senas: 'orejas rojas', pesoKg: 300, precioKg: 1500 },
-      { arete: '001589414', tipo: 'Torete', color: 'gris', senas: 'mancha blanca en la frente', pesoKg: 310, precioKg: 1500 },
+      { arete: '001589414', tipo: 'Torete', sexo: 'Macho', raza: 'Brahman', color: 'gris', obs: 'renco de la pata trasera', pesoKg: 310, precioKg: 1500 },
       { arete: '001589415', tipo: 'Torete', color: 'negro', pesoKg: 295, precioKg: 1500 },
-      { arete: '001589416', tipo: 'Novilla', color: 'hosca', senas: 'le falta un dedo', pesoKg: 280, precioKg: 1400 },
+      { arete: '001589416', tipo: 'Novilla', sexo: 'Hembra', color: 'hosca', obs: 'preñada, le falta un dedo', pesoKg: 280, precioKg: 1400 },
     ],
   });
   await llamar('admin', 'registrar_compra', {
@@ -50,11 +50,19 @@ describe('identificar un animal por sus señas', () => {
     expect(r.texto).toMatch(/Es este: 00-158-9500/);
   });
 
+  it('con las observaciones de la factura y el peso de la subasta', async () => {
+    expect((await llamar('peon', 'identificar_animal', { sexo: 'macho', descripcion: 'el renco' })).texto).toMatch(/Es este: 00-158-9414/);
+    expect((await llamar('peon', 'identificar_animal', { descripcion: 'la preñada' })).texto).toMatch(/Es este: 00-158-9416/);
+    // Ya ganó peso desde la subasta: el dueño se acuerda de los 420 de la factura.
+    await llamar('admin', 'registrar_pesa', { fecha: '2026-12-04', zona: 'Bajo 1', pesos: [{ arete: '001589500', pesoKg: 520 }] });
+    expect((await llamar('peon', 'identificar_animal', { pesoKg: 420 })).texto).toMatch(/Es este: 00-158-9500/);
+  });
+
   it('si nada coincide no inventa', async () => {
     expect((await llamar('peon', 'identificar_animal', { subasta: 'Upala' })).texto).toMatch(/Ningún animal coincide/);
   });
 
   it('las señas salen en la historia del animal', async () => {
-    expect((await llamar('peon', 'historial_animal', { arete: '9416' })).texto).toMatch(/Cómo es: hosca · le falta un dedo/);
+    expect((await llamar('peon', 'historial_animal', { arete: '9416' })).texto).toMatch(/Cómo es: hosca/);
   });
 });

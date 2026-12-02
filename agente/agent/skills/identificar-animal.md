@@ -14,8 +14,6 @@ Los ganaderos no hablan con aretes: dicen "el toretillo que compramos en Limonal
 2. Si sale **uno**, dígalo de primero: "Es el **00-158-9413**, el torete gris de orejas rojas que entró de Limonal el 30 de noviembre, hoy en Bajo 1." y siga con lo que la persona quería hacer con él (moverlo, tratarlo, venderlo).
 3. Si salen **varios**, no los liste todos: pregunte la característica que la herramienta dice que más los separa ("Hay 3 toretes de Limonal: ¿es el gris o el negro?"). Con la respuesta, vuelva a buscar sumando ese dato. Así hasta que quede uno.
 4. Si **ninguno** coincide, quite el dato menos seguro (casi siempre la fecha o el peso) y vuelva a buscar antes de decir que no está.
-5. Si el que eligen **no tiene señas anotadas**, al final ofrezca anotarlas ("¿Le anoto que es gris con orejas rojas para encontrarlo más fácil?") con `editar_registro` sobre el animal (campos `color` y `senas`).
+5. La búsqueda sale de lo que se registró de las **facturas de compra** (tipo, sexo, raza, color, peso, subasta, fecha y observaciones). No le pida a nadie que anote señas: si un dato no venía en la factura, busque con lo que sí hay.
 
-**Anotar las señas**
-- Al registrar una compra, pida o lea de la factura el color y el sexo de cada animal, y pregunte si alguno tiene una seña que lo distinga (mancha, cacho, oreja, cola, un dedo menos, cicatriz). Van en `color` y `senas`.
-- Use las palabras de la finca para el color: gris, hosco, barcino, colorado, negro, blanco, pinto, café. No las traduzca.
+El peso que digan puede ser el de la subasta o el de ahora: la herramienta revisa los dos.

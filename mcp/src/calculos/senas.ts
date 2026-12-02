@@ -17,6 +17,8 @@ export interface AnimalConSenas {
   tiquete: string | null;
   fechaIngreso: string;
   pesoActualKg: number;
+  /** El de la factura de compra: el dueño muchas veces se acuerda de ese. */
+  pesoIngresoKg: number;
   zona: string | null;
 }
 
@@ -39,7 +41,6 @@ export interface ResultadoSenas {
   revisados: number;
   /** Si quedan varios: cómo se reparten, para preguntar lo que más separa. */
   reparto: { caracteristica: string; grupos: { valor: string; n: number }[] }[];
-  sinSenas: number;
 }
 
 /** Margen al buscar por peso: la gente dice "como de 300" y el animal pesa 270 o 330. */
@@ -94,12 +95,12 @@ export function buscarPorSenas(animales: AnimalConSenas[], f: FiltroSenas): Resu
     && contiene(a.zona, f.zona)
     && (!f.compradoDesde || a.fechaIngreso >= f.compradoDesde)
     && (!f.compradoHasta || a.fechaIngreso <= f.compradoHasta)
-    && (!f.pesoKg || Math.abs(a.pesoActualKg - f.pesoKg) <= f.pesoKg * MARGEN_PESO));
+    && (!f.pesoKg || [a.pesoActualKg, a.pesoIngresoKg].some((p) => Math.abs(p - f.pesoKg!) <= f.pesoKg! * MARGEN_PESO)));
 
   const candidatos = puntuar(seguros, palabras(f.descripcion ?? ''));
 
   const reparto = candidatos.length > 1 ? repartir(candidatos) : [];
-  return { candidatos, revisados: seguros.length, reparto, sinSenas: candidatos.filter((a) => !a.color && !a.senas).length };
+  return { candidatos, revisados: seguros.length, reparto };
 }
 
 /**
