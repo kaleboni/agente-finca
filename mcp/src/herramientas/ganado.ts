@@ -134,6 +134,54 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     };
   });
 
+  agregar(server, ctx, 'cargar_inventario', {
+    description: 'Carga los animales que YA están en la finca al empezar a usar el agente (sin factura de compra a mano): arete, tipo, '
+      + 'sexo, raza, color, peso, fecha en que entraron y zona. Si se sabe a cuánto se compraron, use registrar_compra. Si un arete ya está en finca no guarda nada.',
+    inputSchema: {
+      zona: z.string().describe('Zona donde están (si están en varias, una carga por zona)'),
+      fechaIngreso: zFecha.describe('Fecha en que entraron a la finca; si no se sabe, la de hoy'),
+      subasta: z.string().optional().describe('De dónde vinieron, si se sabe'),
+      animales: z.array(z.object({
+        arete: z.string().describe('Arete de SENASA (00-158-9413). Vacío si no tiene'),
+        tipo: z.string().min(1).describe('Toro, Novillo, Novilla, Vaca, Ternero...'),
+        sexo: z.string().optional(),
+        raza: z.string().optional(),
+        color: z.string().optional(),
+        pesoKg: z.number().positive().describe('Peso actual o el último que se sepa'),
+        fechaIngreso: zFecha.optional().describe('Si este animal entró en otra fecha que los demás'),
+        obs: z.string().optional().describe('Observaciones: renco, preñada, cacho quebrado...'),
+      })).min(1).max(300),
+    },
+    annotations: REGISTRO,
+  }, async (args: { zona: string; fechaIngreso: string; subasta?: string; animales: { arete: string; tipo: string; sexo?: string; raza?: string; color?: string; pesoKg: number; fechaIngreso?: string; obs?: string }[] }, tx) => {
+    for (const a of args.animales) a.arete = a.arete.trim() ? normalizarArete(a.arete) : '';
+    const zona = await buscarZona(tx, empresaId, args.zona);
+    const aretes = args.animales.map((a) => a.arete).filter(Boolean);
+    const repetidoEnLista = aretes.find((a, i) => aretes.indexOf(a) !== i);
+    if (repetidoEnLista) throw new ErrorFinca(`No se guardó nada: el arete ${repetidoEnLista} viene repetido.`);
+    const enFinca = (await tx.query<{ arete: string }>(
+      `select arete from animales where empresa_id = $1 and estado = 'en_finca' and arete = any($2)`, [empresaId, aretes])).rows.map((f) => f.arete);
+    if (enFinca.length) throw new ErrorFinca(`No se guardó nada: ${enFinca.map((a) => `${a} ya está en finca`).join('; ')}.`);
+    const filas: (string | number | null)[][] = [];
+    for (const a of args.animales) {
+      const fechaIngreso = a.fechaIngreso ?? args.fechaIngreso;
+      const id = (await tx.query<{ id: string }>(
+        `insert into animales (empresa_id, arete, tipo, sexo, raza, color, fecha_ingreso, peso_ingreso_kg, subasta_origen, obs)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
+        [empresaId, a.arete, a.tipo, a.sexo ?? null, a.raza ?? null, a.color ?? null, fechaIngreso, a.pesoKg, args.subasta ?? null, a.obs ?? null])).rows[0].id;
+      await tx.query(
+        `insert into movimientos (empresa_id, animal_id, fecha, zona_destino_id, motivo) values ($1, $2, $3, $4, 'ingreso')`,
+        [empresaId, id, fechaIngreso, zona.id]);
+      filas.push([a.arete || '—', a.tipo, [a.sexo, a.color, a.obs].filter(Boolean).join(', ') || '—', kg(a.pesoKg), fecha(fechaIngreso)]);
+    }
+    const recalculo = notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.fechaIngreso), args.fechaIngreso);
+    return {
+      texto: `${filas.length} ${filas.length === 1 ? 'animal cargado' : 'animales cargados'} en ${zona.nombre}.\n\n`
+        + `${tabla(['Arete', 'Tipo', 'Cómo es', 'Peso', 'Entró'], filas)}${recalculo}`,
+      datos: { cargados: filas.length },
+    };
+  });
+
   agregar(server, ctx, 'mover_animales', {
     description: 'Pasa animales (por arete) a otra zona en una fecha. Todo o nada: si alguno no está en finca, ya está en esa zona '
       + 'o la fecha es anterior a su ingreso, no se mueve ninguno.',
