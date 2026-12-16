@@ -21,8 +21,10 @@ interface Adjunto {
 }
 
 /** Tope de lo que se le manda al modelo: por archivo y por mensaje (los archivos del catálogo llegan a 20 MB). */
-const MAX_POR_ARCHIVO = 4 * 1024 * 1024;
-const MAX_POR_MENSAJE = 8 * 1024 * 1024;
+// El mensaje al agente pasa por una función de Vercel, que no acepta pedidos de más de 4,5 MB, y los archivos van en
+// base64 (un tercio más grandes): 3 MB de archivos son unos 4 MB de mensaje. Lo que no cabe queda solo en el catálogo.
+const MAX_POR_ARCHIVO = 3 * 1024 * 1024;
+const MAX_POR_MENSAJE = 3 * 1024 * 1024;
 const ACEPTA = 'image/jpeg,image/png,image/webp,application/pdf';
 let siguiente = 0;
 

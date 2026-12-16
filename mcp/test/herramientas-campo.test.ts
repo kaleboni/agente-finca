@@ -160,7 +160,8 @@ describe('avisos de engorde', () => {
 describe('carpeta del mes', () => {
   const memoria = (): Almacen & { datos: Map<string, Uint8Array> } => {
     const datos = new Map<string, Uint8Array>();
-    return { datos, async guardar(r, b) { datos.set(r, b); }, async leer(r) { const b = datos.get(r); if (!b) throw new Error('no'); return b; }, async borrar(r) { datos.delete(r); } };
+    return { datos, async guardar(r, b) { datos.set(r, b); }, async leer(r) { const b = datos.get(r); if (!b) throw new Error('no'); return b; }, async borrar(r) { datos.delete(r); },
+      async borrarCarpeta(c) { for (const r of [...datos.keys()]) if (r.startsWith(`${c}/`)) datos.delete(r); } };
   };
   // Un JPEG mínimo válido (1x1).
   const JPG = Uint8Array.from(Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64'));

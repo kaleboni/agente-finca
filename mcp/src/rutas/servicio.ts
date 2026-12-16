@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const entero = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n) : 0);
 
 /** Compara el Bearer con el secreto de tareas sin filtrar por cuánto tarda la comparación. */
-function exigirSecreto(req: IncomingMessage, secreto: string): void {
+export function exigirSecreto(req: IncomingMessage, secreto: string): void {
   const dado = /^Bearer\s+(.+)$/i.exec(encabezado(req, 'authorization') ?? '')?.[1]?.trim() ?? '';
   const a = createHash('sha256').update(dado).digest();
   const b = createHash('sha256').update(secreto).digest();

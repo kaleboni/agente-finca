@@ -72,6 +72,33 @@ describe('archivos grandes y reintentos', () => {
     expect(m.documentos).toEqual([{ id: 'd9', nombre: 'escaneo.pdf', sinArchivo: true }]);
   });
 
+  // Vercel no deja pasar más de 4,5 MB por pedido, y el archivo va en base64 (un tercio más): 3,5 MB ya no caben.
+  it('un PDF de 3,5 MB tampoco va al agente: en base64 pasaría el límite de Vercel', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => respuesta(201, { id: 'd8', nombre: 'escaneo.pdf', mime: 'application/pdf' })));
+    const onMandar = vi.fn(async () => undefined);
+    render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
+    await userEvent.upload(screen.getByLabelText('Foto o PDF'), new File([new Uint8Array(3.5 * 1024 * 1024)], 'escaneo.pdf', { type: 'application/pdf' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
+    await waitFor(() => expect(onMandar).toHaveBeenCalled());
+    const [m] = onMandar.mock.calls[0] as unknown as [{ partes: { type: string }[]; documentos: { id: string; sinArchivo?: boolean }[] }];
+    expect(m.partes.map((p) => p.type)).toEqual(['text']);
+    expect(m.documentos).toEqual([{ id: 'd8', nombre: 'escaneo.pdf', sinArchivo: true }]);
+  });
+
+  it('dos PDF de 2 MB: el primero va al agente y el segundo queda solo en el catálogo', async () => {
+    let n = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => (n++, respuesta(201, { id: `d${n}`, nombre: `p${n}.pdf`, mime: 'application/pdf' }))));
+    const onMandar = vi.fn(async () => undefined);
+    render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
+    const dosMb = (nombre: string) => new File([new Uint8Array(2 * 1024 * 1024)], nombre, { type: 'application/pdf' });
+    await userEvent.upload(screen.getByLabelText('Foto o PDF'), [dosMb('p1.pdf'), dosMb('p2.pdf')]);
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
+    await waitFor(() => expect(onMandar).toHaveBeenCalled());
+    const [m] = onMandar.mock.calls[0] as unknown as [{ partes: { type: string }[]; documentos: { id: string; sinArchivo?: boolean }[] }];
+    expect(m.partes.map((p) => p.type)).toEqual(['text', 'file']);
+    expect(m.documentos).toEqual([{ id: 'd1', nombre: 'p1.pdf' }, { id: 'd2', nombre: 'p2.pdf', sinArchivo: true }]);
+  });
+
   it('si falla el envío al agente, reintentar no vuelve a subir el archivo', async () => {
     const f = vi.fn(async () => respuesta(201, { id: 'd1', nombre: 'factura.pdf', mime: 'application/pdf' }));
     vi.stubGlobal('fetch', f);
