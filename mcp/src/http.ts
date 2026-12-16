@@ -5,6 +5,7 @@ import { hoyCR } from './fechas.js';
 import { atenderApp } from './rutas/app.js';
 import { atenderDocumentos } from './rutas/documentos.js';
 import { atenderManga } from './rutas/manga.js';
+import { atenderSandbox } from './rutas/sandbox.js';
 import { atenderServicio } from './rutas/servicio.js';
 import { ErrorPedido, identidadDePedido, leerJson, responder, type OpcionesApp } from './rutas/comun.js';
 import { crearServidor } from './servidor.js';
@@ -41,6 +42,7 @@ export function crearManejador(o: OpcionesApp): (req: IncomingMessage, res: Serv
         return;
       }
       if (await atenderServicio(ruta, req, res, o)) return;
+      if (await atenderSandbox(ruta, req, res, o)) return;
       if (await atenderDocumentos(ruta, req, res, o)) return;
       if (await atenderManga(ruta, req, res, o)) return;
       if (await atenderApp(ruta, req, res, o)) return;

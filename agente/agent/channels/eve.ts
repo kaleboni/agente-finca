@@ -3,8 +3,9 @@ import { contextoDeAdjuntos } from '../lib/adjuntos.js';
 import { fincaAuth } from '../lib/identidad.js';
 
 // El canal web solo acepta usuarios con token y una finca propia (sin localDev: el agente siempre necesita una finca).
-// Adjuntos para el modelo: fotos (JPG, PNG, WebP) y PDF de hasta 4 MB (eve los reenvía en cada llamada de la conversación).
-// Los más grandes la app los guarda solo en el catálogo (20 MB) y el agente pide los datos.
+// Adjuntos para el modelo: fotos (JPG, PNG, WebP) y PDF (eve los reenvía en cada llamada de la conversación). La app manda
+// hasta 3 MB por mensaje (Vercel corta los pedidos de más de 4,5 MB y el archivo va en base64); lo más grande lo guarda solo
+// en el catálogo (20 MB) y el agente pide los datos. eve los guarda en la sandbox del almacén (sandbox.ts).
 // El id de cada documento adjunto (que la app manda en clientContext) queda guardado en la conversación.
 export default eveChannel({
   auth: [fincaAuth()],
