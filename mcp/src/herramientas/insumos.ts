@@ -5,7 +5,7 @@ import { veDinero } from '../auth/permisos.js';
 import { consumoDiarioPromedio, costoPromedio, diasQueAlcanza, existencias, type MovInsumo } from '../calculos/insumos.js';
 import { redondear2 } from '../calculos/numeros.js';
 import { comoSistema } from '../db/sesion.js';
-import { anularMezcla, aplicarRecetasPendientes, notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
+import { anularMezcla, aplicarRecetasPendientes, cabezasEnEstabulado, notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
@@ -214,6 +214,57 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
         ? `El conteo de ${insumo.nombre} cuadra: ${numero(antes)} ${insumo.unidad}.`
         : `Ajusté ${insumo.nombre}: el sistema decía ${numero(antes)} y se contaron ${numero(args.cantidadContada)} (${ajuste > 0 ? '+' : ''}${numero(ajuste)} ${insumo.unidad}).`,
       datos: { insumo: insumo.nombre, antes, ajuste, existencia: args.cantidadContada },
+    };
+  });
+
+  agregar(server, ctx, 'receta_mixer', {
+    description: 'La receta del mixer del estabulado vigente (o la de una fecha): qué lleva por día, cuántas cabezas hay en el estabulado, '
+      + 'cuánto alimento mezclado le toca a cada animal por día (kilos por cabeza) y el último día que se aplicó. También las recetas anteriores. '
+      + 'Úsela para "¿cuánto come cada animal?", "¿qué lleva el mixer?" o antes de cambiar la receta.',
+    inputSchema: { fecha: zFecha.optional().describe('Por defecto, hoy') },
+    annotations: LECTURA,
+  }, async (args: { fecha?: string }, tx) => {
+    const dia = args.fecha ?? ctx.hoy();
+    const recetas = (await tx.query<{ id: string; vigente_desde: string; nota: string | null }>(
+      `select id, vigente_desde, nota from recetas where empresa_id = $1 order by vigente_desde desc`, [empresaId])).rows;
+    const receta = recetas.find((r) => r.vigente_desde <= dia) ?? null;
+    const ultimaMezcla = (await tx.query<{ fecha: string | null }>(
+      `select max(fecha) as fecha from mezclas where empresa_id = $1 and cabezas > 0 and not anulada`, [empresaId])).rows[0]?.fecha ?? null;
+    const anteriores = recetas.filter((r) => r !== receta && r.vigente_desde <= dia).slice(0, 5).map((r) => r.vigente_desde);
+    if (!receta) {
+      const proxima = recetas.filter((r) => r.vigente_desde > dia).at(-1)?.vigente_desde ?? null;
+      return {
+        texto: `La finca no tiene receta del mixer vigente el ${fecha(dia)}.`
+          + (proxima ? ` Hay una que empieza el ${fecha(proxima)}.` : ' Para anotarla hacen falta los insumos y la cantidad por día de cada uno.'),
+        datos: { vigenteDesde: null, proxima, cabezas: null, lineas: [], kgPorCabeza: null, ultimaMezcla },
+      };
+    }
+    const filas = (await tx.query<{ nombre: string; unidad: string; cantidad_diaria: number }>(
+      `select i.nombre, i.unidad, rl.cantidad_diaria from receta_lineas rl join insumos i on i.id = rl.insumo_id
+        where rl.empresa_id = $1 and rl.receta_id = $2 order by rl.cantidad_diaria desc, i.nombre`, [empresaId, receta.id])).rows;
+    const cabezas = await cabezasEnEstabulado(tx, empresaId, dia);
+    const lineas = filas.map((l) => ({
+      insumo: l.nombre, unidad: l.unidad, cantidadDiaria: Number(l.cantidad_diaria),
+      porCabeza: cabezas ? redondear2(Number(l.cantidad_diaria) / cabezas) : null,
+    }));
+    // Solo se suman los kilos de verdad: una paca, un saco o un litro no tienen peso fijo anotado en la finca.
+    const enKg = lineas.filter((l) => l.unidad === 'kg');
+    const kgPorCabeza = cabezas && enKg.length ? redondear2(enKg.reduce((s, l) => s + (l.porCabeza ?? 0), 0)) : null;
+    const otras = lineas.filter((l) => l.unidad !== 'kg');
+    const resumen = cabezas
+      ? `Con ${cabezas} ${cabezas === 1 ? 'animal' : 'animales'} en el estabulado, a cada uno le toca por día`
+        + `${kgPorCabeza !== null ? ` ${numero(kgPorCabeza)} kg de lo que va en kilos` : ''}`
+        + `${otras.length ? `${kgPorCabeza !== null ? ', más' : ''} ${otras.map((l) => `${numero(l.porCabeza ?? 0)} ${l.unidad} de ${l.insumo}`).join(', ')}` : ''}.`
+        + (otras.some((l) => l.unidad !== 'litro') ? ' Las pacas y sacos no tienen peso anotado: para sumarlos en kilos hace falta saber cuánto pesa cada uno.' : '')
+      : 'Hoy no hay animales en el estabulado, así que la receta no se está gastando.';
+    return {
+      texto: `Receta del mixer vigente desde el ${fecha(receta.vigente_desde)}${receta.nota ? ` (${receta.nota})` : ''}:\n\n`
+        + tabla(['Insumo', 'Todo el estabulado por día', 'Por cabeza por día'],
+          lineas.map((l) => [l.insumo, `${numero(l.cantidadDiaria)} ${l.unidad}`, l.porCabeza === null ? '—' : `${numero(l.porCabeza)} ${l.unidad}`]))
+        + `\n\n${resumen}`
+        + `\n${ultimaMezcla ? `Última vez que se aplicó: ${fecha(ultimaMezcla)}.` : 'Todavía no se ha aplicado ningún día.'}`
+        + (anteriores.length ? `\nRecetas anteriores: desde ${anteriores.map(fecha).join(', ')}.` : ''),
+      datos: { vigenteDesde: receta.vigente_desde, nota: receta.nota, cabezas, lineas, kgPorCabeza, ultimaMezcla, anteriores },
     };
   });
 

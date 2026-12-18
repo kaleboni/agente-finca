@@ -268,3 +268,36 @@ describe('insumos y estabulado', () => {
     expect(r.texto).toMatch(/No encontré el insumo Miel/);
   });
 });
+
+describe('receta_mixer: lo que come cada animal del estabulado (pregunta del hermano, 17-dic-2026)', () => {
+  it('la receta vigente, las cabezas de hoy y cuánto le toca a cada animal por día', async () => {
+    await escenario();
+    await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-03' });
+    const r = await llamar('admin', 'receta_mixer');
+    expect(r.error).toBe(false);
+    expect(r.datos.vigenteDesde).toBe('2026-12-01');
+    expect(r.datos.cabezas).toBe(4);
+    expect(r.datos.lineas).toEqual([
+      { insumo: 'Coquito', unidad: 'kg', cantidadDiaria: 50, porCabeza: 12.5 },
+      { insumo: 'Paca', unidad: 'paca', cantidadDiaria: 2, porCabeza: 0.5 },
+    ]);
+    expect(r.datos.kgPorCabeza).toBe(12.5);
+    expect(r.datos.ultimaMezcla).toBe('2026-12-03');
+    expect(r.texto).toMatch(/12,5 kg/);
+    expect(r.texto).toMatch(/paca/i);
+  });
+
+  it('sin receta lo dice claro (no inventa)', async () => {
+    const r = await llamar('admin', 'receta_mixer');
+    expect(r.error).toBe(false);
+    expect(r.datos.vigenteDesde).toBeNull();
+    expect(r.texto).toMatch(/no tiene receta/i);
+  });
+
+  it('el peón la puede ver (no trae plata)', async () => {
+    await escenario();
+    const r = await llamar('peon', 'receta_mixer');
+    expect(r.error).toBe(false);
+    expect(JSON.stringify(r.datos)).not.toMatch(/costo/i);
+  });
+});

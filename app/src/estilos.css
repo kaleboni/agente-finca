@@ -17,6 +17,11 @@
   --rojo: #B23A2B;
   --rojo-suave: #F8E1DC;
   --sombra: 0 1px 2px rgb(22 35 27 / 0.06), 0 8px 24px rgb(22 35 27 / 0.08);
+  /* El filo de luz arriba de cada superficie: lo que hace que la app "brille" sin adornos. */
+  --brillo: rgb(255 255 255 / 0.9);
+  --relieve: inset 0 1px 0 var(--brillo);
+  --papel-alto: #FFFFFF;
+  --cielo: #8EC3E6;
   --letra: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --letra-titulo: 'Bricolage Grotesque', var(--letra);
   /* compatibilidad con nombres viejos */
@@ -35,15 +40,18 @@
     --brote: #1D3227;
     --sabana: #F0BE5A;
     --sabana-suave: #3A2F17;
-    --fondo: #0E1712;
-    --papel: #15221A;
-    --tinta: #E6EFE8;
-    --suave: #9DB1A4;
-    --linea: #26382D;
+    /* El potrero de noche: verde muy hondo, no negro. */
+    --fondo: #0D1813;
+    --papel: #15251C;
+    --papel-alto: #1B2E23;
+    --tinta: #E8F1EA;
+    --suave: #A2B6A9;
+    --linea: #253A2E;
     --rojo: #F08A79;
     --rojo-suave: #3A1E1A;
     --ambar: #F0BE5A;
-    --sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35);
+    --sombra: 0 1px 2px rgb(0 0 0 / 0.35), 0 10px 28px rgb(0 0 0 / 0.38);
+    --brillo: rgb(220 255 232 / 0.07);
     color-scheme: dark;
   }
 }
@@ -170,15 +178,24 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .fila-finca:hover { border-color: var(--pasto); }
 
 /* ── Chat ── */
-.chat { display: flex; flex-direction: column; height: 100dvh; max-width: 780px; margin: 0 auto; background: var(--fondo); }
+.chat {
+  display: flex; flex-direction: column; height: 100dvh; max-width: 780px; margin: 0 auto;
+  background: var(--fondo);
+  position: relative; isolation: isolate;
+}
+/* El cielo de la hora que es en la finca tiñe la parte de arriba: lo único que brilla en el chat. */
+.chat::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 240px; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--cielo) 34%, transparent), transparent);
+}
 
 .chat-cabeza {
   display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
   padding: 0.5rem 8px 0.5rem 16px;
   padding-top: calc(0.5rem + env(safe-area-inset-top));
-  background: color-mix(in srgb, var(--fondo) 88%, transparent);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--linea);
+  background: color-mix(in srgb, var(--fondo) 45%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  border-bottom: 1px solid color-mix(in srgb, var(--linea) 70%, transparent);
   position: relative; z-index: 5;
 }
 .finca-nombre { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
@@ -192,7 +209,9 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .marca-agente {
   flex: none; display: grid; place-items: center;
   border-radius: 10px;
-  background: var(--pasto); color: var(--papel);
+  background: linear-gradient(160deg, var(--pasto-vivo), var(--pasto));
+  color: var(--papel);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 2px 8px color-mix(in srgb, var(--pasto) 30%, transparent);
 }
 
 .chat-mensajes {
@@ -203,7 +222,11 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 
 /* Bienvenida: el momento memorable. */
 .bienvenida { margin: auto 0; display: flex; flex-direction: column; gap: 1rem; }
-.bienvenida-cielo { position: relative; border-radius: 22px; overflow: hidden; line-height: 0; box-shadow: var(--sombra); }
+.bienvenida-cielo {
+  position: relative; border-radius: 22px; overflow: hidden; line-height: 0;
+  box-shadow: var(--sombra), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.bienvenida-cielo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22); pointer-events: none; }
 .bienvenida-cielo .horizonte { width: 100%; display: block; }
 .saludo {
   position: absolute; left: 0; right: 0; top: 0;
@@ -218,25 +241,39 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .saludo span:last-child { font-size: 1.5rem; font-weight: 800; max-width: 16ch; }
 .bienvenida-texto { margin: 0; }
 
-.sugerencias { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+/* Las sugerencias: una lista de filas a todo lo ancho (se tocan con el pulgar y no cortan palabras). */
+.sugerencias {
+  display: flex; flex-direction: column;
+  background: var(--papel); border: 1px solid var(--linea); border-radius: 18px;
+  box-shadow: var(--relieve), var(--sombra);
+  overflow: hidden;
+}
 .sugerencia {
   font: inherit; text-align: left; cursor: pointer;
-  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 0.6rem;
+  display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; column-gap: 0.85rem;
   align-items: center;
-  padding: 0.85rem 0.9rem; min-height: 72px;
-  background: var(--papel); color: var(--tinta);
-  border: 1.5px solid var(--linea); border-radius: 16px;
-  transition: border-color 120ms, transform 80ms;
+  padding: 0.7rem 0.95rem; min-height: 64px;
+  background: none; color: var(--tinta);
+  border: 0;
+  transition: background 120ms;
 }
-.sugerencia:hover { border-color: var(--pasto); }
-.sugerencia:active { transform: scale(0.98); }
+.sugerencia + .sugerencia { border-top: 1px solid var(--linea); }
+.sugerencia:hover { background: var(--brote); }
+.sugerencia:active { background: color-mix(in srgb, var(--brote) 70%, var(--pasto) 12%); }
 .sugerencia-icono {
   grid-row: span 2; display: grid; place-items: center;
-  width: 38px; height: 38px; border-radius: 11px;
+  width: 40px; height: 40px; border-radius: 12px;
   background: var(--brote); color: var(--pasto);
+  box-shadow: var(--relieve);
 }
 .sugerencia-titulo { font-weight: 700; line-height: 1.2; }
-.sugerencia-detalle { color: var(--suave); font-size: 0.88rem; line-height: 1.25; }
+.sugerencia-detalle { color: var(--suave); font-size: 0.88rem; line-height: 1.25; grid-column: 2; }
+.sugerencia-ir {
+  grid-row: 1 / span 2; grid-column: 3;
+  width: 9px; height: 9px; margin-right: 4px;
+  border-top: 2px solid var(--suave); border-right: 2px solid var(--suave);
+  transform: rotate(45deg); opacity: 0.7;
+}
 
 /* Turnos */
 .turno { display: flex; gap: 0.7rem; animation: aparecer 200ms ease-out; }
@@ -247,11 +284,43 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 @keyframes aparecer { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .burbuja.usuario {
-  background: var(--pasto); color: var(--papel);
+  background: linear-gradient(170deg, var(--pasto-vivo), var(--pasto));
+  color: var(--papel);
   border-radius: 20px 20px 6px 20px;
   padding: 0.65rem 1rem;
   max-width: 85%;
+  overflow-wrap: anywhere;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 6px 18px color-mix(in srgb, var(--pasto) 22%, transparent);
 }
+
+/* Un mensaje que no se pudo responder: debajo de la burbuja (nunca a la par), con qué hacer. */
+.fallo-turno {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem;
+  margin: 0; padding: 0.45rem 0.5rem 0.45rem 0.75rem;
+  background: var(--rojo-suave); color: var(--rojo);
+  border-radius: 14px; font-size: 0.92rem; font-weight: 600;
+  max-width: 100%;
+}
+.fallo-turno button {
+  font: inherit; display: inline-flex; align-items: center; gap: 0.35rem;
+  min-height: 36px; padding: 0.3rem 0.8rem; cursor: pointer;
+  background: var(--papel-alto); color: var(--tinta);
+  border: 1px solid var(--linea); border-radius: 999px;
+  box-shadow: var(--relieve);
+}
+.fallo-turno button:hover { border-color: var(--pasto); color: var(--pasto); }
+
+/* Avisos del chat: la conversación se cerró y seguimos en otra; o un error, siempre en español. */
+.aviso-caida {
+  display: flex; align-items: center; gap: 0.6rem;
+  padding: 0.35rem 0.35rem 0.35rem 0.85rem;
+  background: var(--brote); color: var(--tinta);
+  border: 1px solid color-mix(in srgb, var(--pasto) 25%, var(--linea)); border-radius: 14px;
+  font-size: 0.92rem; animation: aparecer 220ms ease-out;
+}
+.aviso-caida .icono { color: var(--pasto); }
+.aviso-caida p { margin: 0; flex: 1; line-height: 1.35; }
+.aviso-chat { margin: 0; padding: 0.6rem 0.85rem; background: var(--rojo-suave); border-radius: 14px; font-size: 0.94rem; }
 .texto-usuario { white-space: pre-wrap; margin: 0; }
 
 /* La respuesta del agente: a lo ancho, sin burbuja, fácil de leer de un vistazo. */
@@ -301,6 +370,7 @@ td { font-variant-numeric: tabular-nums; }
   font: inherit; font-size: 0.94rem; font-weight: 600; cursor: pointer;
   padding: 0.5rem 0.95rem; min-height: 44px;
   background: var(--papel); color: var(--pasto);
+  box-shadow: var(--relieve);
   border: 1.5px solid color-mix(in srgb, var(--pasto) 35%, var(--linea)); border-radius: 999px;
   text-align: left;
   transition: background 120ms, border-color 120ms;
@@ -338,7 +408,7 @@ td { font-variant-numeric: tabular-nums; }
   background: var(--papel);
   border: 1.5px solid var(--linea); border-radius: 26px;
   padding: 5px;
-  box-shadow: var(--sombra);
+  box-shadow: var(--relieve), var(--sombra);
   transition: border-color 120ms;
 }
 .fila-escribir:focus-within { border-color: var(--pasto); }
@@ -538,6 +608,3 @@ td { font-variant-numeric: tabular-nums; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
-@media (max-width: 360px) {
-  .sugerencias { grid-template-columns: 1fr; }
-}

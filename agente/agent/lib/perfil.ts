@@ -23,11 +23,22 @@ export function hoyCR(ahora: Date = new Date()): string {
 
 const fechaCR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-/** Lo que el agente debe saber de la finca en cada conversación (va en sus instrucciones). */
-export function textoPerfil(p: PerfilFinca, hoy: string): string {
+/**
+ * La fecha va en cada mensaje (contexto del canal), no en las instrucciones: si las instrucciones cambian a mitad
+ * de una conversación (una que sigue al otro día), la API rechaza el razonamiento guardado y la conversación muere.
+ */
+export function lineaDeHoy(ahora: Date = new Date()): string {
+  return `Hoy es ${fechaCR(hoyCR(ahora))} (fecha de Costa Rica al mandar este mensaje).`;
+}
+
+/**
+ * Lo que el agente debe saber de la finca en cada conversación (va en sus instrucciones). Se arma una vez por
+ * conversación y no cambia: nada que cambie con el día (la fecha va en cada mensaje, ver lineaDeHoy).
+ */
+export function textoPerfil(p: PerfilFinca): string {
   const lineas = [
-    `Finca: ${p.nombre} · ${REGION[p.region] ?? p.region}${p.canton ? ` · ${p.canton}` : ''}. Tiene ${p.zonas} zonas y ${p.animalesEnFinca} animales en finca.`,
-    `Hoy es ${fechaCR(hoy)}.`,
+    `Finca: ${p.nombre} · ${REGION[p.region] ?? p.region}${p.canton ? ` · ${p.canton}` : ''}. Al empezar esta conversación tenía ${p.zonas} zonas y ${p.animalesEnFinca} animales en finca.`,
+    'La fecha de hoy viene al inicio de cada mensaje ("Hoy es …"): use la del último mensaje.',
     `Su puesto: ${PUESTO[p.rol] ?? p.rol}.${p.rol === 'peon' ? ' El peón no ve montos: nunca hable de precios, costos ni plata con él. El peón solo mira: si quiere anotar algo (una pesa, un movimiento, una muerte, una salida de insumos), dígale que se lo pase al administrador o al dueño.' : ''}`,
   ];
   if (p.perfil.trim()) lineas.push(`Lo que el dueño contó de la finca: ${p.perfil.trim()}`);

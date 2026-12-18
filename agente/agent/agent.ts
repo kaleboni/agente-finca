@@ -1,6 +1,6 @@
 import { defineAgent, defineDynamic } from 'eve';
 import { anthropic } from 'eve/models/anthropic';
-import { modeloDelTurno } from './lib/modelo.js';
+import { modeloDelTurno, opcionesDelModelo } from './lib/modelo.js';
 
 /**
  * El agente de la finca: Claude directo con la llave de Anthropic (ANTHROPIC_API_KEY), sin AI Gateway.
@@ -8,6 +8,6 @@ import { modeloDelTurno } from './lib/modelo.js';
  * Sin las herramientas por defecto de eve (bash, archivos): todo pasa por el MCP de la finca, y no hace falta Docker.
  */
 export default defineAgent({
-  model: defineDynamic(() => anthropic(modeloDelTurno.get())),
+  model: defineDynamic(() => ({ model: anthropic(modeloDelTurno.get()), modelOptions: opcionesDelModelo() })),
   defaultTools: false,
 });

@@ -23,6 +23,11 @@ const CIELO: Record<Momento, { arriba: string; abajo: string; astro: string; ast
   noche: { arriba: '#0F1B33', abajo: '#2B3E5C', astro: '#E9EEF7', astroX: 320, astroY: 40, lomaLejos: '#2C3E3A', lomaCerca: '#1C2C25', silueta: '#0F1914' },
 };
 
+/** El color de arriba del cielo de este momento: tiñe la parte de arriba del chat (lo único que brilla). */
+export function tonoCielo(m: Momento): string {
+  return CIELO[m].arriba;
+}
+
 export function Horizonte({ momento, alto = 150 }: { momento: Momento; alto?: number }) {
   const c = CIELO[momento];
   const id = `cielo-${momento}`;
