@@ -3,11 +3,13 @@ import { precioActualizado, rentabilidad } from '../calculos/dinero.js';
 import { epoca, estadoZonas } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
 import { sugerencias } from '../calculos/recordatorios.js';
+import { avisosLoteEnRetiro, avisosSaleDeRetiro, retiroDe, type RetiroAnimal } from '../calculos/retiro.js';
 import { avisosCampo, DIAS_SIN_PESAR } from '../calculos/salud.js';
 import { regionDe } from '../herramientas/ganado.js';
 import { estadoInsumos } from '../herramientas/insumos.js';
 import type { Tx } from '../tipos.js';
 import { cargarAnimales, cargarMovimientos, type AnimalCargado } from './cargar.js';
+import { retirosDeEmpresa } from './retiro.js';
 import { estadoPlanesDeEmpresa, hallazgosAbiertos, sinPesar } from './salud.js';
 
 /** Precio actualizado como la app vieja: precio de mercado propio o ya pesado. */
@@ -78,11 +80,31 @@ export async function avisosDeEmpresa(tx: Tx, empresaId: string, hoy: string, co
     if (estados[i].libreDesde) episodios.set(`zona_lista:${z.id}`, estados[i].libreDesde!);
     if (estados[i].ocupadaDesde) episodios.set(`rotar_zona:${z.id}`, estados[i].ocupadaDesde!);
   });
+  // Tiempo de retiro: quiénes quedan libres esta semana y, para quien ve plata, lotes que el dueño mandó con animales en retiro.
+  const retiro = await retirosDeEmpresa(tx, empresaId, hoy);
+  const saleDeRetiro = avisosSaleDeRetiro(enFinca.map((a) => ({ id: a.id, arete: a.arete, retiro: retiroDe(retiro, a.id) })), hoy);
+  for (const a of saleDeRetiro) episodios.set(`sale_de_retiro:${a.refId}`, a.refId);
+  const loteEnRetiro = conDinero ? avisosLoteEnRetiro(await lotesForzados(tx, empresaId, retiro)) : [];
   const campo = avisosCampo({
     animales: enFinca.map((a) => ({ id: a.id, arete: a.arete, diasEnFinca: a.diasEnFinca, kgDiaTotal: a.ganancia.kgDiaTotal, gananciaUltimaKg: a.ganancia.gananciaUltimaKg, pesoActualKg: a.pesoActualKg })),
     sinPesar: await sinPesar(tx, empresaId, hoy, DIAS_SIN_PESAR),
     planes: await estadoPlanesDeEmpresa(tx, empresaId, hoy),
     hallazgos: await hallazgosAbiertos(tx, empresaId),
   });
-  return { avisos: avisosPara([...calcularAvisos(entrada, hoy), ...campo, ...extra], conDinero), episodios };
+  return { avisos: avisosPara([...calcularAvisos(entrada, hoy), ...campo, ...saleDeRetiro, ...loteEnRetiro, ...extra], conDinero), episodios };
+}
+
+/** Lotes que siguen en subasta y que el dueño mandó con animales en retiro, con el estado de retiro de hoy de esos animales. */
+async function lotesForzados(tx: Tx, empresaId: string, retiro: Map<string, RetiroAnimal>) {
+  const filas = (await tx.query<{ id: string; fecha: string; subasta: string; motivo: string; animal_id: string; arete: string }>(
+    `select l.id, l.fecha, l.subasta, l.retiro_forzado as motivo, v.animal_id, a.arete
+       from ventas_lotes l join ventas v on v.lote_id = l.id join animales a on a.id = v.animal_id
+      where l.empresa_id = $1 and l.retiro_forzado is not null and l.estado = 'en_subasta' order by l.fecha, a.arete`, [empresaId])).rows;
+  const lotes = new Map<string, { id: string; fecha: string; subasta: string; motivo: string; animales: { arete: string; retiro: RetiroAnimal }[] }>();
+  for (const f of filas) {
+    const l = lotes.get(f.id) ?? { id: f.id, fecha: f.fecha, subasta: f.subasta, motivo: f.motivo, animales: [] };
+    l.animales.push({ arete: f.arete, retiro: retiroDe(retiro, f.animal_id) });
+    lotes.set(f.id, l);
+  }
+  return [...lotes.values()];
 }

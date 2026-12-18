@@ -15,6 +15,24 @@ describe('tarjeta de confirmación', () => {
     expect(screen.getByText('300')).toBeTruthy();
   });
 
+  it('el retiro y el motivo del dueño se leen en palabras de la finca', () => {
+    render(<Confirmacion titulo="crear lote venta" datos={{ motivoRetiro: 'El comprador lo engorda dos meses', productos: [{ producto: 'Ivermectina', retiroDias: 35 }] }}
+      onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    expect(screen.getByText('vender en retiro: motivo')).toBeTruthy();
+    expect(screen.getByText('El comprador lo engorda dos meses')).toBeTruthy();
+    expect(screen.getByRole('table').textContent).toContain('retiro carne (días)');
+  });
+
+  it('registrar tratamiento: cada producto muestra sus días de retiro (lo que decide cuándo se puede vender)', () => {
+    render(<Confirmacion titulo="registrar tratamiento" datos={{ fecha: '2026-12-18', aplicaciones: [
+      { aretes: ['D03'], productos: [{ producto: 'Ivermectina', cantidad: 6, unidad: 'cc', retiroDias: 35 }, { producto: 'Vitamina', cantidad: 10, retiroDias: 0 }, { producto: 'Spray' }] },
+    ] }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    const tabla = screen.getByRole('table').textContent ?? '';
+    expect(tabla).toContain('Ivermectina 6 cc · retiro 35 días');
+    expect(tabla).toContain('Vitamina 10 cc · sin retiro');
+    expect(tabla).toContain('Spray');
+  });
+
   it('un arreglo de objetos va como tabla', () => {
     render(<Confirmacion titulo="registrar pesa" datos={{ fecha: '2026-11-24', pesos: [{ arete: 'T1', kg: 300 }, { arete: 'T2', kg: 315 }] }}
       onConfirmar={vi.fn()} onCorregir={vi.fn()} />);

@@ -35,7 +35,7 @@ const SOLO_DUENO: readonly Rol[] = ['dueno'];
 const PUESTOS: Partial<Record<TipoRecordatorio, readonly Rol[]>> = {
   pesa: CAMPO, zona_lista: CAMPO, rotar_zona: CAMPO, insumo_bajo: CAMPO, sin_ubicacion: CAMPO,
   mas_90_dias: MANDO, sugerir_potrero: MANDO,
-  tratamiento_pendiente: CAMPO, hallazgo_abierto: CAMPO, perdio_peso: MANDO, engorda_poco: MANDO, sin_pesar: MANDO,
+  tratamiento_pendiente: CAMPO, hallazgo_abierto: CAMPO, sale_de_retiro: CAMPO, lote_en_retiro: MANDO, perdio_peso: MANDO, engorda_poco: MANDO, sin_pesar: MANDO,
   resumen_semanal: SOLO_DUENO, consumo_ia: SOLO_DUENO,
 };
 

@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>El agente de la finca: qué hace y cómo está construido</title>
+<style>
+  :root {
+    --potrero: #17301F;   /* títulos y diagrama */
+    --pasto: #3F6B3A;     /* secundarios */
+    --heno: #A97A1F;      /* acento, poco */
+    --neblina: #EEF2EC;   /* paneles */
+    --linea: #CBD6C8;
+    --tinta: #1D231F;
+    --gris: #5D6B61;
+  }
+  @page {
+    size: Letter;
+    margin: 19mm 19mm 20mm 19mm;
+    @bottom-right { content: counter(page); font: 600 8.5pt Bahnschrift, 'Segoe UI', sans-serif; color: #5D6B61; }
+    @bottom-left { content: "El agente de la finca"; font: 8.5pt Bahnschrift, 'Segoe UI', sans-serif; color: #5D6B61; }
+  }
+  @page :first { @bottom-right { content: none; } @bottom-left { content: none; } }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 9.9pt; line-height: 1.52; color: var(--tinta); }
+  h1, h2, h3, .titulo { font-family: Bahnschrift, 'Segoe UI', sans-serif; color: var(--potrero); font-stretch: semi-condensed; }
+  h2 { font-size: 17pt; font-weight: 600; margin: 0 0 3mm; padding-top: 1mm; line-height: 1.15; break-after: avoid; }
+  h2 .num { color: var(--heno); font-weight: 700; margin-right: 3mm; }
+  h3 { font-size: 11.5pt; font-weight: 600; margin: 5.5mm 0 1.5mm; break-after: avoid; }
+  p { margin: 0 0 2.6mm; max-width: 165mm; }
+  ul, ol { margin: 0 0 3mm; padding-left: 5mm; max-width: 165mm; }
+  li { margin-bottom: 1.1mm; }
+  li::marker { color: var(--pasto); }
+  strong { font-weight: 600; color: #0F2216; }
+  code, pre, .id { font-family: 'Cascadia Mono', Consolas, monospace; }
+  code { font-size: 8.6pt; background: var(--neblina); padding: 0.1mm 1mm; border-radius: 2px; color: #183022; }
+  pre { font-size: 8.1pt; line-height: 1.45; background: #F4F6F2; border: 1px solid var(--linea); border-radius: 5px; padding: 3mm 3.5mm; margin: 2mm 0 3.5mm; white-space: pre-wrap; break-inside: avoid; color: #1A2A1F; }
+  pre .c { color: #6A7A6E; }
+  pre .k { color: #2F5A2B; font-weight: 600; }
+  section { margin-bottom: 8mm; }
+  .salto { break-before: page; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 8.9pt; break-inside: auto; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th { text-align: left; font-family: Bahnschrift, 'Segoe UI', sans-serif; font-weight: 600; color: var(--potrero); border-bottom: 1.6px solid var(--potrero); padding: 1.4mm 2mm 1.2mm 0; vertical-align: bottom; }
+  td { border-bottom: 1px solid var(--linea); padding: 1.5mm 2mm 1.5mm 0; vertical-align: top; }
+  td.id, td .id { font-size: 8.1pt; color: #183022; }
+  .nota { background: var(--neblina); border-radius: 6px; padding: 3mm 4mm; margin: 3mm 0 4mm; break-inside: avoid; }
+  .nota p:last-child, .nota ul:last-child { margin-bottom: 0; }
+  .nota .titulo { font-weight: 600; font-size: 10.5pt; margin-bottom: 1mm; }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  .chat { border: 1px solid var(--linea); border-radius: 8px; padding: 3.5mm 4mm; margin: 3mm 0 4mm; break-inside: avoid; }
+  .chat .quien { font-family: Bahnschrift, sans-serif; font-weight: 600; font-size: 8.6pt; color: var(--gris); margin-bottom: 0.6mm; }
+  .chat .msg { margin-bottom: 3mm; }
+  .chat .msg:last-child { margin-bottom: 0; }
+  .chat .tarjeta { border: 1.4px solid var(--pasto); border-radius: 6px; padding: 2mm 3mm; margin: 1.5mm 0; background: #F7FAF6; font-size: 9pt; }
+  .chat .tarjeta b { font-family: Bahnschrift, sans-serif; font-weight: 600; color: var(--potrero); }
+  .boton { display: inline-block; border: 1px solid var(--linea); border-radius: 10px; padding: 0.3mm 2.4mm; font-size: 8.6pt; margin: 0.8mm 1mm 0 0; }
+  figure { margin: 2mm 0 3mm; break-inside: avoid; }
+  figcaption { font-size: 8.6pt; color: var(--gris); margin-top: 1mm; }
+  .pasos { counter-reset: paso; list-style: none; padding-left: 0; }
+  .pasos > li { counter-increment: paso; position: relative; padding-left: 9mm; margin-bottom: 2.2mm; break-inside: avoid; }
+  .pasos > li::before { content: counter(paso); position: absolute; left: 0; top: 0.2mm; width: 6mm; height: 6mm; border-radius: 50%; background: var(--potrero); color: #fff; font: 600 8.6pt/6mm Bahnschrift, sans-serif; text-align: center; }
+  .leccion { border-top: 1px solid var(--linea); padding-top: 2.5mm; margin-top: 3mm; }
+  .leccion p { orphans: 3; widows: 3; }
+  .leccion h3 { margin-top: 0; }
+  .leccion .fecha { font-family: Bahnschrift, sans-serif; color: var(--heno); font-weight: 600; font-size: 9pt; }
+
+  /* Portada */
+  .portada { height: 238mm; display: flex; flex-direction: column; break-after: page; }
+  .portada h1 { font-size: 40pt; font-weight: 700; line-height: 1; margin: 22mm 0 5mm; letter-spacing: -0.3pt; font-stretch: condensed; }
+  .portada .bajada { font-family: Bahnschrift, sans-serif; font-size: 15pt; color: var(--pasto); margin: 0 0 11mm; font-stretch: semi-condensed; max-width: 140mm; line-height: 1.25; }
+  .portada .lead { font-size: 11pt; line-height: 1.55; max-width: 150mm; margin-bottom: 9mm; }
+  .datos { display: grid; grid-template-columns: 34mm 1fr; column-gap: 5mm; row-gap: 2.3mm; max-width: 160mm; font-size: 9.6pt; }
+  .datos dt { font-family: Bahnschrift, sans-serif; font-weight: 600; color: var(--potrero); }
+  .datos dd { margin: 0; }
+  .portada .pie { margin-top: auto; }
+  .portada .firma { font-size: 9pt; color: var(--gris); margin-top: 3mm; }
+</style>
+</head>
+<body>
+
+<!-- ================= PORTADA ================= -->
+<div class="portada">
+  <h1>El agente de la finca</h1>
+  <p class="bajada">Qué hace y cómo está construido, explicado para quien construye agentes</p>
+  <p class="lead">Un asistente por chat para fincas ganaderas de engorde en Costa Rica. El dueño, el administrador, el contador y los peones le cuentan lo que pasó en la finca, escrito, dictado por voz o con la foto de una factura, y el agente lo deja registrado. Cada quien ve solo lo de su puesto, y nada se guarda sin que la persona lo confirme en una tarjeta.</p>
+  <dl class="datos">
+    <dt>Modelo</dt><dd>Claude Sonnet 5.5 con razonamiento adaptativo; pasa a Haiku 5.5 si la finca llega a su tope mensual de IA</dd>
+    <dt>Marco del agente</dt><dd>eve 1.4 (Vercel) sobre el AI SDK 7, en TypeScript</dd>
+    <dt>Herramientas</dt><dd>67, en un servidor MCP propio: 30 de lectura y 37 que escriben (2 de ellas borran)</dd>
+    <dt>Conocimiento</dt><dd>Un prompt base, 13 guías que se cargan según el tema y el perfil de la finca</dd>
+    <dt>Datos</dt><dd>Postgres en Supabase: 43 tablas con seguridad por fila y auditoría de cada cambio</dd>
+    <dt>Interfaz</dt><dd>App web instalable en el teléfono (React 19 + Vite), con modo sin señal para pesar ganado</dd>
+    <dt>Pruebas</dt><dd>628 automáticas (MCP 455, agente 58, app 115) más scripts de conversación de punta a punta</dd>
+  </dl>
+  <div class="pie">
+    <svg viewBox="0 0 700 120" width="100%" aria-hidden="true">
+      <path d="M0 78 C 90 52, 180 50, 270 66 S 460 92, 560 64 S 660 46, 700 56 L700 120 L0 120 Z" fill="#DCE6D8"/>
+      <path d="M0 96 C 120 80, 230 84, 340 94 S 560 106, 700 88 L700 120 L0 120 Z" fill="#B7CBB0"/>
+      <g stroke="#3F6B3A" stroke-width="3" stroke-linecap="round">
+        <line x1="70" y1="104" x2="70" y2="80"/><line x1="150" y1="100" x2="150" y2="76"/><line x1="230" y1="100" x2="230" y2="77"/><line x1="310" y1="102" x2="310" y2="79"/>
+      </g>
+      <g stroke="#3F6B3A" stroke-width="1.6"><path d="M70 85 L150 81 L230 82 L310 84"/><path d="M70 94 L150 90 L230 91 L310 93"/></g>
+      <g fill="#2F4F2B"><ellipse cx="560" cy="44" rx="34" ry="14"/><ellipse cx="585" cy="36" rx="26" ry="12"/><rect x="566" y="46" width="6" height="22" rx="2"/></g>
+      <circle cx="470" cy="34" r="12" fill="#E5C98E"/>
+    </svg>
+    <p class="firma">Preparado por Kalid, diciembre de 2026. Código en el repositorio privado <span class="id">agente-finca</span>.</p>
+  </div>
+</div>
+
+<!-- ================= 1 ================= -->
+<section>
+  <h2><span class="num">1</span>Qué hace</h2>
+  <p>La finca llevaba todo en hojas de Excel que alguien tenía que llenar en la oficina. La idea del agente es que <strong>nadie tenga que ir a la oficina a teclear</strong>: lo que pasó en el campo se le cuenta al chat y el agente lo anota, calcula y avisa.</p>
+
+  <h3>Quién lo usa</h3>
+  <table>
+    <thead><tr><th style="width:24mm">Puesto</th><th>Qué puede hacer</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Dueño</strong></td><td>Todo: ganado, potreros, insumos, gastos, ventas, rentabilidad, historial de cambios, consumo de IA y la planilla.</td></tr>
+      <tr><td><strong>Administrador</strong></td><td>Opera la finca: compras, pesas, movimientos, muertes, tratamientos, insumos, receta del mixer, gastos y ventas. La planilla, solo si el dueño se la activa.</td></tr>
+      <tr><td><strong>Contador</strong></td><td>Ve gastos, precios y ventas, y arma la carpeta del mes con las facturas. No anota en el campo.</td></tr>
+      <tr><td><strong>Peón</strong></td><td>Consulta ganado, potreros e insumos, <strong>sin ver ningún monto</strong>. Solo mira: si quiere anotar algo, el agente le dice que se lo pase al administrador.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Lo que se le puede pedir</h3>
+  <div class="dos">
+    <ul>
+      <li><strong>Preguntar:</strong> cómo está la finca, qué hay en cada zona, cuánto engordó un lote, cuántas pacas quedan, cuánto cuesta el estabulado por cabeza, qué animales están listos para vender.</li>
+      <li><strong>Registrar:</strong> compras en subasta, pesas, movimientos entre potreros, muertes, tratamientos, rondas del potrero, entradas y salidas de insumos, gastos, ventas y su liquidación.</li>
+      <li><strong>Dictar por voz,</strong> de corrido y «a la tica»: el agente separa cada cosa que pasó y arma una tarjeta por registro.</li>
+    </ul>
+    <ul>
+      <li><strong>Mandar fotos y PDF:</strong> lee facturas, libretas y guías, arma la tabla y deja el archivo vinculado al registro.</li>
+      <li><strong>Generar documentos:</strong> los Excel de la app vieja y PDF de compras, inventario, estado de la finca y la carpeta del contador.</li>
+      <li><strong>Recibir avisos</strong> sin pedirlos: cada mañana a las 6 y un resumen los lunes.</li>
+      <li><strong>No vender en retiro:</strong> lleva los días de retiro de cada medicamento y no deja vender un animal antes de tiempo (solo el dueño, con un motivo que queda anotado).</li>
+      <li><strong>Planilla de Costa Rica</strong> (CCSS e INS) y liquidaciones laborales estimadas.</li>
+    </ul>
+  </div>
+
+  <h3>Cómo se ve una conversación</h3>
+  <div class="chat">
+    <div class="msg"><div class="quien">Administrador, dictado por voz</div>Diay, hoy le metí diez cc de ivermectina al nueve cuatro uno tres y pasé los novillos del Bajo 1 al Corralón.</div>
+    <div class="msg"><div class="quien">Agente</div>Son <strong>dos registros</strong>: un tratamiento y un movimiento. Confírmelos abajo.
+      <div class="tarjeta"><b>Registrar tratamiento</b>: 00-158-9413, ivermectina 10 cc, 17/12/2026</div>
+      <div class="tarjeta"><b>Mover animales</b>: 12 novillos de Bajo 1 a Corralón, 17/12/2026</div>
+      <span class="boton">Ver lo que hay en Corralón</span><span class="boton">Próximo desparasitante</span>
+    </div>
+  </div>
+  <p style="font-size:8.8pt;color:var(--gris)">Ejemplo ilustrativo. «El 9413» basta: la herramienta acepta el final del arete si en la finca no hay otro igual. Los botones salen de las últimas líneas de cada respuesta, las que empiezan con el signo »: la app las convierte en sugerencias.</p>
+</section>
+
+<!-- ================= 2 ================= -->
+<section>
+  <h2><span class="num">2</span>Arquitectura</h2>
+  <p>Son tres piezas, y la regla que las separa es simple: <strong>el modelo nunca toca la base de datos</strong>. Todo lo que lee o escribe pasa por herramientas de un servidor MCP propio, que aplica los permisos del puesto y hace los cálculos en código. Así un número nunca lo inventa el modelo: lo devuelve una herramienta.</p>
+  <figure>
+    <svg viewBox="0 0 700 452" width="100%" font-family="Segoe UI, sans-serif">
+      <defs>
+        <marker id="fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#17301F"/></marker>
+      </defs>
+      <!-- Claude -->
+      <rect x="245" y="6" width="192" height="52" rx="8" fill="#17301F"/>
+      <text x="341" y="28" text-anchor="middle" fill="#fff" font-size="13" font-weight="600">Claude (API de Anthropic)</text>
+      <text x="341" y="46" text-anchor="middle" fill="#D9E6D5" font-size="10.5">Sonnet 5.5; Haiku 5.5 al tope del mes</text>
+      <!-- Vercel finca -->
+      <rect x="8" y="90" width="442" height="178" rx="10" fill="none" stroke="#8FA393" stroke-dasharray="5 4"/>
+      <text x="20" y="108" font-size="10.5" fill="#5D6B61">Vercel, proyecto finca (un solo dominio)</text>
+      <rect x="22" y="120" width="190" height="132" rx="8" fill="#EEF2EC" stroke="#3F6B3A" stroke-width="1.4"/>
+      <text x="34" y="142" font-size="12.5" font-weight="600" fill="#17301F">App en el teléfono</text>
+      <g font-size="10.5" fill="#1D231F"><text x="34" y="162">React 19 + Vite, instalable</text><text x="34" y="179">chat con stream y botones</text><text x="34" y="196">tarjetas de confirmación</text><text x="34" y="213">catálogo de documentos</text><text x="34" y="230">manga sin señal (cola local)</text></g>
+      <rect x="246" y="120" width="190" height="132" rx="8" fill="#fff" stroke="#17301F" stroke-width="1.4"/>
+      <text x="258" y="142" font-size="12.5" font-weight="600" fill="#17301F">Agente (eve 1.4)</text>
+      <g font-size="10.5" fill="#1D231F"><text x="258" y="162">prompt base + 13 guías</text><text x="258" y="179">canal web con auth propia</text><text x="258" y="196">hooks: modelo, consumo, dueño</text><text x="258" y="213">tareas: 6 a. m. y lunes 7 a. m.</text><text x="258" y="230">sandbox solo para adjuntos</text></g>
+      <!-- Vercel finca-mcp -->
+      <rect x="470" y="90" width="222" height="178" rx="10" fill="none" stroke="#8FA393" stroke-dasharray="5 4"/>
+      <text x="482" y="108" font-size="10.5" fill="#5D6B61">Vercel, proyecto finca-mcp</text>
+      <rect x="484" y="120" width="194" height="132" rx="8" fill="#fff" stroke="#17301F" stroke-width="1.4"/>
+      <text x="496" y="142" font-size="12.5" font-weight="600" fill="#17301F">Servidor MCP de la finca</text>
+      <g font-size="10.5" fill="#1D231F"><text x="496" y="162">67 herramientas por puesto</text><text x="496" y="179">cálculos en código</text><text x="496" y="196">PDF (pdfkit) y Excel</text><text x="496" y="213">rutas HTTP para la app</text><text x="496" y="230">y rutas de servicio</text></g>
+      <!-- Supabase -->
+      <rect x="470" y="312" width="222" height="132" rx="10" fill="none" stroke="#8FA393" stroke-dasharray="5 4"/>
+      <text x="482" y="330" font-size="10.5" fill="#5D6B61">Supabase</text>
+      <rect x="484" y="340" width="94" height="94" rx="8" fill="#EEF2EC" stroke="#3F6B3A" stroke-width="1.4"/>
+      <text x="496" y="360" font-size="12" font-weight="600" fill="#17301F">Postgres</text>
+      <g font-size="10.2" fill="#1D231F"><text x="496" y="379">42 tablas</text><text x="496" y="395">RLS por fila</text><text x="496" y="411">auditoría</text></g>
+      <rect x="588" y="340" width="90" height="94" rx="8" fill="#EEF2EC" stroke="#3F6B3A" stroke-width="1.4"/>
+      <text x="600" y="360" font-size="12" font-weight="600" fill="#17301F">Storage</text>
+      <g font-size="10.2" fill="#1D231F"><text x="600" y="379">facturas</text><text x="600" y="395">fotos</text><text x="600" y="411">generados</text></g>
+      <!-- Supabase Auth -->
+      <rect x="22" y="340" width="190" height="56" rx="8" fill="#EEF2EC" stroke="#3F6B3A" stroke-width="1.4"/>
+      <text x="34" y="362" font-size="12" font-weight="600" fill="#17301F">Supabase Auth</text>
+      <text x="34" y="381" font-size="10.5" fill="#1D231F">correo y clave; emite el JWT</text>
+      <!-- Flechas -->
+      <g stroke="#17301F" stroke-width="1.6" fill="none">
+        <line x1="213" y1="186" x2="244" y2="186" marker-start="url(#fl)" marker-end="url(#fl)"/>
+        <line x1="341" y1="119" x2="341" y2="60" marker-start="url(#fl)" marker-end="url(#fl)"/>
+        <line x1="437" y1="166" x2="482" y2="166" marker-end="url(#fl)"/>
+        <line x1="437" y1="216" x2="482" y2="216" marker-end="url(#fl)"/>
+        <path d="M117 253 L117 292 L506 292 L506 254" marker-end="url(#fl)"/>
+        <line x1="540" y1="253" x2="540" y2="338" marker-end="url(#fl)"/>
+        <line x1="640" y1="253" x2="640" y2="338" marker-end="url(#fl)"/>
+        <line x1="70" y1="338" x2="70" y2="254" marker-end="url(#fl)"/>
+      </g>
+      <g font-size="10" font-weight="700" fill="#fff" text-anchor="middle">
+        <circle cx="229" cy="186" r="9" fill="#A97A1F"/><text x="229" y="189.5">A</text>
+        <circle cx="341" cy="90" r="9" fill="#A97A1F"/><text x="341" y="93.5">B</text>
+        <circle cx="459" cy="166" r="9" fill="#A97A1F"/><text x="459" y="169.5">C</text>
+        <circle cx="459" cy="216" r="9" fill="#A97A1F"/><text x="459" y="219.5">D</text>
+        <circle cx="300" cy="292" r="9" fill="#A97A1F"/><text x="300" y="295.5">E</text>
+        <circle cx="540" cy="300" r="9" fill="#A97A1F"/><text x="540" y="303.5">F</text>
+        <circle cx="640" cy="300" r="9" fill="#A97A1F"/><text x="640" y="303.5">G</text>
+        <circle cx="70" cy="300" r="9" fill="#A97A1F"/><text x="70" y="303.5">H</text>
+      </g>
+    </svg>
+  </figure>
+  <table>
+    <thead><tr><th style="width:7mm"></th><th style="width:40mm">Conexión</th><th>Cómo</th></tr></thead>
+    <tbody>
+      <tr><td><strong>A</strong></td><td>App y agente</td><td><code>/eve/v1</code> del mismo dominio, con stream de eventos. Va el JWT de Supabase del usuario y la finca en <code>X-Empresa</code>. El plugin <code>eveVite()</code> mete el agente como servicio del mismo proyecto de Vercel.</td></tr>
+      <tr><td><strong>B</strong></td><td>Agente y Claude</td><td>Mensajes, adjuntos y definiciones de herramientas. Razonamiento adaptativo con <code>drop_block</code> (ver la sección 10).</td></tr>
+      <tr><td><strong>C</strong></td><td>Agente y MCP: herramientas</td><td>Protocolo MCP por HTTP. En cada llamada, un token HS256 de 5 minutos firmado <strong>para el usuario que escribe</strong>, nunca uno de servicio.</td></tr>
+      <tr><td><strong>D</strong></td><td>Agente y MCP: servicio</td><td>Rutas con un secreto compartido: <code>/sesiones</code> (dueño de cada conversación), <code>/consumo</code> (tokens), <code>/tareas/*</code> (las programadas) y <code>/sandbox</code> (adjuntos).</td></tr>
+      <tr><td><strong>E</strong></td><td>App y MCP directo</td><td><code>/api/*</code> reescrito al MCP: documentos, manga, avisos, perfil y consumo. No pasa por la IA, así que no gasta.</td></tr>
+      <tr><td><strong>F</strong></td><td>MCP y Postgres</td><td>Cada herramienta corre en una transacción <strong>como el usuario</strong> (rol <code>authenticated</code> y sus claims), así aplica la seguridad por fila.</td></tr>
+      <tr><td><strong>G</strong></td><td>MCP y Storage</td><td>Archivos con la llave de servicio, que solo vive en el MCP. La app nunca recibe una URL pública: baja los archivos con su token.</td></tr>
+      <tr><td><strong>H</strong></td><td>Entrar</td><td>Supabase Auth emite el JWT; el MCP lo verifica con las llaves públicas (JWKS) del proyecto.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 3 ================= -->
+<section>
+  <h2><span class="num">3</span>El recorrido de un mensaje</h2>
+  <ol class="pasos">
+    <li><strong>La app manda el mensaje</strong> con el JWT del usuario y la finca elegida. Si hay adjuntos, primero los sube al catálogo (las fotos reducidas a 1600 px) y los manda al agente como partes del mensaje, más sus ids en <code>clientContext</code>.</li>
+    <li><strong>El canal autentica</strong> (<code>lib/identidad.ts</code>): valida el token contra <code>GET /yo</code> del MCP (con caché de 60 s), revisa que la persona sea miembro de esa finca y, si la ruta es de una conversación existente, que <strong>sea suya</strong>. Si no, responde 401 o 403.</li>
+    <li><strong>Se agrega contexto al mensaje</strong> (<code>channels/eve.ts</code>): «Hoy es 17/12/2026» y una línea por cada documento adjunto con su <code>documentoId</code>. Va pegado al mensaje y no a las instrucciones (sección 10).</li>
+    <li><strong>Empieza el turno</strong> (hooks en <code>turn.started</code>): se consulta el consumo de IA de la finca para elegir el modelo y se verifica que quien escribe sea el dueño de la conversación; si no, el turno se cancela antes de llamar al modelo.</li>
+    <li><strong>Se arman las instrucciones</strong>: el prompt base (<code>instructions.md</code>) y el perfil de la finca y del puesto (<code>instructions/finca.ts</code>), que se calcula una vez por conversación.</li>
+    <li><strong>El modelo decide.</strong> Puede cargar una guía (skill) y llamar herramientas del MCP. Solo ve las herramientas que su puesto permite.</li>
+    <li><strong>Las que escriben piden confirmación.</strong> La política de aprobación mira la anotación <code>readOnlyHint</code> de cada herramienta: si no es de lectura, el turno se detiene y la app muestra una tarjeta. La persona confirma, corrige o rechaza.</li>
+    <li><strong>El MCP ejecuta</strong> en una transacción como el usuario. Un trigger anota en <code>auditoria</code> el antes y el después, quién, por qué canal y desde qué conversación. Si algo falla, se deshace todo y el modelo recibe un mensaje claro («ese arete ya está en finca»).</li>
+    <li><strong>Se registra el consumo</strong> (hook <code>usage.recorded</code>): los tokens de cada llamada se anotan por finca, una sola vez gracias a la clave de idempotencia.</li>
+    <li><strong>La respuesta llega por stream.</strong> Primero el dato, después a lo sumo cinco viñetas, y al final dos o tres siguientes pasos, cada uno en una línea que empieza con el signo », que la app vuelve botones.</li>
+  </ol>
+</section>
+
+<!-- ================= 4 ================= -->
+<section>
+  <h2><span class="num">4</span>El agente</h2>
+  <p>Está hecho con <strong>eve</strong>, el marco de agentes de Vercel. eve se basa en convenciones de carpetas: cada archivo en <code>agent/</code> es una pieza (canal, conexión, hook, tarea programada, guía) y eve las arma. Corre sobre el AI SDK y guarda las conversaciones como workflows durables, así que un turno puede pausarse esperando la confirmación de la persona y seguir después en otra máquina.</p>
+  <table>
+    <thead><tr><th style="width:52mm">Archivo</th><th>Para qué es</th></tr></thead>
+    <tbody>
+      <tr><td class="id">agent.ts</td><td>El modelo del turno y sus opciones. <code>defaultTools: false</code>: el modelo no tiene bash ni archivos, solo las herramientas de la finca.</td></tr>
+      <tr><td class="id">instructions.md</td><td>El prompt base: quién es, cómo habla y las reglas que no se rompen.</td></tr>
+      <tr><td class="id">instructions/finca.ts</td><td>Instrucciones dinámicas: el perfil de la finca y el puesto de quien escribe, más la frase del tope si se llegó.</td></tr>
+      <tr><td class="id">skills/*.md</td><td>13 guías paso a paso que el modelo carga solo cuando el tema lo pide.</td></tr>
+      <tr><td class="id">channels/eve.ts</td><td>El canal web: autenticación propia, tipos de archivo permitidos y el contexto de cada mensaje.</td></tr>
+      <tr><td class="id">connections/finca.ts</td><td>La conexión al MCP: token por usuario, encabezados y la política de aprobación.</td></tr>
+      <tr><td class="id">hooks/modelo.ts</td><td>Antes de cada turno elige Sonnet o Haiku según el consumo del mes.</td></tr>
+      <tr><td class="id">hooks/consumo.ts</td><td>Anota los tokens de cada llamada al modelo en el consumo de la finca.</td></tr>
+      <tr><td class="id">hooks/propietario.ts</td><td>Ata cada conversación a quien la abrió, en esa finca.</td></tr>
+      <tr><td class="id">schedules/*.ts</td><td>Cron de las 6 a. m. (mixer, avisos y recordatorios) y de los lunes a las 7 a. m. (resumen). Sin IA.</td></tr>
+      <tr><td class="id">sandbox.ts y lib/sandbox-almacen.ts</td><td>Proveedor de sandbox propio que solo guarda los adjuntos en el almacén de la finca (sección 8).</td></tr>
+    </tbody>
+  </table>
+  <pre><span class="c">// agent/agent.ts</span>
+<span class="k">export default</span> defineAgent({
+  model: defineDynamic(() =&gt; ({
+    model: anthropic(modeloDelTurno.get()),   <span class="c">// Sonnet 5.5, o Haiku 5.5 al tope</span>
+    modelOptions: opcionesDelModelo(),        <span class="c">// thinking adaptive + blockBinding: drop_block</span>
+  })),
+  defaultTools: <span class="k">false</span>,                       <span class="c">// sin bash ni archivos: solo el MCP de la finca</span>
+});
+
+<span class="c">// agent/connections/finca.ts</span>
+<span class="k">export default</span> defineMcpClientConnection({
+  url: `${mcpUrl()}/mcp`,
+  auth: (ctx) =&gt; ({
+    principalType: 'user',
+    <span class="c">// JWT de 5 minutos para quien escribe; el modelo nunca lo ve</span>
+    getToken: () =&gt; firmarTokenAgente(ctx.session.auth.current.principalId),
+  }),
+  headers: (ctx) =&gt; encabezadosFinca(ctx.session),   <span class="c">// X-Empresa, X-Canal, X-Conversacion</span>
+  approval: (a) =&gt; a.toolAnnotations?.readOnlyHint === <span class="k">true</span> ? 'not-applicable' : 'user-approval',
+});</pre>
+</section>
+
+<!-- ================= 5 ================= -->
+<section>
+  <h2><span class="num">5</span>Cómo está escrito el prompt</h2>
+  <h3>El prompt base</h3>
+  <p>Corto y con reglas concretas, escrito en el español que habla la finca (de usted). Tiene tres partes:</p>
+  <ul>
+    <li><strong>Cómo habla.</strong> Se lee en el teléfono, en el campo: primero la respuesta en una frase con el dato en negrita, después como mucho 4 o 5 viñetas, tablas para varias filas, nunca más de 5 aretes seguidos en una frase, y al final 2 o 3 siguientes pasos en líneas que empiezan con el signo ».</li>
+    <li><strong>Reglas que no se rompen.</strong> Nunca inventar un número: toda cifra sale de una herramienta. Antes de registrar, armar lo que se va a guardar y dejar que la app pida la confirmación. Si falta un dato, preguntarlo en una línea. Si una herramienta no está para ese puesto, no buscar el dato por otro camino. Errores sin tecnicismos. Prudencia con salud animal y leyes (SENASA, CCSS, MAG).</li>
+    <li><strong>Cómo trabaja.</strong> Cuándo usar el resumen y los avisos, cómo entender un dictado por voz con números dichos «a la tica», que el arete de SENASA es la identidad del animal (el tiquete de subasta no), cómo encontrar un animal descrito sin arete, y cuándo usar la bitácora de notas.</li>
+  </ul>
+  <h3>Las guías (skills)</h3>
+  <p>El conocimiento de cada tema va en una guía aparte que el modelo carga cuando la necesita. Así el prompt base queda chico y cada guía puede ser tan detallada como haga falta.</p>
+  <table>
+    <thead><tr><th style="width:36mm">Guía</th><th>De qué trata</th></tr></thead>
+    <tbody>
+      <tr><td class="id">arranque</td><td>Armar una finca nueva en la primera conversación: perfil, zonas, ganado, insumos, receta y subastas.</td></tr>
+      <tr><td class="id">compra-subasta</td><td>Registrar una compra desde la factura de la subasta: arete, tipo, kilos, precio por kilo y flete.</td></tr>
+      <tr><td class="id">pesas</td><td>Registrar una pesa y leer la ganancia de peso por día.</td></tr>
+      <tr><td class="id">potreros</td><td>Rotación, días de descanso por época y cuándo un potrero está listo.</td></tr>
+      <tr><td class="id">salud</td><td>Tratamientos por animal, calendario sanitario y la ronda del potrero.</td></tr>
+      <tr><td class="id">estabulado</td><td>Receta del mixer, existencias y costo por cabeza por día.</td></tr>
+      <tr><td class="id">ventas</td><td>Vender un lote en subasta, precio mínimo, documentos y liquidación.</td></tr>
+      <tr><td class="id">identificar-animal</td><td>Encontrar un animal por cómo lo describen («el toretillo gris de Limonal»).</td></tr>
+      <tr><td class="id">documentos</td><td>Leer facturas y fotos, vincularlas al registro, generar Excel y PDF.</td></tr>
+      <tr><td class="id">contador</td><td>La carpeta del mes con compras, ventas y sus facturas.</td></tr>
+      <tr><td class="id">planilla, liquidacion</td><td>Planilla con tasas de la CCSS e INS vigentes; liquidaciones estimadas del Código de Trabajo.</td></tr>
+      <tr><td class="id">costa-rica</td><td>Épocas por región, El Niño, SENASA y trazabilidad.</td></tr>
+    </tbody>
+  </table>
+  <h3>Lo que cambia por finca y por persona</h3>
+  <p><code>instructions/finca.ts</code> agrega el nombre y la región de la finca, cuántas zonas y animales tenía al empezar la conversación, lo que el dueño contó de ella y el puesto de quien escribe. Si es peón, agrega que no hable de plata y que no registre. Si la finca no está armada, manda a la guía de arranque. Se calcula <strong>una sola vez por conversación</strong> (<code>ctx.memo</code>) para que las instrucciones no cambien a mitad de camino; la fecha va en cada mensaje.</p>
+</section>
+
+<!-- ================= 6 ================= -->
+<section>
+  <h2><span class="num">6</span>Las herramientas (servidor MCP)</h2>
+  <p>El MCP es un servidor Node con el SDK oficial de MCP, transporte HTTP. Por cada pedido se arma un servidor nuevo <strong>solo con las herramientas que el puesto de esa persona permite</strong>: al peón ni siquiera le aparecen las de plata, así que el modelo no puede llamarlas aunque se lo pidan.</p>
+  <table>
+    <thead><tr><th style="width:26mm">Área</th><th>Herramientas</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Ganado</strong></td><td class="id">registrar_compra, cargar_inventario, mover_animales, registrar_pesa, registrar_muerte, buscar_animales, identificar_animal, ganado_por_zona, estado_zonas, historial_animal, resumen_pesas</td></tr>
+      <tr><td><strong>Insumos y estabulado</strong></td><td class="id">existencias_insumos, registrar_entrada_insumo, registrar_costo_insumo, registrar_salida_insumo, registrar_conteo_insumo, receta_mixer, cambiar_receta_mixer, aplicar_recetas_pendientes, anular_mezcla, costo_estabulado</td></tr>
+      <tr><td><strong>Campo y salud</strong></td><td class="id">registrar_tratamiento, tratamientos, medicamentos, configurar_medicamento, animales_en_retiro, plan_sanitario, configurar_plan_sanitario, registrar_revision, revisiones, hallazgos, atender_hallazgo, anotar_nota, buscar_notas</td></tr>
+      <tr><td><strong>Plata</strong></td><td class="id">registrar_gasto, fijar_precio_mercado, registrar_referencia_precio, crear_lote_venta, registrar_liquidacion_venta, rentabilidad, resumen_gastos, historial_ventas, referencias_precio</td></tr>
+      <tr><td><strong>Planilla</strong></td><td class="id">registrar_empleado, editar_empleado, configurar_planilla, empleados, preparar_planilla, aprobar_planilla, anular_planilla, ver_planilla, historial_salarial, registrar_vacaciones, estimar_liquidacion</td></tr>
+      <tr><td><strong>Documentos</strong></td><td class="id">generar_documento, buscar_documentos, clasificar_documento</td></tr>
+      <tr><td><strong>Finca y resumen</strong></td><td class="id">ver_perfil_empresa, actualizar_perfil_empresa, crear_zona, resumen_finca, avisos, lista_defunciones</td></tr>
+      <tr><td><strong>Correcciones</strong></td><td class="id">editar_registro, eliminar_registro, historial_cambios, consumo_ia</td></tr>
+    </tbody>
+  </table>
+  <h3>Convenciones de todas las herramientas</h3>
+  <ul>
+    <li><strong>Esquemas con zod</strong> y descripciones en español pensadas para el modelo («Arete de SENASA, por ejemplo 00-158-9413: es el que identifica al animal»).</li>
+    <li><strong>Dos salidas:</strong> un texto corto para que el modelo lo cuente y <code>structuredContent</code> con los datos exactos.</li>
+    <li><strong>Anotaciones:</strong> <code>LECTURA</code> (corre sola), <code>REGISTRO</code> y <code>BORRADO</code> (piden la tarjeta). La anotación decide la confirmación; no hay una lista aparte que se pueda desincronizar.</li>
+    <li><strong>Errores de negocio en palabras de la finca</strong> («No encontré el insumo Maíz molido»), con la garantía de que no se guardó nada.</li>
+    <li><strong>Los cálculos viven en código</strong> (<code>mcp/src/calculos</code>): ganancia de peso, costo por cabeza, rentabilidad, planilla. El modelo solo los cuenta.</li>
+    <li><strong>Datos sucios del campo:</strong> el arete se normaliza igual en código y en la base («001589413» y «00 158 9413» son el mismo); «el 9413» se acepta si es único en la finca.</li>
+  </ul>
+  <pre><span class="c">// mcp/src/herramientas/comun.ts (resumido)</span>
+<span class="k">if</span> (!puede(ctx.identidad.rol, nombre)) <span class="k">return</span>;      <span class="c">// sin permiso, la herramienta no existe</span>
+server.registerTool(nombre, def, <span class="k">async</span> (args) =&gt; {
+  <span class="k">try</span> {
+    <span class="k">const</span> r = <span class="k">await</span> comoUsuario(ctx.db, ctx.identidad, (tx) =&gt; fn(args, tx));   <span class="c">// RLS</span>
+    <span class="k">return</span> { content: [{ type: 'text', text: r.texto }], structuredContent: r.datos };
+  } <span class="k">catch</span> (e) {
+    <span class="k">return</span> { content: [{ type: 'text', text: mensaje(e) ?? 'No se pudo completar; no se guardó nada.' }], isError: <span class="k">true</span> };
+  }
+});</pre>
+</section>
+
+<!-- ================= 7 ================= -->
+<section>
+  <h2><span class="num">7</span>Seguridad: varias capas</h2>
+  <p>Un agente con acceso a la plata de la finca y a la planilla tiene que aguantar que el modelo se equivoque o que alguien intente engañarlo. Por eso ninguna capa depende de que el modelo «se porte bien».</p>
+  <table>
+    <thead><tr><th style="width:38mm">Capa</th><th>Qué hace</th><th style="width:40mm">Dónde</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Herramientas por puesto</strong></td><td>El modelo solo recibe las herramientas del puesto. Las de planilla, solo quien la tiene activada.</td><td class="id">mcp/src/auth/permisos.ts</td></tr>
+      <tr><td><strong>Seguridad por fila</strong></td><td>Postgres filtra cada consulta por finca y por puesto. Aunque una herramienta tuviera un error, la base no devuelve lo ajeno ni montos a quien no los ve.</td><td class="id">supabase/migrations, db/sesion.ts</td></tr>
+      <tr><td><strong>Token por usuario</strong></td><td>El agente firma un JWT de 5 minutos para la persona que escribe. No existe un token «de agente» con más poder, y el modelo nunca ve el token.</td><td class="id">agente/agent/lib/token.ts</td></tr>
+      <tr><td><strong>Dueño de la conversación</strong></td><td>eve no ata una sesión a su usuario. Se anota quién la abrió; el canal rechaza a cualquier otro (403) y un hook cancela el turno como segunda defensa. Las rutas raras (<code>%2F</code>, barras dobles) se rechazan.</td><td class="id">lib/identidad.ts, hooks/propietario.ts</td></tr>
+      <tr><td><strong>Confirmación humana</strong></td><td>Toda escritura se detiene en una tarjeta. Un dictado mal entendido o una factura mal leída se corrige ahí.</td><td class="id">lib/aprobacion.ts, app/Confirmacion.tsx</td></tr>
+      <tr><td><strong>Auditoría</strong></td><td>Un trigger guarda antes y después de cada cambio, con usuario, canal y conversación. El dueño lo consulta con <code>historial_cambios</code>.</td><td class="id">función auditar()</td></tr>
+      <tr><td><strong>Secretos</strong></td><td>La llave de Storage solo vive en el MCP; el secreto del agente exige 24 caracteres o más y rechaza el de ejemplo. Hay un respaldo diario de la base cifrado con age, que se activa al configurar sus secretos.</td><td class="id">.env, .github/workflows</td></tr>
+    </tbody>
+  </table>
+  <pre><span class="c">-- Lo que hace comoUsuario() al empezar cada transacción (db/sesion.ts)</span>
+<span class="k">set local role</span> authenticated;
+<span class="k">select</span> set_config('request.jwt.claims', '{"sub":"&lt;usuario&gt;","role":"authenticated"}', true),
+       set_config('app.canal', 'app', true),
+       set_config('app.conversacion', '&lt;id de la conversación&gt;', true);</pre>
+</section>
+
+<!-- ================= 8 ================= -->
+<section>
+  <h2><span class="num">8</span>Fotos, facturas y documentos</h2>
+  <ol class="pasos">
+    <li>En el teléfono, la foto se reduce a <strong>1600 px y JPEG 0,8</strong>, con una miniatura de 320 px. Con poca señal cada kilobyte cuenta, y a esa resolución el modelo lee bien una tabla.</li>
+    <li>Se sube al catálogo de la finca (<code>POST /api/documentos</code>). El MCP revisa el tipo por sus bytes, no por el nombre, y el tope de 20 MB.</li>
+    <li>Se manda al agente dentro del mensaje (data URL), hasta 3 MB por mensaje porque las funciones de Vercel cortan a 4,5 MB y el base64 engorda un tercio. Lo más grande queda solo en el catálogo y el agente pide los datos.</li>
+    <li>El canal convierte los ids en una línea de contexto: «Documento adjunto guardado en la finca: factura.jpg (documentoId …)». Al registrar, el modelo pasa ese <code>documentoId</code> y la factura queda vinculada a la compra.</li>
+  </ol>
+  <h3>Por qué una sandbox propia</h3>
+  <p>eve guarda los adjuntos en una sandbox para reenviárselos al modelo en cada llamada. En Vercel cada paso puede correr en otra máquina y el disco no dura, y la sandbox de archivos por defecto no existía en producción: los adjuntos le llegaban al modelo como «could not be stored». Prender una sandbox de Vercel por conversación solo para guardar archivos era caro. La solución fue un <strong>proveedor de sandbox mínimo</strong> que no ejecuta nada: cada archivo es un objeto del almacén de la finca (vía el MCP), en una carpeta con el hash del id de la conversación.</p>
+  <h3>Lo que el agente genera</h3>
+  <p><code>generar_documento</code> produce los Excel de la app vieja (ingreso, gastos, ventas, salidas, defunciones) y PDF con pdfkit: compra con su número de factura, inventario sin montos (sirve para el peón), estado de la finca y la carpeta del mes para el contador. Quedan en el catálogo, donde se pueden abrir, compartir por WhatsApp o mandar a otro miembro.</p>
+</section>
+
+<!-- ================= 9 ================= -->
+<section>
+  <h2><span class="num">9</span>Costos de IA y tareas automáticas</h2>
+  <ul>
+    <li><strong>Cada llamada al modelo se anota por finca</strong>: modelo, tokens de entrada, salida y caché. eve cuenta la caché dentro de la entrada; el hook la separa para cobrarla aparte.</li>
+    <li><strong>Tope mensual por finca.</strong> Al 80 % le llega un aviso al dueño. Al llegar al tope el agente no se apaga: sigue con Haiku 5.5, lo dice en una línea y responde breve.</li>
+    <li><strong>Lo que no necesita IA no la usa.</strong> La manga, los avisos, el catálogo y las tareas programadas van directo al MCP. Las tareas de las 6 a. m. aplican la receta del mixer del día, calculan avisos (animales con más de 90 días, en pérdida, que bajaron de peso o sin pesar; potreros listos o para rotar; insumos bajos; estabulado que no rinde; tratamientos pendientes y hallazgos abiertos; animales que salen de retiro y lotes vendidos con animales en retiro) y mandan recordatorios por puesto; los lunes, el resumen de la semana.</li>
+    <li><strong>Manga sin señal.</strong> En la manga casi nunca hay señal. Se teclea arete y kilos, la pesa queda en una cola del teléfono y se manda sola al volver la señal. Si el servidor la rechaza (por ejemplo, el animal se movió después de bajar la lista), no se pierde: aparece en «pesas rechazadas» para mandarla sin ese arete o descartarla.</li>
+  </ul>
+</section>
+
+<!-- ================= 10 ================= -->
+<section>
+  <h2><span class="num">10</span>Lo que aprendimos en producción</h2>
+  <p>El agente ya lo usa una finca real. Estos son los problemas reales que aparecieron y cómo se resolvieron; son lo más útil para quien construya algo parecido.</p>
+
+  <div class="leccion">
+    <span class="fecha">18 de diciembre de 2026</span>
+    <h3>La fecha en las instrucciones mataba las conversaciones</h3>
+    <p>El prompt decía «Hoy es 14/12/2026». Cuando la persona siguió esa conversación el 17, las instrucciones ya no eran las mismas, y los modelos Claude 5 atan cada bloque de razonamiento al prefijo exacto de la conversación (system, herramientas y mensajes anteriores). La API respondió 400 «Invalid signature in thinking block» y la conversación quedó muerta.</p>
+    <p><strong>Arreglo:</strong> todo lo que cambia (la fecha) va en el contexto de cada mensaje, que es append-only; las instrucciones quedan fijas por conversación. Como red, <code>thinking.blockBinding.prefixMismatchBehavior: "drop_block"</code> descarta el razonamiento viejo en vez de fallar, lo que también cubre el cambio a Haiku por el tope. Un script reproduce el error contra la API real y prueba el arreglo.</p>
+  </div>
+
+  <div class="leccion">
+    <h3>Una conversación que caduca no puede dejar la app pegada</h3>
+    <p>En el plan gratis de Vercel las conversaciones viejas caducan, y la app guardaba el cursor de una conversación muerta: mostraba errores en inglés y no salía de ahí. Ahora la app reconoce los códigos de sesión muerta (410, 409, varada o el 403 de «no es suya»), abre otra conversación sola, reenvía el mensaje una vez y avisa en español que lo guardado en la finca no se pierde.</p>
+  </div>
+
+  <div class="leccion">
+    <h3>eve no ata una conversación a su usuario</h3>
+    <p>Por defecto, cualquier usuario con sesión iniciada que tuviera el id de una conversación ajena podía pedirla. Se agregó el registro del dueño al crearse y la verificación en el canal. Apareció una carrera: el primer pedido de stream llegaba antes de que el hook anotara al dueño. Por eso, antes de rechazar, el canal reintenta durante unos 5 segundos.</p>
+  </div>
+
+  <div class="leccion">
+    <h3>Fotos chicas, filas cruzadas</h3>
+    <p>En pruebas con una foto torcida de 1000 px, el modelo le pasó a un animal los kilos y el precio de la fila de al lado (y se corrigió en la respuesta siguiente). Con 1600 px, lo que manda la app, leyó bien las tres veces. La tarjeta de confirmación es la red final: nada de una foto se guarda sin que alguien lo vea.</p>
+  </div>
+</section>
+
+<!-- ================= 11 ================= -->
+<section>
+  <h2><span class="num">11</span>Pruebas y despliegue</h2>
+  <table>
+    <thead><tr><th style="width:22mm">Parte</th><th style="width:20mm">Pruebas</th><th>Cómo</th></tr></thead>
+    <tbody>
+      <tr><td><strong>MCP</strong></td><td>433</td><td>Vitest contra Postgres embebido (PGlite) con las mismas migraciones que Supabase: permisos por puesto, RLS, cálculos, cada herramienta y las rutas.</td></tr>
+      <tr><td><strong>Agente</strong></td><td>58</td><td>Instrucciones (que no traigan nada que cambie con el día), autenticación, dueño de sesión, consumo, adjuntos y opciones del modelo. No llama a Claude.</td></tr>
+      <tr><td><strong>App</strong></td><td>111</td><td>Testing Library sobre jsdom: chat, recuperación de sesiones muertas, tarjetas, compositor, manga y su cola.</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>GitHub Actions</strong> corre las tres partes en cada push y pull request (pruebas, tipos y construcción), sin secretos.</li>
+    <li><strong>Scripts de punta a punta</strong> en <code>agente/scripts</code>, que sí llaman a Claude: <code>probar-conversacion.mjs</code> (varias preguntas en la misma conversación), <code>probar-adjuntos.mjs</code> (sube una foto o PDF y la manda como la app) y <code>probar-cambio-de-dia.mjs</code> (reproduce el error de la sección 10).</li>
+    <li><strong>Despliegue:</strong> cada merge a <code>main</code> publica dos proyectos de Vercel: <code>finca</code> (app y agente en un dominio) y <code>finca-mcp</code>. Cada pull request tiene su vista previa.</li>
+    <li><strong>En la PC:</strong> <code>.\iniciar-dev.ps1</code> crea los secretos que falten, siembra una finca demo y abre MCP (3100), agente (2000) y app (5173). En desarrollo se entra solo con el correo (<code>dueno@demo.local</code>, <code>admin@demo.local</code>, <code>contador@demo.local</code>, <code>peon@demo.local</code>).</li>
+  </ul>
+
+  <h3>Por dónde empezar a leer el código</h3>
+  <ol>
+    <li><code>agente/agent/instructions.md</code> y una guía, por ejemplo <code>skills/compra-subasta.md</code>: así piensa el agente.</li>
+    <li><code>agente/agent/connections/finca.ts</code> y <code>lib/identidad.ts</code>: cómo se conecta y quién es quién.</li>
+    <li><code>mcp/src/auth/permisos.ts</code> y <code>mcp/src/herramientas/comun.ts</code>: el contrato de las herramientas.</li>
+    <li>Una herramienta completa, por ejemplo <code>registrar_compra</code> en <code>mcp/src/herramientas/ganado.ts</code>, con su prueba.</li>
+    <li><code>app/src/componentes/Chat.tsx</code> y <code>Confirmacion.tsx</code>: lo que ve la persona.</li>
+  </ol>
+
+  <h3>Lo que sigue</h3>
+  <ul>
+    <li><strong>Comisión de subasta en las compras.</strong> Hoy la compra guarda kilos, precio y flete, pero no la comisión que cobra la subasta; falta para que el costo por animal salga completo.</li>
+    <li><strong>Evaluaciones del comportamiento.</strong> Hoy se prueba con scripts de conversación revisados a mano; el siguiente paso es un juego de casos con respuestas esperadas (dictados, facturas, preguntas del peón sobre plata) que corra en cada cambio.</li>
+    <li><strong>Límites del plan gratis de Vercel:</strong> registros de una hora y conversaciones que caducan. La app ya lo maneja, pero un plan pago daría más historial para depurar.</li>
+  </ul>
+</section>
+
+</body>
+</html>

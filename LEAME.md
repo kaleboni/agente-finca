@@ -53,6 +53,28 @@ Los avisos aparecen en la campana de la app. No gastan IA.
   compra F-100», «el estado de la finca», «el inventario». Quedan en Generados.
 - **Dónde se guardan:** en desarrollo, en `.datos-dev/archivos`; en producción, en Supabase Storage (vea `mcp/LEAME.md`).
 
+## Tiempo de retiro
+
+Algunos productos (ivermectina, antibióticos, algunos baños) obligan a esperar días antes de vender el animal para carne.
+
+- **La primera vez** que se anota un producto, el agente pregunta cuántos días de retiro dice la etiqueta (0 si no
+  tiene). Lo pregunta antes de mostrar la tarjeta y queda en el catálogo de `medicamentos`, así que no lo vuelve a
+  preguntar. Para corregir los días se usa `configurar_medicamento`. Bajar los días solo lo puede hacer el dueño, porque
+  adelanta la venta. Lo mismo vale para cambiar la fecha o el producto de un tratamiento que sigue en retiro, o para
+  borrarlo. La base también lo frena.
+- **Cada tratamiento** guarda esos días y la fecha en que el animal queda libre (`libre_desde`). Si hay varios
+  tratamientos, gana la fecha más lejana.
+- **Consultar:** `animales_en_retiro` muestra la finca, una zona o unos aretes, y se puede consultar con la fecha de la
+  subasta. El retiro también sale en `historial_animal` y `buscar_animales`. El peón lo ve, sin montos.
+- **Vender:** `crear_lote_venta` no deja vender un animal en retiro, ni uno con un producto sin dato de retiro, aunque se
+  le ponga al lote una fecha de antes del tratamiento. Solo el
+  dueño puede venderlo igual, escribiendo el motivo, que queda en el lote y en la auditoría. La base tampoco deja que
+  otro puesto ponga ese motivo.
+- **Avisos de las 6 a. m.:**
+  - Quiénes salen de retiro en los próximos 7 días.
+  - Lotes que el dueño mandó con animales en retiro (solo para quien ve plata).
+- **Prueba de punta a punta:** `cd agente; node scripts/probar-retiro.mjs [arete] [producto]`.
+
 ## Planilla y liquidación
 
 Solo para el dueño, el contador y el administrador al que el dueño le active la planilla. Se registran los empleados,

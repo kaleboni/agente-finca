@@ -5,7 +5,8 @@ export type TipoAviso =
   | 'mas_90_dias' | 'en_perdida' | 'sin_precio' | 'sin_ubicacion'
   | 'zona_lista' | 'rotar_zona' | 'insumo_bajo' | 'mezcla_sin_costo'
   | 'estabulado_no_rinde' | 'sugerir_potrero'
-  | 'perdio_peso' | 'engorda_poco' | 'sin_pesar' | 'tratamiento_pendiente' | 'hallazgo_abierto';
+  | 'perdio_peso' | 'engorda_poco' | 'sin_pesar' | 'tratamiento_pendiente' | 'hallazgo_abierto'
+  | 'sale_de_retiro' | 'lote_en_retiro';
 
 export interface Aviso {
   tipo: TipoAviso;

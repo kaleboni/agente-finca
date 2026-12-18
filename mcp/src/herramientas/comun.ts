@@ -25,6 +25,8 @@ function mensaje(e: unknown): string | null {
   if (codigo === '42501') return 'No tiene permiso para eso.';
   if (codigo === '23505') return 'Ese registro ya existe; no se guardó nada.';
   if (codigo === '23503') return 'No se puede borrar: otros registros dependen de este (por ejemplo, movimientos de esa zona).';
+  // Reglas de la finca que frena la base (raise exception en las migraciones): ya vienen en palabras de la finca.
+  if (codigo === 'P0001') return `${(e as Error).message} No se guardó nada.`;
   return null;
 }
 
@@ -45,7 +47,11 @@ export function agregar(
   if (LABORALES.has(nombre) ? !ctx.identidad.vePlanilla : !puede(ctx.identidad.rol, nombre)) return;
   const manejar = async (args: unknown) => {
     try {
-      const r = await comoUsuario(ctx.db, ctx.identidad, (tx) => fn(args, tx));
+      const r = await comoUsuario(ctx.db, ctx.identidad, async (tx) => {
+        // El «hoy» de la finca (Costa Rica) también para las reglas de la base (por ejemplo, el tiempo de retiro).
+        await tx.query(`select set_config('app.hoy', $1, true)`, [ctx.hoy()]);
+        return fn(args, tx);
+      });
       return { content: [{ type: 'text' as const, text: r.texto }], structuredContent: r.datos };
     } catch (e) {
       const m = mensaje(e);

@@ -4,9 +4,11 @@ import { z } from 'zod';
 import { parametrosVenta, precioActualizado, precioMinimo, rentabilidad, repartir } from '../calculos/dinero.js';
 import { diasEntre, ubicacionActual } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
+import { retiroDe, sumarDias, textoRetiro } from '../calculos/retiro.js';
 import { cargarAnimales, cargarMovimientos } from '../dominio/cargar.js';
 import { comoSistema } from '../db/sesion.js';
 import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
+import { retirosDeEmpresa } from '../dominio/retiro.js';
 import { cargarLotes, ventasLiquidadas, type LoteCargado } from '../dominio/ventas.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
@@ -173,7 +175,9 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
 
   agregar(server, ctx, 'crear_lote_venta', {
     description: 'Registra un lote de animales que salen a vender (por ejemplo, a subasta): los saca de la finca y calcula la liquidación estimada. '
-      + 'Avisa cuáles van por debajo de su precio mínimo y a cuáles les falta CD o IV, y arma el texto para mandar por WhatsApp.',
+      + 'Avisa cuáles van por debajo de su precio mínimo y a cuáles les falta CD o IV, y arma el texto para mandar por WhatsApp. '
+      + 'No deja vender animales en tiempo de retiro de un medicamento ni con productos sin dato de retiro (revise antes animales_en_retiro con la fecha de la venta). '
+      + 'Solo el dueño puede venderlos igual, con el motivo que él mismo escriba en motivoRetiro.',
     inputSchema: {
       fecha: zFecha,
       subasta: z.string().min(1),
@@ -185,9 +189,11 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
         arete: z.string().min(1), pesoKg: z.number().positive(), precioKg: z.number().positive(),
         flete: z.number().min(0).optional(), idVenta: z.string().optional().describe('Tiquete de la subasta donde se vende (cambia en cada subasta; el arete es el que manda)'), obs: z.string().optional(),
       })).min(1),
+      motivoRetiro: z.string().min(5).max(300).optional()
+        .describe('Solo el dueño: por qué se venden animales que están en retiro. Lo escribe el dueño con sus palabras; nunca lo invente ni lo resuma'),
     },
     annotations: REGISTRO,
-  }, async (args: { fecha: string; subasta: string; comisionPct: number; adelanto?: number; nLiquidacion?: string; camionero?: string;
+  }, async (args: { fecha: string; subasta: string; comisionPct: number; adelanto?: number; nLiquidacion?: string; camionero?: string; motivoRetiro?: string;
     animales: { arete: string; pesoKg: number; precioKg: number; flete?: number; idVenta?: string; obs?: string }[] }, tx) => {
     const problemas: string[] = [];
     const elegidos: { id: string; arete: string; tipo: string; ingreso: string }[] = [];
@@ -210,11 +216,28 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
     }
     if (problemas.length) throw new ErrorFinca(`No se creó el lote: ${problemas.join('; ')}.`);
 
+    // Tiempo de retiro: nadie vende animales en retiro, salvo el dueño con un motivo escrito (queda en la auditoría del lote).
+    // Una venta anotada con fecha lejana no esquiva el retiro: se revisa a lo sumo a una semana de hoy.
+    const tope = sumarDias(ctx.hoy(), 7);
+    const diaRetiro = args.fecha > tope ? tope : args.fecha;
+    const retiro = await retirosDeEmpresa(tx, empresaId, diaRetiro, elegidos.map((a) => a.id));
+    const enRetiro = elegidos.filter((a) => retiro.has(a.id)).map((a) => ({ arete: a.arete, ...retiroDe(retiro, a.id) }));
+    const esDueno = ctx.identidad.rol === 'dueno';
+    if (enRetiro.length && !(esDueno && args.motivoRetiro?.trim())) {
+      const detalle = enRetiro.map((r) => `${r.arete} ${textoRetiro(r)}`).join('; ');
+      const sinDato = [...new Set(enRetiro.flatMap((r) => r.sinDato.map((s) => s.producto)))];
+      throw new ErrorFinca(`No se creó el lote: hay animales en tiempo de retiro el ${fecha(diaRetiro)}${diaRetiro !== args.fecha ? ' (en una venta de más de una semana adelante, el retiro se revisa a 7 días)' : ''}: ${detalle}. `
+        + 'Sáquelos del lote o espere a que queden libres.'
+        + (sinDato.length ? ` De ${sinDato.join(', ')} no se sabe el retiro: si la etiqueta lo dice, anótelo con configurar_medicamento.` : '')
+        + (esDueno ? ' Si aun así los quiere vender, diga el motivo y queda anotado.' : ' Solo el dueño puede autorizar venderlos en retiro.'));
+    }
+    const motivoRetiro = enRetiro.length ? args.motivoRetiro!.trim() : null;
+
     const parametros = parametrosVenta(ventasLiquidadas(await cargarLotes(tx, empresaId)));
     const donde = ubicacionActual(await cargarMovimientos(tx, empresaId));
     const loteId = (await tx.query<{ id: string }>(
-      `insert into ventas_lotes (empresa_id, fecha, subasta, comision_pct, adelanto, n_liquidacion, camionero) values ($1, $2, $3, $4, $5, $6, $7) returning id`,
-      [empresaId, args.fecha, args.subasta, args.comisionPct, args.adelanto ?? 0, args.nLiquidacion ?? null, args.camionero ?? null])).rows[0].id;
+      `insert into ventas_lotes (empresa_id, fecha, subasta, comision_pct, adelanto, n_liquidacion, camionero, retiro_forzado) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+      [empresaId, args.fecha, args.subasta, args.comisionPct, args.adelanto ?? 0, args.nLiquidacion ?? null, args.camionero ?? null, motivoRetiro])).rows[0].id;
     for (const [i, v] of args.animales.entries()) {
       const a = elegidos[i];
       await tx.query(
@@ -242,13 +265,14 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       `Total: ${lote.ventas.length} animales · ${kg(kgTotal)} · ${colones(lote.liquidacion.monto)}`,
     ].join('\n');
     const avisos = [
+      ...(enRetiro.length ? [`Van en tiempo de retiro, con permiso del dueño: ${enRetiro.map((r) => `${r.arete} ${textoRetiro(r)}`).join('; ')}. Motivo: ${motivoRetiro}`] : []),
       ...(bajoMinimo.length ? [`Por debajo del precio mínimo: ${bajoMinimo.join(', ')}.`] : []),
       ...(sinDocumentos.length ? [`Sin documentos: ${sinDocumentos.map((s) => `${s.arete} (${s.falta.join(' y ')})`).join(', ')}.`] : []),
     ];
     return {
       texto: [`Lote del ${fecha(args.fecha)} en ${args.subasta}: ${lote.ventas.length} animales (estimado).`, '', textoLiquidacion(lote),
         ...(avisos.length ? ['', ...avisos] : []), '', 'Para WhatsApp:', textoWhatsApp].join('\n') + recalculo,
-      datos: { loteId, liquidacion: lote.liquidacion, bajoMinimo, sinDocumentos, textoWhatsApp },
+      datos: { loteId, liquidacion: lote.liquidacion, bajoMinimo, sinDocumentos, enRetiro, textoWhatsApp },
     };
   });
 

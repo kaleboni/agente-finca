@@ -9,6 +9,7 @@ export function nombreLegible(nombre: string): string {
 const ETIQUETAS: Record<string, string> = {
   pesoKg: 'peso (kg)', precioKg: 'precio por kg', fleteCrc: 'flete (₡)', montoCrc: 'monto (₡)', costoCrc: 'costo (₡)',
   zonaId: 'zona', zonaDestino: 'zona de destino', insumoId: 'insumo', animalId: 'animal', cd: 'condición (CD)', iv: 'ivermectina (IV)',
+  retiroDias: 'retiro carne (días)', motivoRetiro: 'vender en retiro: motivo',
 };
 
 /** `pesoKg` → "peso (kg)"; `numeroFactura` → "numero factura". */
@@ -24,9 +25,12 @@ function valor(v: unknown): string {
   if (typeof v === 'number' || typeof v === 'string') return String(v);
   if (Array.isArray(v)) return v.map(valor).join(', ');
   // Un producto aplicado ({ producto, cantidad, unidad }) se lee como en la libreta: "Vitamina 10 cc".
+  // Si trae días de retiro se muestran siempre: es lo que decide desde cuándo se puede vender.
   if (typeof v === 'object' && typeof (v as { producto?: unknown }).producto === 'string') {
-    const { producto, cantidad, unidad } = v as { producto: string; cantidad?: number; unidad?: string };
-    return cantidad === undefined || cantidad === null ? producto : `${producto} ${cantidad} ${unidad ?? 'cc'}`;
+    const { producto, cantidad, unidad, retiroDias } = v as { producto: string; cantidad?: number; unidad?: string; retiroDias?: number };
+    const base = cantidad === undefined || cantidad === null ? producto : `${producto} ${cantidad} ${unidad ?? 'cc'}`;
+    if (typeof retiroDias !== 'number') return base;
+    return `${base} · ${retiroDias === 0 ? 'sin retiro' : `retiro ${retiroDias} ${retiroDias === 1 ? 'día' : 'días'}`}`;
   }
   if (typeof v === 'object') return Object.entries(v as Record<string, unknown>).map(([k, x]) => `${etiqueta(k)}: ${valor(x)}`).join(' · ');
   return String(v);

@@ -387,6 +387,8 @@ td { font-variant-numeric: tabular-nums; }
 }
 .confirmacion-titulo { margin: 0; font-size: 1.02rem; }
 .confirmacion-titulo strong { text-transform: none; }
+/* En la tarjeta el texto de una celda baja de línea: en el teléfono no se esconde nada detrás del scroll (p. ej. los días de retiro). */
+.confirmacion td { white-space: normal; min-width: 4rem; }
 .filas { margin: 0; display: grid; gap: 0; }
 .fila { display: grid; grid-template-columns: minmax(7rem, 40%) 1fr; gap: 0.75rem; padding: 0.4rem 0; border-bottom: 1px solid var(--linea); }
 .fila:last-child { border-bottom: 0; }

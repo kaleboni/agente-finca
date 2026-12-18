@@ -4,10 +4,12 @@ import { z } from 'zod';
 import { veDinero } from '../auth/permisos.js';
 import { diasEntre, epoca, estadoZonas, ubicacionActual, type Region } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
+import { retiroDe, textoRetiro } from '../calculos/retiro.js';
 import { buscarPorSenas, sexoDe, type AnimalConSenas } from '../calculos/senas.js';
 import { cargarAnimales, cargarMovimientos, type AnimalCargado } from '../dominio/cargar.js';
 import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
 import { registrarPesa } from '../dominio/pesa.js';
+import { retirosDeEmpresa } from '../dominio/retiro.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
@@ -311,9 +313,16 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
       && (!zona || a.zonaId === zona.id)
       && (!args.tipo || normalizar(a.tipo) === normalizar(args.tipo))
       && (!texto || normalizar(a.arete).includes(texto) || normalizar(a.tipo).includes(texto)));
+    // Tiempo de retiro de los que siguen en la finca: cuáles no se pueden vender hoy (sin montos, lo ve también el peón).
+    const retiro = await retirosDeEmpresa(tx, empresaId, ctx.hoy(), animales.filter((a) => a.estado === 'en_finca').map((a) => a.id));
+    const enRetiro = animales.filter((a) => retiro.has(a.id)).map((a) => ({ arete: a.arete || 'sin arete', ...retiroDe(retiro, a.id) }));
+    const lineaRetiro = enRetiro.length
+      ? `\n\nEn retiro, no se pueden vender hoy: ${enRetiro.slice(0, 20).map((r) => `${r.arete} ${textoRetiro(r)}`).join('; ')}`
+        + `${enRetiro.length > 20 ? `; y ${enRetiro.length - 20} más (vea animales_en_retiro)` : ''}.`
+      : '';
     return {
-      texto: `${animales.length} ${animales.length === 1 ? 'animal' : 'animales'}\n\n${filasAnimales(animales, dinero)}`,
-      datos: { animales },
+      texto: `${animales.length} ${animales.length === 1 ? 'animal' : 'animales'}\n\n${filasAnimales(animales, dinero)}${lineaRetiro}`,
+      datos: { animales, enRetiro },
     };
   });
 
@@ -449,11 +458,13 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
     const extra = (await tx.query<{ compra_id: string | null; tiquete_compra: string | null; subasta_origen: string | null; sexo: string | null; raza: string | null; color: string | null; obs: string | null }>(
       `select compra_id, tiquete_compra, subasta_origen, sexo, raza, color, obs from animales where id = $1`, [animal.id])).rows[0];
     const aspecto = [extra.sexo, extra.raza, extra.color, extra.obs].filter(Boolean).join(' · ');
-    const datos: Record<string, unknown> = { animal, compraId: extra.compra_id, tiqueteCompra: extra.tiquete_compra, sexo: extra.sexo, raza: extra.raza, color: extra.color, obs: extra.obs, movimientos, pesas, defuncion };
+    const retiro = animal.estado === 'en_finca' ? retiroDe(await retirosDeEmpresa(tx, empresaId, ctx.hoy(), [animal.id]), animal.id) : null;
+    const datos: Record<string, unknown> = { animal, compraId: extra.compra_id, tiqueteCompra: extra.tiquete_compra, sexo: extra.sexo, raza: extra.raza, color: extra.color, obs: extra.obs, movimientos, pesas, defuncion, retiro };
     const partes = [
       `Animal ${animal.arete || '—'} · ${animal.tipo} · ${animal.estado.replace('_', ' ')} · ${animal.zona ?? 'sin zona'} · ${animal.diasEnFinca} días · ${kg(animal.pesoActualKg)}`
         + (extra.tiquete_compra ? ` · tiquete ${extra.tiquete_compra}${extra.subasta_origen ? ` en ${extra.subasta_origen}` : ''}` : ''),
       ...(aspecto ? [`Cómo es: ${aspecto}`] : []),
+      ...(retiro ? [retiro.estado === 'libre' ? 'Retiro: libre, se puede vender.' : `Retiro: ${textoRetiro(retiro)}; no se puede vender todavía.`] : []),
       '', 'Movimientos', tabla(['Fecha', 'De', 'A', 'Motivo'], movimientos.map((m) => [fecha(m.fecha), m.de, m.a ?? 'fuera de la finca', m.motivo])),
       '', 'Pesas', tabla(['Fecha', 'Peso', 'Diferencia', 'kg/día'], [
         [fecha(animal.fechaIngreso), kg(animal.pesoIngresoKg), 'ingreso', null],
