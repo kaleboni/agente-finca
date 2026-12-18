@@ -169,7 +169,13 @@ describe('retiro en la finca', () => {
     const borrar = await llamar('admin', 'eliminar_registro', { tabla: 'tratamientos', id });
     expect(borrar.texto).toMatch(/Solo el dueño puede borrar un tratamiento que tiene al animal en retiro/);
     expect(await filas(`select fecha, producto, retiro_dias from tratamientos`)).toEqual([{ fecha: '2026-12-10', producto: 'Ivermectina', retiro_dias: 35 }]);
-    // Atrasar la fecha (alarga el retiro) sí puede; el dueño puede todo.
+    // Ni pasándolo a otro animal directo en la base.
+    await expect(comoUsuario(db, { usuarioId: IDS.admin, canal: 'prueba' }, async (tx) => {
+      await tx.query(`select set_config('app.hoy', $1, true)`, [HOY]);
+      await tx.query(`update tratamientos set animal_id = (select id from animales where arete = '5561') where id = $1`, [id]);
+    })).rejects.toThrow(/Solo el dueño puede adelantar/);
+    // Atrasar la fecha (alarga el retiro) o cambiar el motivo sí puede; el dueño puede todo.
+    expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { motivo: 'rutina' } })).error).toBe(false);
     expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { fecha: '2026-12-12' } })).error).toBe(false);
     expect((await llamar('dueno', 'eliminar_registro', { tabla: 'tratamientos', id })).error).toBe(false);
   });
