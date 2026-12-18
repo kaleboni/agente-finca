@@ -59,7 +59,10 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
 
   const agregar = (lista: FileList | null) => {
     if (!lista?.length) return;
-    setAdjuntos((a) => [...a, ...[...lista].map((f) => ({ clave: `a${siguiente++}`, archivo: f, estado: 'listo' as const }))]);
+    // Copiarlos ya: el campo se vacía enseguida (para poder elegir el mismo archivo otra vez) y la FileList se vacía con él.
+    // React puede correr el actualizador después, y entonces no encontraba ningún archivo.
+    const archivos = [...lista];
+    setAdjuntos((a) => [...a, ...archivos.map((f) => ({ clave: `a${siguiente++}`, archivo: f, estado: 'listo' as const }))]);
     setMenu(false);
   };
   const cambiar = (clave: string, c: Partial<Adjunto>) => setAdjuntos((a) => a.map((x) => (x.clave === clave ? { ...x, ...c } : x)));
