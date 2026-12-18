@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { parametrosVenta, precioActualizado, precioMinimo, rentabilidad, repartir } from '../calculos/dinero.js';
 import { diasEntre, ubicacionActual } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
-import { retiroDe, textoRetiro } from '../calculos/retiro.js';
+import { retiroDe, sumarDias, textoRetiro } from '../calculos/retiro.js';
 import { cargarAnimales, cargarMovimientos } from '../dominio/cargar.js';
 import { comoSistema } from '../db/sesion.js';
 import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
@@ -217,13 +217,16 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
     if (problemas.length) throw new ErrorFinca(`No se creó el lote: ${problemas.join('; ')}.`);
 
     // Tiempo de retiro: nadie vende animales en retiro, salvo el dueño con un motivo escrito (queda en la auditoría del lote).
-    const retiro = await retirosDeEmpresa(tx, empresaId, args.fecha, elegidos.map((a) => a.id));
+    // Una venta anotada con fecha lejana no esquiva el retiro: se revisa a lo sumo a una semana de hoy.
+    const tope = sumarDias(ctx.hoy(), 7);
+    const diaRetiro = args.fecha > tope ? tope : args.fecha;
+    const retiro = await retirosDeEmpresa(tx, empresaId, diaRetiro, elegidos.map((a) => a.id));
     const enRetiro = elegidos.filter((a) => retiro.has(a.id)).map((a) => ({ arete: a.arete, ...retiroDe(retiro, a.id) }));
     const esDueno = ctx.identidad.rol === 'dueno';
     if (enRetiro.length && !(esDueno && args.motivoRetiro?.trim())) {
       const detalle = enRetiro.map((r) => `${r.arete} ${textoRetiro(r)}`).join('; ');
       const sinDato = [...new Set(enRetiro.flatMap((r) => r.sinDato.map((s) => s.producto)))];
-      throw new ErrorFinca(`No se creó el lote: hay animales en tiempo de retiro el ${fecha(args.fecha)}: ${detalle}. `
+      throw new ErrorFinca(`No se creó el lote: hay animales en tiempo de retiro el ${fecha(diaRetiro)}${diaRetiro !== args.fecha ? ' (en una venta de más de una semana adelante, el retiro se revisa a 7 días)' : ''}: ${detalle}. `
         + 'Sáquelos del lote o espere a que queden libres.'
         + (sinDato.length ? ` De ${sinDato.join(', ')} no se sabe el retiro: si la etiqueta lo dice, anótelo con configurar_medicamento.` : '')
         + (esDueno ? ' Si aun así los quiere vender, diga el motivo y queda anotado.' : ' Solo el dueño puede autorizar venderlos en retiro.'));

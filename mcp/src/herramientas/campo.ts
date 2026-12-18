@@ -244,7 +244,8 @@ export function registrarHerramientasCampo(server: McpServer, ctx: Contexto): vo
     else {
       partes.push(`${detenidos.length} ${detenidos.length === 1 ? 'animal no se puede vender' : 'animales no se pueden vender'} ${cuando}.`, '',
         tabla(['Arete', 'Zona', 'Producto', 'Aplicado', 'Libre desde', 'Faltan'], detenidos.map((r) => r.estado === 'sin_dato'
-          ? [r.arete, r.zona, r.sinDato.map((x) => x.producto).join(', '), fecha(r.sinDato.at(-1)!.aplicado), 'sin dato', '—']
+          ? [r.arete, r.zona, [...(r.producto ? [r.producto] : []), ...r.sinDato.map((x) => x.producto)].join(', '), fecha(r.sinDato.at(-1)!.aplicado),
+            r.libreDesde ? `${fecha(r.libreDesde)} y sin dato` : 'sin dato', '—']
           : [r.arete, r.zona, r.producto, fecha(r.aplicado!), fecha(r.libreDesde!), `${r.faltanDias} días`])));
       const sinDato = [...new Set(detenidos.flatMap((r) => r.sinDato.map((x) => x.producto)))];
       if (sinDato.length) partes.push('', `Sin dato de retiro: ${sinDato.join(', ')}. Pregunte cuántos días dice la etiqueta y anótelo con configurar_medicamento.`);

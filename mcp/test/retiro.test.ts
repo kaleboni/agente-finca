@@ -198,6 +198,21 @@ describe('retiro en la finca', () => {
     expect(await filas(`select 1 from ventas_lotes`)).toHaveLength(0);
   });
 
+  it('una venta anotada con fecha lejana se revisa a una semana', async () => {
+    await llamar('admin', 'registrar_tratamiento', { fecha: '2026-12-10', aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'Ivermectina', retiroDias: 35 }] }] });
+    const r = await llamar('admin', 'crear_lote_venta', lote({ fecha: '2027-03-01' }));
+    expect(r.texto).toMatch(/hay animales en tiempo de retiro el 24\/12\/2026 \(en una venta de más de una semana adelante, el retiro se revisa a 7 días\): 5560/);
+    expect(await filas(`select 1 from ventas_lotes`)).toHaveLength(0);
+  });
+
+  it('corregir solo la forma de escribir el producto no le cambia los días', async () => {
+    await llamar('admin', 'registrar_tratamiento', { fecha: '2026-11-25', aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'Ivermectina', retiroDias: 14 }] }] });
+    await llamar('admin', 'configurar_medicamento', { producto: 'Ivermectina', retiroDias: 35 });
+    const id = (await filas<{ id: string }>(`select id from tratamientos`))[0].id;
+    expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { producto: 'IVERMECTINA' } })).error).toBe(false);
+    expect(await filas(`select producto, retiro_dias from tratamientos`)).toEqual([{ producto: 'IVERMECTINA', retiro_dias: 14 }]);
+  });
+
   it('un producto sin dato también detiene la venta hasta saber los días', async () => {
     const animal = (await filas<{ id: string }>(`select id from animales where arete = '5562'`))[0].id;
     await db.transaccion((tx) => tx.query(`insert into tratamientos (empresa_id, grupo, fecha, animal_id, producto) values ($1, gen_random_uuid(), '2026-12-01', $2, 'Vitamina AD3')`, [IDS.biv, animal]));
