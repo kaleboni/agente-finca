@@ -1,9 +1,9 @@
-import { showsActivity } from 'eve/events';
+import { session as sesionDe, showsActivity } from 'eve/events';
 import { useEveAgent, type EveMessage, type EveToolPart } from 'eve/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { tokenVigente } from '../sesion.js';
 import { Actividad, estaCorriendo } from './Actividad.js';
-import { Horizonte, momentoDe, saludoDe } from './Horizonte.js';
+import { Horizonte, momentoDe, saludoDe, tonoCielo } from './Horizonte.js';
 import { Icono, MarcaAgente, type NombreIcono } from './Iconos.js';
 import { separarSiguientes } from '../siguientes.js';
 import { Avisos } from './Avisos.js';
@@ -20,6 +20,7 @@ import { Mensaje } from './Mensaje.js';
 import { abrirCola, programarReintentos, sincronizar, sumarAvisos, type Cola, type PesaPendiente } from '../manga/cola.js';
 import { PesasRechazadas } from './PesasRechazadas.js';
 import { mandarPesa, textoMandada } from '../manga/enviar.js';
+import { mensajeDeError, sesionMuerta } from '../sesion-muerta.js';
 
 type CursorSesion = NonNullable<Parameters<typeof useEveAgent>[0]>['initialSession'];
 
@@ -108,6 +109,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     },
   });
   const [errorEnvio, setErrorEnvio] = useState('');
+  const [avisoCaida, setAvisoCaida] = useState('');
   const [catalogo, setCatalogo] = useState<{ abrirId?: string } | null>(null);
   const [yaSubidos, setYaSubidos] = useState<{ id: string; nombre: string }[]>([]);
   const [verConversaciones, setVerConversaciones] = useState(false);
@@ -174,17 +176,45 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     onReiniciar();
   }
 
-  /** Manda al agente: solo texto, o texto con archivos (que el modelo ve) y sus ids de documento en el contexto. */
-  async function mandarEnvio({ partes, documentos }: Envio) {
-    if (reanudando) return;
+  /** La conversación murió en el servidor (caducó, se cerró o quedó varada): se abre otra sin que la persona haga nada. */
+  function abrirOtraPorCaida() {
+    guardarCursor(clave, undefined);
+    agente.newSession();
+    setAvisoCaida('La conversación anterior se cerró. Seguimos en una nueva: lo que está guardado en la finca no se pierde.');
+  }
+
+  // Al abrir la app con una conversación vieja que ya caducó (410) o se cerró: abrir otra, sin mostrar el error en inglés.
+  useEffect(() => {
+    if (agente.error && sesionMuerta(agente.error)) abrirOtraPorCaida();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agente.error]);
+
+  /**
+   * Manda al agente: solo texto, o texto con archivos (que el modelo ve) y sus ids de documento en el contexto.
+   * Si la conversación ya no sirve, abre otra y manda el mismo mensaje ahí (una sola vez).
+   */
+  async function mandarEnvio({ partes, documentos }: Envio, reintento = false): Promise<void> {
+    if (reanudando && !reintento) return;
     setErrorEnvio('');
+    if (!reintento && agente.session && sesionDe(agente.view).status === 'ended') abrirOtraPorCaida();
     try {
       const soloTexto = partes.length === 1 && partes[0].type === 'text';
       await agente.send(soloTexto ? (partes[0] as { text: string }).text : partes, documentos.length ? { clientContext: { documentos } } : undefined);
     } catch (e) {
-      setErrorEnvio((e as Error).message);
+      if (!reintento && sesionMuerta(e)) {
+        abrirOtraPorCaida();
+        return mandarEnvio({ partes, documentos }, true);
+      }
+      setErrorEnvio(mensajeDeError(e));
       throw e;
     }
+  }
+
+  /** «Intentar de nuevo» en un mensaje que no se pudo responder: lo manda otra vez (en una conversación nueva si hace falta). */
+  function reintentarMensaje(m: EveMessage) {
+    const texto = m.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n').trim();
+    if (!texto) return;
+    void mandarEnvio({ partes: [{ type: 'text', text: texto }], documentos: [] }).catch(() => undefined);
   }
 
   const mandar = (texto: string) => mandarEnvio({ partes: [{ type: 'text', text: texto }], documentos: [] }).catch(() => undefined);
@@ -195,6 +225,8 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   }
 
   function nuevaConversacion() {
+    setAvisoCaida('');
+    setErrorEnvio('');
     guardarCursor(clave, undefined);
     agente.newSession();
   }
@@ -244,7 +276,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const delMenu = (accion: () => void) => () => { setMenu(false); accion(); };
 
   return (
-    <div className="chat">
+    <div className="chat" style={{ '--cielo': tonoCielo(momento) } as CSSProperties}>
       <header className="chat-cabeza">
         <div className="finca-nombre">
           <MarcaAgente tam={34} />
@@ -271,6 +303,13 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
       )}
 
       <div className="chat-mensajes" aria-live="polite">
+        {avisoCaida && (
+          <div className="aviso-caida" role="status">
+            <Icono nombre="nuevo" tam={18} />
+            <p>{avisoCaida}</p>
+            <button type="button" className="boton-icono" aria-label="Cerrar aviso" onClick={() => setAvisoCaida('')}><Icono nombre="cerrar" tam={18} /></button>
+          </div>
+        )}
         {agente.messages.length === 0 && !reanudando && (
           <div className="bienvenida">
             <div className="bienvenida-cielo">
@@ -287,6 +326,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
                   <span className="sugerencia-icono"><Icono nombre={s.icono} tam={20} /></span>
                   <span className="sugerencia-titulo">{s.titulo}</span>
                   <span className="sugerencia-detalle">{s.detalle}</span>
+                  <span className="sugerencia-ir" aria-hidden="true" />
                 </button>
               ))}
             </div>
@@ -298,8 +338,16 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
             <div className="turno-cuerpo">
               <Mensaje partes={m.parts} deUsuario={m.role === 'user'} />
               {m.role === 'assistant' && partesDe(m)}
+              {m.metadata?.status === 'failed' && (
+                <div className="fallo-turno" role="alert">
+                  <Icono nombre="alerta" tam={16} />
+                  <span>No se pudo responder este mensaje.</span>
+                  {m.role === 'user' && !ocupado && (
+                    <button type="button" onClick={() => reintentarMensaje(m)}><Icono nombre="reintentar" tam={15} />Intentar de nuevo</button>
+                  )}
+                </div>
+              )}
             </div>
-            {m.metadata?.status === 'failed' && <p className="error">No se pudo mandar. Revise la señal e intente de nuevo.</p>}
           </article>
         ))}
         {ocupado && !herramientaCorriendo && (
@@ -316,8 +364,8 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
             ))}
           </div>
         )}
-        {agente.error && <p role="alert" className="error">{agente.error.message}</p>}
-        {errorEnvio && <p role="alert" className="error">{errorEnvio}</p>}
+        {agente.error && !sesionMuerta(agente.error) && <p role="alert" className="aviso-chat error">{mensajeDeError(agente.error)}</p>}
+        {errorEnvio && <p role="alert" className="aviso-chat error">{errorEnvio}</p>}
         <div ref={fin} />
       </div>
 
