@@ -1,10 +1,25 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Compositor } from '../src/componentes/Compositor.js';
 
 const PDF = () => new File(['%PDF-1.4'], 'factura.pdf', { type: 'application/pdf' });
 const respuesta = (estado: number, cuerpo: unknown) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json' } });
+
+/**
+ * Elegir archivos como en el navegador de verdad: la lista de `input.files` es la misma que se vacía cuando el código
+ * borra `input.value` (userEvent.upload no lo imita, por eso no veía el error de los adjuntos perdidos).
+ */
+function elegir(input: HTMLElement, archivos: File[]) {
+  const lista: File[] = [...archivos];
+  Object.defineProperty(input, 'files', { configurable: true, get: () => lista });
+  Object.defineProperty(input, 'value', {
+    configurable: true,
+    get: () => (lista.length ? `C:\\fakepath\\${lista[0].name}` : ''),
+    set: (v: string) => { if (v === '') lista.length = 0; },
+  });
+  fireEvent.change(input);
+}
 
 beforeEach(() => {
   localStorage.setItem('finca.sesion', JSON.stringify({ token: 'tok', email: 'a@b.c', usuarioId: 'u-1' }));
@@ -22,6 +37,23 @@ describe('escribir y adjuntar', () => {
     expect(screen.getByText('factura.pdf')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Quitar factura.pdf' }));
     expect(screen.queryByText('factura.pdf')).toBeNull();
+  });
+
+  it('escribir primero y adjuntar después: la ficha aparece (antes se perdía sin avisar)', async () => {
+    render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText('Mensaje'), 'Esta es la factura de la subasta');
+    elegir(screen.getByLabelText('Foto o PDF'), [PDF()]);
+    expect(screen.getByText('factura.pdf')).toBeTruthy();
+  });
+
+  it('un segundo archivo también entra, y la cámara igual', async () => {
+    render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={vi.fn()} />);
+    elegir(screen.getByLabelText('Foto o PDF'), [PDF()]);
+    elegir(screen.getByLabelText('Foto o PDF'), [new File(['%PDF-1.4'], 'guia.pdf', { type: 'application/pdf' })]);
+    elegir(screen.getByLabelText('Cámara'), [new File([new Uint8Array(10)], 'foto.jpg', { type: 'image/jpeg' })]);
+    expect(screen.getByText('factura.pdf')).toBeTruthy();
+    expect(screen.getByText('guia.pdf')).toBeTruthy();
+    expect(screen.getByText('foto.jpg')).toBeTruthy();
   });
 
   it('si la subida falla, la ficha lo dice y no se manda nada', async () => {
