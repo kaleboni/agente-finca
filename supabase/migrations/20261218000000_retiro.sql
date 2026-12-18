@@ -46,3 +46,19 @@ end $$;
 
 create trigger ventas_lotes_retiro before insert or update on ventas_lotes
   for each row execute function ventas_lotes_retiro();
+
+-- Bajar los días de retiro (de un producto o de un tratamiento) adelanta el día en que se puede vender:
+-- como vender en retiro, solo lo hace el dueño. Llenar un dato que faltaba o subir los días sí lo hace el administrador.
+create function retiro_baja_solo_dueno() returns trigger
+language plpgsql as $$
+begin
+  if new.retiro_dias < old.retiro_dias and current_user = 'authenticated' and not es_dueno(new.empresa_id) then
+    raise exception 'Solo el dueño puede bajar los días de retiro.';
+  end if;
+  return new;
+end $$;
+
+create trigger medicamentos_retiro_baja before update of retiro_dias on medicamentos
+  for each row execute function retiro_baja_solo_dueno();
+create trigger tratamientos_retiro_baja before update of retiro_dias on tratamientos
+  for each row execute function retiro_baja_solo_dueno();

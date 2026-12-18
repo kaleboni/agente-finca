@@ -26,9 +26,9 @@ describe('cálculo del retiro', () => {
     expect(m.has('b')).toBe(false);
   });
 
-  it('se evalúa en el día de la venta: lo aplicado después no cuenta, y para una venta lejana ya está libre', () => {
+  it('se evalúa en el día de la venta; lo aplicado después también cuenta (una fecha vieja no lo esquiva)', () => {
     const lista = [t('a', '2026-12-10', 'Ivermectina', 35), t('b', '2026-12-20', 'Antibiótico', 21)];
-    expect(retiros(lista, '2026-12-15').has('b')).toBe(false);
+    expect(retiros(lista, '2026-12-15').get('b')?.libreDesde).toBe('2027-01-10');
     expect(retiros(lista, '2027-01-14').has('a')).toBe(false);
     expect(retiros(lista, '2027-01-13').has('a')).toBe(true);
   });
@@ -101,7 +101,15 @@ describe('retiro en la finca', () => {
     await db.transaccion((tx) => tx.query(`insert into tratamientos (empresa_id, grupo, fecha, animal_id, producto) values ($1, gen_random_uuid(), '2026-12-01', $2, 'IVERMECTINA')`, [IDS.biv, animal]));
     expect((await llamar('peon', 'animales_en_retiro')).texto).toMatch(/Sin dato de retiro: IVERMECTINA/);
 
-    const r = await llamar('admin', 'configurar_medicamento', { producto: 'Ivermectina', retiroDias: 28 });
+    // Bajar los días adelanta la venta: el administrador no puede, el dueño sí.
+    const admin = await llamar('admin', 'configurar_medicamento', { producto: 'Ivermectina', retiroDias: 28 });
+    expect(admin.texto).toMatch(/No se guardó nada: solo el dueño puede bajar los días de retiro de Ivermectina \(de 35 a 28\)/);
+    expect((await llamar('admin', 'registrar_tratamiento', { fecha: HOY, aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'Ivermectina', retiroDias: 0 }] }] })).error).toBe(true);
+    await expect(comoUsuario(db, { usuarioId: IDS.admin, canal: 'prueba' }, (tx) => tx.query(
+      `update medicamentos set retiro_dias = 0 where empresa_id = $1`, [IDS.biv]))).rejects.toThrow(/Solo el dueño puede bajar/);
+    await expect(comoUsuario(db, { usuarioId: IDS.admin, canal: 'prueba' }, (tx) => tx.query(
+      `update tratamientos set retiro_dias = 0 where empresa_id = $1 and retiro_dias = 35`, [IDS.biv]))).rejects.toThrow(/Solo el dueño puede bajar/);
+    const r = await llamar('dueno', 'configurar_medicamento', { producto: 'Ivermectina', retiroDias: 28 });
     expect(r.error).toBe(false);
     expect(r.texto).toMatch(/Ivermectina: 28 días de retiro para carne \(antes 35 días\)\. 2 tratamientos quedaron con estos días/);
     expect(await filas(`select a.arete, t.retiro_dias from tratamientos t join animales a on a.id = t.animal_id order by a.arete`)).toEqual([
@@ -148,6 +156,13 @@ describe('retiro en la finca', () => {
     expect(await filas(`select estado from animales where arete = '5560'`)).toEqual([{ estado: 'en_finca' }]);
   });
 
+  it('una venta con fecha de antes del tratamiento tampoco lo esquiva', async () => {
+    await llamar('admin', 'registrar_tratamiento', { fecha: '2026-12-10', aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'Ivermectina', retiroDias: 35 }] }] });
+    const r = await llamar('admin', 'crear_lote_venta', lote({ fecha: '2026-12-01' }));
+    expect(r.texto).toMatch(/No se creó el lote: hay animales en tiempo de retiro el 01\/12\/2026: 5560 en retiro hasta el 14\/01\/2027/);
+    expect(await filas(`select 1 from ventas_lotes`)).toHaveLength(0);
+  });
+
   it('un producto sin dato también detiene la venta hasta saber los días', async () => {
     const animal = (await filas<{ id: string }>(`select id from animales where arete = '5562'`))[0].id;
     await db.transaccion((tx) => tx.query(`insert into tratamientos (empresa_id, grupo, fecha, animal_id, producto) values ($1, gen_random_uuid(), '2026-12-01', $2, 'Vitamina AD3')`, [IDS.biv, animal]));
@@ -185,11 +200,14 @@ describe('retiro en la finca', () => {
     expect(avisos.texto).toMatch(/Salen de retiro el 20\/12\/2026: 5560, 5561 y 5562 \(Ivermectina\)/);
   });
 
-  it('cambiar el producto de un tratamiento toma los días del producto nuevo', async () => {
+  it('cambiar el producto de un tratamiento toma los días del producto nuevo; si lo saca antes de retiro, solo el dueño', async () => {
     await llamar('admin', 'registrar_tratamiento', { fecha: '2026-12-10', aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'Ivermectina', retiroDias: 35 }] }] });
     await llamar('admin', 'configurar_medicamento', { producto: 'Vitamina', retiroDias: 0 });
     const id = (await filas<{ id: string }>(`select id from tratamientos`))[0].id;
-    expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { producto: 'Vitamina' } })).error).toBe(false);
+    const admin = await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { producto: 'Vitamina' } });
+    expect(admin.texto).toMatch(/No se guardó el cambio: con Vitamina el animal saldría antes de retiro/);
+    expect(await filas(`select producto, retiro_dias from tratamientos`)).toEqual([{ producto: 'Ivermectina', retiro_dias: 35 }]);
+    expect((await llamar('dueno', 'editar_registro', { tabla: 'tratamientos', id, cambios: { producto: 'Vitamina' } })).error).toBe(false);
     expect(await filas(`select retiro_dias from tratamientos`)).toEqual([{ retiro_dias: 0 }]);
     expect((await llamar('admin', 'crear_lote_venta', lote())).error).toBe(false);
   });

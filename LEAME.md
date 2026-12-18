@@ -59,12 +59,14 @@ Algunos productos (ivermectina, antibióticos, algunos baños) obligan a esperar
 
 - **La primera vez** que se anota un producto, el agente pregunta cuántos días de retiro dice la etiqueta (0 si no
   tiene). Lo pregunta antes de mostrar la tarjeta y queda en el catálogo de `medicamentos`, así que no lo vuelve a
-  preguntar. Para corregir los días se usa `configurar_medicamento`.
+  preguntar. Para corregir los días se usa `configurar_medicamento`. Bajar los días solo lo puede hacer el dueño, porque
+  adelanta la venta; la base también lo frena.
 - **Cada tratamiento** guarda esos días y la fecha en que el animal queda libre (`libre_desde`). Si hay varios
   tratamientos, gana la fecha más lejana.
 - **Consultar:** `animales_en_retiro` muestra la finca, una zona o unos aretes, y se puede consultar con la fecha de la
   subasta. El retiro también sale en `historial_animal` y `buscar_animales`. El peón lo ve, sin montos.
-- **Vender:** `crear_lote_venta` no deja vender un animal en retiro, ni uno con un producto sin dato de retiro. Solo el
+- **Vender:** `crear_lote_venta` no deja vender un animal en retiro, ni uno con un producto sin dato de retiro, aunque se
+  le ponga al lote una fecha de antes del tratamiento. Solo el
   dueño puede venderlo igual, escribiendo el motivo, que queda en el lote y en la auditoría. La base tampoco deja que
   otro puesto ponga ese motivo.
 - **Avisos de las 6 a. m.:**

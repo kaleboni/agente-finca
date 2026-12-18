@@ -1,6 +1,7 @@
 import { retiros, type RetiroAnimal, type TratamientoParaRetiro } from '../calculos/retiro.js';
 import { normalizarTexto } from '../calculos/salud.js';
-import type { Tx } from '../tipos.js';
+import { ErrorFinca } from '../errores.js';
+import type { Rol, Tx } from '../tipos.js';
 
 export interface Medicamento {
   id: string;
@@ -33,13 +34,18 @@ export async function retirosDeEmpresa(tx: Tx, empresaId: string, fecha: string,
  * Anota o corrige los días de retiro de un producto. Los tratamientos de ese producto sin dato, y los que todavía
  * tienen al animal en retiro hoy, pasan a esos días; los que ya salieron de retiro quedan como estaban (historia).
  * Devuelve cuántos tratamientos cambiaron y los días de antes (null si el producto era nuevo).
+ * Bajar los días adelanta el día en que se puede vender: como vender en retiro, eso solo lo hace el dueño (la base también lo frena).
  */
-export async function guardarMedicamento(tx: Tx, empresaId: string, producto: string, retiroDias: number, hoy: string):
+export async function guardarMedicamento(tx: Tx, empresaId: string, producto: string, retiroDias: number, hoy: string, rol: Rol):
   Promise<{ nombre: string; retiroDias: number; antes: number | null; actualizados: number }> {
   const nombre = producto.trim().replace(/\s+/g, ' ');
   const clave = normalizarTexto(nombre);
   const previo = (await tx.query<{ nombre: string; retiro_dias: number }>(
     `select nombre, retiro_dias from medicamentos where empresa_id = $1 and clave = $2`, [empresaId, clave])).rows[0];
+  if (previo && retiroDias < previo.retiro_dias && rol !== 'dueno') {
+    throw new ErrorFinca(`No se guardó nada: solo el dueño puede bajar los días de retiro de ${previo.nombre} (de ${previo.retiro_dias} a ${retiroDias}). `
+      + 'Si la etiqueta dice menos días, que él lo corrija.');
+  }
   if (!previo) {
     await tx.query(`insert into medicamentos (empresa_id, nombre, clave, retiro_dias) values ($1, $2, $3, $4)`, [empresaId, nombre, clave, retiroDias]);
   } else if (previo.retiro_dias !== retiroDias) {
@@ -56,10 +62,17 @@ export async function guardarMedicamento(tx: Tx, empresaId: string, producto: st
   return { nombre: previo?.nombre ?? nombre, retiroDias, antes: previo?.retiro_dias ?? null, actualizados: afectados.length };
 }
 
-/** Tras cambiar el producto de un tratamiento con `editar_registro`: toma los días de retiro del producto nuevo (o ninguno). */
-export async function retiroSegunCatalogo(tx: Tx, empresaId: string, tratamientoId: string): Promise<void> {
-  const t = (await tx.query<{ producto: string }>(`select producto from tratamientos where empresa_id = $1 and id = $2`, [empresaId, tratamientoId])).rows[0];
+/**
+ * Tras cambiar el producto de un tratamiento con `editar_registro`: toma los días de retiro del producto nuevo (o ninguno).
+ * Si con eso el animal saldría antes de retiro, solo lo puede hacer el dueño.
+ */
+export async function retiroSegunCatalogo(tx: Tx, empresaId: string, tratamientoId: string, rol: Rol): Promise<void> {
+  const t = (await tx.query<{ producto: string; retiro_dias: number | null }>(
+    `select producto, retiro_dias from tratamientos where empresa_id = $1 and id = $2`, [empresaId, tratamientoId])).rows[0];
   if (!t) return;
-  const m = (await cargarMedicamentos(tx, empresaId)).get(normalizarTexto(t.producto));
-  await tx.query(`update tratamientos set retiro_dias = $3 where empresa_id = $1 and id = $2`, [empresaId, tratamientoId, m?.retiroDias ?? null]);
+  const nuevo = (await cargarMedicamentos(tx, empresaId)).get(normalizarTexto(t.producto))?.retiroDias ?? null;
+  if (t.retiro_dias !== null && nuevo !== null && nuevo < t.retiro_dias && rol !== 'dueno') {
+    throw new ErrorFinca(`No se guardó el cambio: con ${t.producto} el animal saldría antes de retiro (${nuevo} días en vez de ${t.retiro_dias}). Eso solo lo puede cambiar el dueño.`);
+  }
+  await tx.query(`update tratamientos set retiro_dias = $3 where empresa_id = $1 and id = $2`, [empresaId, tratamientoId, nuevo]);
 }

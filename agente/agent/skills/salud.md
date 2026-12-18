@@ -11,7 +11,7 @@ description: "Salud y ronda: anotar vacunas, desparasitante, vitaminas, antibió
 - Para el historial: `tratamientos` (por arete, zona, producto o fechas; trae los totales por producto). En `historial_animal` no salen: consúltelos aparte.
 
 **Tiempo de retiro (antes de vender)**
-- Algunos productos (ivermectina, antibióticos, algunos baños) obligan a esperar días antes de vender el animal para carne. La finca los dice una vez por producto y quedan en `medicamentos`. Para corregirlos: `configurar_medicamento`.
+- Algunos productos (ivermectina, antibióticos, algunos baños) obligan a esperar días antes de vender el animal para carne. La finca los dice una vez por producto y quedan en `medicamentos`. Para corregirlos: `configurar_medicamento` (bajar los días solo lo puede el dueño).
 - `animales_en_retiro` dice quiénes no se pueden vender, hasta qué día y por qué producto (toda la finca, una zona o unos aretes; con fecha, cómo estarán el día de la subasta). También sale en `historial_animal` y `buscar_animales`.
 - Un producto anotado sin días de retiro deja al animal sin vender hasta que alguien diga los días: pregúntelos y anótelos con `configurar_medicamento`.
 

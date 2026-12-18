@@ -78,7 +78,7 @@ export function registrarHerramientasCampo(server: McpServer, ctx: Contexto): vo
     }
     const cambios: string[] = [];
     for (const { nombre, dias } of dichos.values()) {
-      const g = await guardarMedicamento(tx, empresaId, nombre, dias, ctx.hoy());
+      const g = await guardarMedicamento(tx, empresaId, nombre, dias, ctx.hoy(), ctx.identidad.rol);
       if (g.antes !== null && g.antes !== dias) cambios.push(`${g.nombre}: el retiro pasó de ${g.antes} a ${dias} días${g.actualizados ? ` (${g.actualizados} tratamientos anteriores al día)` : ''}.`);
     }
     const diasDe = (producto: string) => dichos.get(normalizarTexto(producto))?.dias ?? catalogo.get(normalizarTexto(producto))!.retiroDias;
@@ -194,14 +194,15 @@ export function registrarHerramientasCampo(server: McpServer, ctx: Contexto): vo
 
   agregar(server, ctx, 'configurar_medicamento', {
     description: 'Anota o corrige los días de retiro para carne de un producto (lo que dice la etiqueta; 0 si no tiene). Vale para lo que se anote de ahí en adelante, '
-      + 'para los tratamientos de ese producto que no tenían el dato y para los animales que siguen en retiro por él. Los que ya salieron de retiro quedan como estaban.',
+      + 'para los tratamientos de ese producto que no tenían el dato y para los animales que siguen en retiro por él. Los que ya salieron de retiro quedan como estaban. '
+      + 'Bajar los días solo lo puede hacer el dueño.',
     inputSchema: {
       producto: z.string().min(1).max(80).describe('El producto con el nombre que ya usa la finca (vea medicamentos)'),
       retiroDias: z.number().int().min(0).max(365).describe('Días de retiro para carne de la etiqueta; 0 si no tiene'),
     },
     annotations: REGISTRO,
   }, async (args: { producto: string; retiroDias: number }, tx) => {
-    const g = await guardarMedicamento(tx, empresaId, args.producto, args.retiroDias, ctx.hoy());
+    const g = await guardarMedicamento(tx, empresaId, args.producto, args.retiroDias, ctx.hoy(), ctx.identidad.rol);
     const antes = g.antes === null ? 'nuevo' : g.antes === g.retiroDias ? 'ya estaba así' : `antes ${g.antes} días`;
     return {
       texto: `${g.nombre}: ${g.retiroDias ? `${g.retiroDias} días de retiro para carne` : 'sin retiro'} (${antes}).`

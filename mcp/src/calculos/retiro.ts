@@ -44,7 +44,8 @@ export interface RetiroAnimal {
 const LIBRE: RetiroAnimal = { estado: 'libre', libreDesde: null, producto: null, aplicado: null, faltanDias: null, sinDato: [] };
 
 /**
- * Estado de retiro de cada animal en `fecha` (el día de la venta, o hoy). Solo cuentan los tratamientos de esa fecha o antes.
+ * Estado de retiro de cada animal en `fecha` (el día de la venta, o hoy). Cuentan todos los tratamientos anotados, aunque sean
+ * de después de esa fecha: así una venta con fecha vieja no esquiva un tratamiento (si el animal lo recibió, estaba en la finca).
  * Devuelve solo los animales que algo detiene; los que no están en el mapa están libres.
  */
 export function retiros(tratamientos: TratamientoParaRetiro[], fecha: string): Map<string, RetiroAnimal> {
@@ -52,7 +53,6 @@ export function retiros(tratamientos: TratamientoParaRetiro[], fecha: string): M
   const hace = sumarDias(fecha, -RETIRO_MAX_DIAS);
   const ordenados = [...tratamientos].sort((a, b) => a.fecha.localeCompare(b.fecha));
   for (const t of ordenados) {
-    if (t.fecha > fecha) continue;
     const r = salida.get(t.animalId) ?? { ...LIBRE, sinDato: [] };
     if (t.retiroDias === null) {
       if (t.fecha <= hace) continue;
