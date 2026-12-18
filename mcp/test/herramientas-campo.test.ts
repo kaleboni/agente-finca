@@ -38,8 +38,8 @@ describe('tratamientos', () => {
     const r = await llamar('admin', 'registrar_tratamiento', {
       fecha: HOY,
       aplicaciones: [
-        { aretes: ['5560'], productos: [{ producto: 'Vitamina', cantidad: 10 }, { producto: 'Desparasitante', cantidad: 15 }, { producto: 'Antibiótico', cantidad: 8 }] },
-        { aretes: ['5561'], productos: [{ producto: 'Vitamina', cantidad: 10 }, { producto: 'Desparasitante', cantidad: 20 }, { producto: 'Remarcado' }, { producto: 'Spray cicatrizante' }], motivo: 'herida' },
+        { aretes: ['5560'], productos: [{ producto: 'Vitamina', cantidad: 10, retiroDias: 0 }, { producto: 'Desparasitante', cantidad: 15, retiroDias: 28 }, { producto: 'Antibiótico', cantidad: 8, retiroDias: 21 }] },
+        { aretes: ['5561'], productos: [{ producto: 'Vitamina', cantidad: 10 }, { producto: 'Desparasitante', cantidad: 20 }, { producto: 'Remarcado', retiroDias: 0 }, { producto: 'Spray cicatrizante', retiroDias: 0 }], motivo: 'herida' },
       ],
     });
     expect(r.error).toBe(false);
@@ -54,17 +54,17 @@ describe('tratamientos', () => {
   });
 
   it('por zona se aplica a todos los que están ahí', async () => {
-    const r = await llamar('admin', 'registrar_tratamiento', { fecha: HOY, aplicaciones: [{ zona: 'bajo 1', productos: [{ producto: 'Ivermectina', cantidad: 6 }] }] });
+    const r = await llamar('admin', 'registrar_tratamiento', { fecha: HOY, aplicaciones: [{ zona: 'bajo 1', productos: [{ producto: 'Ivermectina', cantidad: 6, retiroDias: 35 }] }] });
     expect(r.error).toBe(false);
     expect(r.datos.registros).toBe(3);
     expect(r.texto).toMatch(/Bajo 1 \(3\)/);
   });
 
   it('aretes y zona a la vez, fecha futura o arete desconocido: no guarda nada', async () => {
-    expect((await llamar('admin', 'registrar_tratamiento', { fecha: HOY, aplicaciones: [{ aretes: ['5560'], zona: 'Bajo 1', productos: [{ producto: 'X' }] }] })).error).toBe(true);
-    expect((await llamar('admin', 'registrar_tratamiento', { fecha: '2026-12-09', aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'X' }] }] })).error).toBe(true);
+    expect((await llamar('admin', 'registrar_tratamiento', { fecha: HOY, aplicaciones: [{ aretes: ['5560'], zona: 'Bajo 1', productos: [{ producto: 'X', retiroDias: 0 }] }] })).error).toBe(true);
+    expect((await llamar('admin', 'registrar_tratamiento', { fecha: '2026-12-09', aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'X', retiroDias: 0 }] }] })).error).toBe(true);
     expect((await llamar('admin', 'registrar_tratamiento', {
-      fecha: HOY, aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'X' }] }, { aretes: ['9999'], productos: [{ producto: 'X' }] }],
+      fecha: HOY, aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'X', retiroDias: 0 }] }, { aretes: ['9999'], productos: [{ producto: 'X', retiroDias: 0 }] }],
     })).error).toBe(true);
     expect(await filas(`select 1 from tratamientos`)).toHaveLength(0);
   });
@@ -92,7 +92,7 @@ describe('calendario sanitario', () => {
   it('configurar y ver quiénes van tarde; sale en avisos', async () => {
     const c = await llamar('admin', 'configurar_plan_sanitario', { nombre: 'Desparasitar', producto: 'desparasit', cadaDias: 30 });
     expect(c.texto).toMatch(/0 al día y 3 a los que ya les toca/);
-    await llamar('admin', 'registrar_tratamiento', { fecha: HOY, aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'Desparasitante', cantidad: 15 }] }] });
+    await llamar('admin', 'registrar_tratamiento', { fecha: HOY, aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'Desparasitante', cantidad: 15, retiroDias: 28 }] }] });
     const p = await llamar('peon', 'plan_sanitario');
     expect(p.datos.planes[0]).toMatchObject({ alDia: 1 });
     expect(p.datos.planes[0].pendientes).toHaveLength(2);

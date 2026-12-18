@@ -9,6 +9,7 @@ export function nombreLegible(nombre: string): string {
 const ETIQUETAS: Record<string, string> = {
   pesoKg: 'peso (kg)', precioKg: 'precio por kg', fleteCrc: 'flete (₡)', montoCrc: 'monto (₡)', costoCrc: 'costo (₡)',
   zonaId: 'zona', zonaDestino: 'zona de destino', insumoId: 'insumo', animalId: 'animal', cd: 'condición (CD)', iv: 'ivermectina (IV)',
+  retiroDias: 'retiro carne (días)', motivoRetiro: 'vender en retiro: motivo',
 };
 
 /** `pesoKg` → "peso (kg)"; `numeroFactura` → "numero factura". */

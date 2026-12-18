@@ -2,6 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { HALLAZGO_LEGIBLE, normalizarTexto, TIPOS_HALLAZGO, type TipoHallazgo } from '../calculos/salud.js';
 import { cargarAnimales } from '../dominio/cargar.js';
+import { retiroDe, sumarDias } from '../calculos/retiro.js';
+import { cargarMedicamentos, guardarMedicamento, retirosDeEmpresa } from '../dominio/retiro.js';
 import { cargarPlanes, estadoPlanesDeEmpresa, hallazgosAbiertos } from '../dominio/salud.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
@@ -12,7 +14,7 @@ import { fecha, numero, tabla } from './formato.js';
 const UNIDADES = ['cc', 'ml', 'g', 'kg', 'dosis', 'unidad'] as const;
 type Unidad = (typeof UNIDADES)[number];
 
-interface Producto { producto: string; cantidad?: number; unidad?: Unidad }
+interface Producto { producto: string; cantidad?: number; unidad?: Unidad; retiroDias?: number }
 interface Aplicacion { aretes?: string[]; zona?: string; productos: Producto[]; motivo?: string; obs?: string }
 
 /** "10 cc" / "1 dosis" / "—". */
@@ -35,7 +37,9 @@ export function registrarHerramientasCampo(server: McpServer, ctx: Contexto): vo
   agregar(server, ctx, 'registrar_tratamiento', {
     description: 'Anota lo que se le aplicó a uno o varios animales: vitaminas, desparasitante, antibiótico, vacuna, baño, spray, remarcado… '
       + 'con la cantidad (cc, ml, g, dosis) y el motivo. Cada aplicación va por aretes o por zona (todos los animales en finca de esa zona). '
-      + 'Si a cada animal le pusieron algo distinto, una aplicación por animal. Lo que no lleva cantidad (remarcado, spray) va sin cantidad.',
+      + 'Si a cada animal le pusieron algo distinto, una aplicación por animal. Lo que no lleva cantidad (remarcado, spray) va sin cantidad. '
+      + 'Cada producto necesita sus días de retiro para carne: los que ya están en `medicamentos` los toma de ahí; para uno nuevo, '
+      + 'pregunte antes cuántos días dice la etiqueta (0 si no tiene) y mándelos en retiroDias. Sin ese dato no guarda nada.',
     inputSchema: {
       fecha: zFecha,
       aplicaciones: z.array(z.object({
@@ -45,6 +49,8 @@ export function registrarHerramientasCampo(server: McpServer, ctx: Contexto): vo
           producto: z.string().min(1).max(80).describe('Vitamina, Desparasitante, Antibiótico, Ivermectina, Spray cicatrizante, Remarcado…'),
           cantidad: z.number().positive().optional(),
           unidad: z.enum(UNIDADES).optional().describe('cc si no se dice otra cosa'),
+          retiroDias: z.number().int().min(0).max(365).optional()
+            .describe('Días de retiro para carne que dice la etiqueta (0 si no tiene). Solo si la persona lo dijo: hace falta la primera vez que la finca usa el producto, o para corregirlo'),
         })).min(1),
         motivo: z.string().max(200).optional().describe('Por qué: rutina, herida, cojera, gusanera…'),
         obs: z.string().max(500).optional(),
@@ -53,6 +59,29 @@ export function registrarHerramientasCampo(server: McpServer, ctx: Contexto): vo
     annotations: REGISTRO,
   }, async (args: { fecha: string; aplicaciones: Aplicacion[] }, tx) => {
     if (args.fecha > ctx.hoy()) throw new ErrorFinca('No se guardó nada: la fecha es futura.');
+    // Días de retiro: los dichos ahora mandan; si no, los del catálogo; si no hay ninguno, no se guarda nada.
+    const catalogo = await cargarMedicamentos(tx, empresaId);
+    const dichos = new Map<string, { nombre: string; dias: number }>();
+    const faltan = new Map<string, string>();
+    for (const p of args.aplicaciones.flatMap((ap) => ap.productos)) {
+      const clave = normalizarTexto(p.producto);
+      if (p.retiroDias !== undefined) {
+        const otro = dichos.get(clave);
+        if (otro && otro.dias !== p.retiroDias) throw new ErrorFinca(`No se guardó nada: ${p.producto.trim()} viene con ${otro.dias} y con ${p.retiroDias} días de retiro. ¿Cuál dice la etiqueta?`);
+        dichos.set(clave, { nombre: p.producto, dias: p.retiroDias });
+      } else if (!catalogo.has(clave)) faltan.set(clave, p.producto.trim());
+    }
+    for (const clave of dichos.keys()) faltan.delete(clave);
+    if (faltan.size) {
+      throw new ErrorFinca(`No se guardó nada: falta el tiempo de retiro de ${[...faltan.values()].join(', ')}. `
+        + 'Pregunte cuántos días de retiro para carne dice la etiqueta (0 si no tiene) y vuelva a anotarlo con esos días.');
+    }
+    const cambios: string[] = [];
+    for (const { nombre, dias } of dichos.values()) {
+      const g = await guardarMedicamento(tx, empresaId, nombre, dias, ctx.hoy());
+      if (g.antes !== null && g.antes !== dias) cambios.push(`${g.nombre}: el retiro pasó de ${g.antes} a ${dias} días${g.actualizados ? ` (${g.actualizados} tratamientos anteriores al día)` : ''}.`);
+    }
+    const diasDe = (producto: string) => dichos.get(normalizarTexto(producto))?.dias ?? catalogo.get(normalizarTexto(producto))!.retiroDias;
     const grupo = (await tx.query<{ id: string }>(`select gen_random_uuid() as id`)).rows[0].id;
     const filas: (string | number | null)[][] = [];
     let total = 0;
@@ -80,16 +109,28 @@ export function registrarHerramientasCampo(server: McpServer, ctx: Contexto): vo
         for (const p of ap.productos) {
           const unidad = p.cantidad === undefined ? null : p.unidad ?? 'cc';
           await tx.query(
-            `insert into tratamientos (empresa_id, grupo, fecha, animal_id, producto, cantidad, unidad, motivo, obs) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-            [empresaId, grupo, args.fecha, a.id, p.producto.trim(), p.cantidad ?? null, unidad, ap.motivo ?? null, ap.obs ?? null]);
+            `insert into tratamientos (empresa_id, grupo, fecha, animal_id, producto, cantidad, unidad, motivo, obs, retiro_dias) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [empresaId, grupo, args.fecha, a.id, p.producto.trim(), p.cantidad ?? null, unidad, ap.motivo ?? null, ap.obs ?? null, diasDe(p.producto)]);
           total++;
         }
       }
       filas.push([quienes, ap.productos.map((p) => `${p.producto.trim()}${p.cantidad === undefined ? '' : ` ${dosis(p.cantidad, p.unidad ?? 'cc')}`}`).join(', '), ap.motivo ?? null]);
     }
+    // Una línea por producto con retiro: desde qué día esos animales se pueden vender.
+    const conRetiro = new Map<string, { producto: string; dias: number; libreDesde: string }>();
+    for (const p of args.aplicaciones.flatMap((ap) => ap.productos)) {
+      const dias = diasDe(p.producto);
+      const clave = normalizarTexto(p.producto);
+      if (dias > 0 && !conRetiro.has(clave)) conRetiro.set(clave, { producto: p.producto.trim(), dias, libreDesde: sumarDias(args.fecha, dias) });
+    }
+    const retiro = [...conRetiro.values()];
+    const lineasRetiro = retiro.map((r) => r.libreDesde > ctx.hoy()
+      ? `${r.producto}: ${r.dias} días de retiro, no se pueden vender antes del ${fecha(r.libreDesde)}.`
+      : `${r.producto}: ${r.dias} días de retiro, ya cumplidos el ${fecha(r.libreDesde)}.`);
     return {
-      texto: `Tratamientos del ${fecha(args.fecha)} anotados.\n\n${tabla(['Animales', 'Qué se aplicó', 'Motivo'], filas)}`,
-      datos: { grupo, registros: total },
+      texto: [`Tratamientos del ${fecha(args.fecha)} anotados.`, '', tabla(['Animales', 'Qué se aplicó', 'Motivo'], filas),
+        ...(lineasRetiro.length || cambios.length ? ['', ...lineasRetiro, ...cambios] : [])].join('\n'),
+      datos: { grupo, registros: total, retiro },
     };
   });
 
@@ -133,6 +174,82 @@ export function registrarHerramientasCampo(server: McpServer, ctx: Contexto): vo
         + tabla(['Fecha', 'Arete', 'Producto', 'Cantidad', 'Motivo'], visibles.map((t) => [fecha(t.fecha), t.arete || '—', t.producto, dosis(t.cantidad, t.unidad), t.motivo])),
       datos: { tratamientos: visibles },
     };
+  });
+
+  agregar(server, ctx, 'medicamentos', {
+    description: 'Los productos que usa la finca con sus días de retiro para carne (lo que dice la etiqueta). Mírelo antes de anotar un tratamiento: '
+      + 'si un producto no está, pregunte sus días de retiro antes de mostrar la tarjeta.',
+    inputSchema: {},
+    annotations: LECTURA,
+  }, async (_args: Record<string, never>, tx) => {
+    const lista = [...(await cargarMedicamentos(tx, empresaId)).values()];
+    if (!lista.length) {
+      return { texto: 'Todavía no hay productos con días de retiro: se anotan la primera vez que se aplica cada uno.', datos: { medicamentos: [] } };
+    }
+    return {
+      texto: tabla(['Producto', 'Retiro carne'], lista.map((m) => [m.nombre, m.retiroDias ? `${m.retiroDias} días` : 'sin retiro'])),
+      datos: { medicamentos: lista.map((m) => ({ id: m.id, nombre: m.nombre, retiroDias: m.retiroDias })) },
+    };
+  });
+
+  agregar(server, ctx, 'configurar_medicamento', {
+    description: 'Anota o corrige los días de retiro para carne de un producto (lo que dice la etiqueta; 0 si no tiene). Vale para lo que se anote de ahí en adelante, '
+      + 'para los tratamientos de ese producto que no tenían el dato y para los animales que siguen en retiro por él. Los que ya salieron de retiro quedan como estaban.',
+    inputSchema: {
+      producto: z.string().min(1).max(80).describe('El producto con el nombre que ya usa la finca (vea medicamentos)'),
+      retiroDias: z.number().int().min(0).max(365).describe('Días de retiro para carne de la etiqueta; 0 si no tiene'),
+    },
+    annotations: REGISTRO,
+  }, async (args: { producto: string; retiroDias: number }, tx) => {
+    const g = await guardarMedicamento(tx, empresaId, args.producto, args.retiroDias, ctx.hoy());
+    const antes = g.antes === null ? 'nuevo' : g.antes === g.retiroDias ? 'ya estaba así' : `antes ${g.antes} días`;
+    return {
+      texto: `${g.nombre}: ${g.retiroDias ? `${g.retiroDias} días de retiro para carne` : 'sin retiro'} (${antes}).`
+        + (g.actualizados ? ` ${g.actualizados} ${g.actualizados === 1 ? 'tratamiento quedó' : 'tratamientos quedaron'} con estos días.` : ''),
+      datos: g,
+    };
+  });
+
+  agregar(server, ctx, 'animales_en_retiro', {
+    description: 'Qué animales no se pueden vender todavía por el tiempo de retiro de un medicamento: hasta qué día, por qué producto y cuándo se aplicó. '
+      + 'Toda la finca, una zona o unos aretes (de esos dice también si están libres). Con fecha, cómo estarán ese día (el de la subasta). '
+      + 'Avisa a cuáles les pusieron un producto sin dato de retiro: esos no se venden hasta que alguien diga los días de la etiqueta.',
+    inputSchema: {
+      zona: z.string().optional().describe('Solo los animales que están hoy en esa zona'),
+      aretes: z.array(z.string().min(1)).optional().describe('Solo estos animales'),
+      fecha: zFecha.optional().describe('El día en que se quiere vender (AAAA-MM-DD); por defecto hoy'),
+    },
+    annotations: LECTURA,
+  }, async (args: { zona?: string; aretes?: string[]; fecha?: string }, tx) => {
+    const dia = args.fecha ?? ctx.hoy();
+    let animales = await cargarAnimales(tx, empresaId, false, ctx.hoy());
+    if (args.aretes?.length) {
+      const ids = new Set<string>();
+      for (const arete of args.aretes) ids.add((await buscarAnimalPorArete(tx, empresaId, arete)).id);
+      animales = animales.filter((a) => ids.has(a.id));
+    } else animales = animales.filter((a) => a.estado === 'en_finca');
+    if (args.zona) {
+      const zona = await buscarZona(tx, empresaId, args.zona);
+      animales = animales.filter((a) => a.zonaId === zona.id);
+    }
+    const mapa = await retirosDeEmpresa(tx, empresaId, dia, animales.map((a) => a.id));
+    const detenidos = animales.map((a) => ({ arete: a.arete || 'sin arete', zona: a.zona, ...retiroDe(mapa, a.id) }))
+      .filter((r) => r.estado !== 'libre')
+      .sort((a, b) => (a.libreDesde ?? '9999').localeCompare(b.libreDesde ?? '9999') || a.arete.localeCompare(b.arete, 'es', { numeric: true }));
+    const libres = args.aretes?.length ? animales.filter((a) => !mapa.has(a.id)).map((a) => a.arete || 'sin arete') : undefined;
+    const cuando = dia === ctx.hoy() ? 'hoy' : `el ${fecha(dia)}`;
+    const partes: string[] = [];
+    if (!detenidos.length) partes.push(libres ? `Todos libres ${cuando}: se pueden vender.` : `Ningún animal en retiro ${cuando}: todos se pueden vender.`);
+    else {
+      partes.push(`${detenidos.length} ${detenidos.length === 1 ? 'animal no se puede vender' : 'animales no se pueden vender'} ${cuando}.`, '',
+        tabla(['Arete', 'Zona', 'Producto', 'Aplicado', 'Libre desde', 'Faltan'], detenidos.map((r) => r.estado === 'sin_dato'
+          ? [r.arete, r.zona, r.sinDato.map((x) => x.producto).join(', '), fecha(r.sinDato.at(-1)!.aplicado), 'sin dato', '—']
+          : [r.arete, r.zona, r.producto, fecha(r.aplicado!), fecha(r.libreDesde!), `${r.faltanDias} días`])));
+      const sinDato = [...new Set(detenidos.flatMap((r) => r.sinDato.map((x) => x.producto)))];
+      if (sinDato.length) partes.push('', `Sin dato de retiro: ${sinDato.join(', ')}. Pregunte cuántos días dice la etiqueta y anótelo con configurar_medicamento.`);
+      if (libres?.length) partes.push('', `Libres: ${libres.join(', ')}.`);
+    }
+    return { texto: partes.join('\n'), datos: { fecha: dia, animales: detenidos, ...(libres ? { libres } : {}) } };
   });
 
   agregar(server, ctx, 'plan_sanitario', {

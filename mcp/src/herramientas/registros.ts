@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
+import { retiroSegunCatalogo } from '../dominio/retiro.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
@@ -154,6 +155,7 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
       await tx.query(`update "${args.tabla}" set ${claves.map((c, i) => `"${c}" = $${i + 3}`).join(', ')} where empresa_id = $1 and id = $2`,
         [empresaId, args.id, ...claves.map((c) => args.cambios[c])]);
     }
+    if (args.tabla === 'tratamientos' && claves.includes('producto')) await retiroSegunCatalogo(tx, empresaId, args.id);
     if (args.tabla === 'animales' && claves.includes('peso_ingreso_kg')) await recalcularCompra(tx, empresaId, args.id);
     if (args.tabla === 'animales' && claves.includes('fecha_ingreso')) {
       await tx.query(`update movimientos set fecha = $3 where empresa_id = $1 and animal_id = $2 and motivo = 'ingreso'`, [empresaId, args.id, args.cambios.fecha_ingreso]);

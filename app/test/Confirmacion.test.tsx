@@ -15,6 +15,14 @@ describe('tarjeta de confirmación', () => {
     expect(screen.getByText('300')).toBeTruthy();
   });
 
+  it('el retiro y el motivo del dueño se leen en palabras de la finca', () => {
+    render(<Confirmacion titulo="crear lote venta" datos={{ motivoRetiro: 'El comprador lo engorda dos meses', productos: [{ producto: 'Ivermectina', retiroDias: 35 }] }}
+      onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    expect(screen.getByText('vender en retiro: motivo')).toBeTruthy();
+    expect(screen.getByText('El comprador lo engorda dos meses')).toBeTruthy();
+    expect(screen.getByRole('table').textContent).toContain('retiro carne (días)');
+  });
+
   it('un arreglo de objetos va como tabla', () => {
     render(<Confirmacion titulo="registrar pesa" datos={{ fecha: '2026-11-24', pesos: [{ arete: 'T1', kg: 300 }, { arete: 'T2', kg: 315 }] }}
       onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
