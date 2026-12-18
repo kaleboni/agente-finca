@@ -15,7 +15,7 @@ export const PERMISOS: Record<string, readonly Rol[]> = {
   ...de(TODOS, ['registrar_empleado', 'editar_empleado', 'empleados', 'preparar_planilla', 'aprobar_planilla', 'anular_planilla', 'ver_planilla',
     'historial_salarial', 'registrar_vacaciones', 'estimar_liquidacion']),
   ...de(TODOS, ['ver_perfil_empresa', 'buscar_documentos', 'clasificar_documento', 'generar_documento', 'resumen_finca', 'buscar_animales', 'identificar_animal', 'ganado_por_zona', 'historial_animal', 'estado_zonas', 'resumen_pesas',
-    'existencias_insumos', 'avisos', 'lista_defunciones', 'tratamientos', 'plan_sanitario', 'revisiones', 'hallazgos']),
+    'existencias_insumos', 'receta_mixer', 'avisos', 'lista_defunciones', 'tratamientos', 'plan_sanitario', 'revisiones', 'hallazgos']),
   ...de(VEN_DINERO, ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial_ventas', 'referencias_precio']),
   ...de(OPERAN, ['mover_animales', 'registrar_pesa', 'registrar_muerte', 'registrar_salida_insumo', 'registrar_conteo_insumo',
     'registrar_tratamiento', 'registrar_revision', 'atender_hallazgo']),

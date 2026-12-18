@@ -54,6 +54,11 @@ async function prepararDatos(tx: Tx, empresaId: string) {
 
 type Datos = Awaited<ReturnType<typeof prepararDatos>>;
 
+/** Cuántos animales hay en el estabulado ese día (los mismos que cuenta la mezcla del mixer). */
+export async function cabezasEnEstabulado(tx: Tx, empresaId: string, dia: string): Promise<number> {
+  return (await prepararDatos(tx, empresaId)).animalesEn(dia).length;
+}
+
 /**
  * Arma la mezcla de un día (salidas de bodega y costo de alimento de cada animal). Un día sin animales queda anotado
  * con 0 cabezas y sin gasto, para saber que ya se revisó (si luego se anota un animal con fecha atrasada, se rehace).
