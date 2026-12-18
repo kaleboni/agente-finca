@@ -66,13 +66,15 @@ export async function guardarMedicamento(tx: Tx, empresaId: string, producto: st
  * Tras cambiar el producto de un tratamiento con `editar_registro`: toma los días de retiro del producto nuevo (o ninguno).
  * Si con eso el animal saldría antes de retiro, solo lo puede hacer el dueño.
  */
-export async function retiroSegunCatalogo(tx: Tx, empresaId: string, tratamientoId: string, rol: Rol): Promise<void> {
-  const t = (await tx.query<{ producto: string; retiro_dias: number | null }>(
-    `select producto, retiro_dias from tratamientos where empresa_id = $1 and id = $2`, [empresaId, tratamientoId])).rows[0];
+export async function retiroSegunCatalogo(tx: Tx, empresaId: string, tratamientoId: string, rol: Rol, hoy: string): Promise<void> {
+  const t = (await tx.query<{ producto: string; retiro_dias: number | null; libre_desde: string | null }>(
+    `select producto, retiro_dias, libre_desde from tratamientos where empresa_id = $1 and id = $2`, [empresaId, tratamientoId])).rows[0];
   if (!t) return;
   const nuevo = (await cargarMedicamentos(tx, empresaId)).get(normalizarTexto(t.producto))?.retiroDias ?? null;
-  if (t.retiro_dias !== null && nuevo !== null && nuevo < t.retiro_dias && rol !== 'dueno') {
-    throw new ErrorFinca(`No se guardó el cambio: con ${t.producto} el animal saldría antes de retiro (${nuevo} días en vez de ${t.retiro_dias}). Eso solo lo puede cambiar el dueño.`);
+  // Pasar a un producto sin dato (null) también cuenta: después bastaría ponerle 0 días a ese producto.
+  const acorta = t.retiro_dias !== null && t.libre_desde! > hoy && (nuevo === null || nuevo < t.retiro_dias);
+  if (acorta && rol !== 'dueno') {
+    throw new ErrorFinca(`No se guardó el cambio: con ${t.producto} el animal saldría antes de retiro (${nuevo === null ? 'sin dato de retiro' : `${nuevo} días`} en vez de ${t.retiro_dias}). Eso solo lo puede cambiar el dueño.`);
   }
   await tx.query(`update tratamientos set retiro_dias = $3 where empresa_id = $1 and id = $2`, [empresaId, tratamientoId, nuevo]);
 }

@@ -47,9 +47,11 @@ end $$;
 create trigger ventas_lotes_retiro before insert or update on ventas_lotes
   for each row execute function ventas_lotes_retiro();
 
--- Bajar los días de retiro (de un producto o de un tratamiento) adelanta el día en que se puede vender:
--- como vender en retiro, solo lo hace el dueño. Llenar un dato que faltaba o subir los días sí lo hace el administrador.
-create function retiro_baja_solo_dueno() returns trigger
+-- Adelantar el día en que un animal sale de retiro es como venderlo en retiro: solo lo hace el dueño.
+-- Llenar un dato que faltaba o subir los días sí lo hace el administrador. Las tareas del sistema no pasan por aquí.
+
+-- Bajar los días de un producto (retiro_dias nunca es null en medicamentos).
+create function medicamentos_retiro_baja() returns trigger
 language plpgsql as $$
 begin
   if new.retiro_dias < old.retiro_dias and current_user = 'authenticated' and not es_dueno(new.empresa_id) then
@@ -59,6 +61,33 @@ begin
 end $$;
 
 create trigger medicamentos_retiro_baja before update of retiro_dias on medicamentos
-  for each row execute function retiro_baja_solo_dueno();
-create trigger tratamientos_retiro_baja before update of retiro_dias on tratamientos
-  for each row execute function retiro_baja_solo_dueno();
+  for each row execute function medicamentos_retiro_baja();
+
+-- ¿Este tratamiento todavía detiene la venta? Con días: hasta fecha + días. Sin dato: durante un año.
+-- «Hoy» es el de la finca (app.hoy, lo pone el MCP en cada herramienta); si no está, el de Costa Rica.
+create function tratamiento_retiene(fecha date, retiro_dias int) returns boolean
+language sql stable as $$
+  select coalesce(fecha + retiro_dias, fecha + 365)
+    > coalesce(nullif(current_setting('app.hoy', true), '')::date, (now() at time zone 'America/Costa_Rica')::date)
+$$;
+
+-- En un tratamiento que todavía detiene la venta: no se borra, no pierde el dato de retiro (null) y su día libre
+-- no se adelanta (por días, por fecha o por cambiarle el producto). Lo que ya salió de retiro es historia y se corrige libre.
+create function tratamientos_retiro_dueno() returns trigger
+language plpgsql as $$
+begin
+  if current_user <> 'authenticated' or es_dueno(old.empresa_id) or not tratamiento_retiene(old.fecha, old.retiro_dias) then
+    return coalesce(new, old);
+  end if;
+  if tg_op = 'DELETE' then
+    raise exception 'Solo el dueño puede borrar un tratamiento que tiene al animal en retiro.';
+  end if;
+  if (old.retiro_dias is not null and (new.retiro_dias is null or new.fecha + new.retiro_dias < old.fecha + old.retiro_dias))
+     or (old.retiro_dias is null and new.fecha < old.fecha) then
+    raise exception 'Solo el dueño puede adelantar el día en que un animal sale de retiro.';
+  end if;
+  return new;
+end $$;
+
+create trigger tratamientos_retiro_dueno before update of retiro_dias, fecha or delete on tratamientos
+  for each row execute function tratamientos_retiro_dueno();

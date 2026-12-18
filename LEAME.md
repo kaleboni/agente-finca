@@ -60,7 +60,8 @@ Algunos productos (ivermectina, antibióticos, algunos baños) obligan a esperar
 - **La primera vez** que se anota un producto, el agente pregunta cuántos días de retiro dice la etiqueta (0 si no
   tiene). Lo pregunta antes de mostrar la tarjeta y queda en el catálogo de `medicamentos`, así que no lo vuelve a
   preguntar. Para corregir los días se usa `configurar_medicamento`. Bajar los días solo lo puede hacer el dueño, porque
-  adelanta la venta; la base también lo frena.
+  adelanta la venta. Lo mismo vale para cambiar la fecha o el producto de un tratamiento que sigue en retiro, o para
+  borrarlo. La base también lo frena.
 - **Cada tratamiento** guarda esos días y la fecha en que el animal queda libre (`libre_desde`). Si hay varios
   tratamientos, gana la fecha más lejana.
 - **Consultar:** `animales_en_retiro` muestra la finca, una zona o unos aretes, y se puede consultar con la fecha de la

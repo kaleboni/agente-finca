@@ -107,8 +107,10 @@ describe('retiro en la finca', () => {
     expect((await llamar('admin', 'registrar_tratamiento', { fecha: HOY, aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'Ivermectina', retiroDias: 0 }] }] })).error).toBe(true);
     await expect(comoUsuario(db, { usuarioId: IDS.admin, canal: 'prueba' }, (tx) => tx.query(
       `update medicamentos set retiro_dias = 0 where empresa_id = $1`, [IDS.biv]))).rejects.toThrow(/Solo el dueño puede bajar/);
-    await expect(comoUsuario(db, { usuarioId: IDS.admin, canal: 'prueba' }, (tx) => tx.query(
-      `update tratamientos set retiro_dias = 0 where empresa_id = $1 and retiro_dias = 35`, [IDS.biv]))).rejects.toThrow(/Solo el dueño puede bajar/);
+    await expect(comoUsuario(db, { usuarioId: IDS.admin, canal: 'prueba' }, async (tx) => {
+      await tx.query(`select set_config('app.hoy', $1, true)`, [HOY]);
+      await tx.query(`update tratamientos set retiro_dias = 0 where empresa_id = $1 and retiro_dias = 35`, [IDS.biv]);
+    })).rejects.toThrow(/Solo el dueño puede adelantar/);
     const r = await llamar('dueno', 'configurar_medicamento', { producto: 'Ivermectina', retiroDias: 28 });
     expect(r.error).toBe(false);
     expect(r.texto).toMatch(/Ivermectina: 28 días de retiro para carne \(antes 35 días\)\. 2 tratamientos quedaron con estos días/);
@@ -154,6 +156,33 @@ describe('retiro en la finca', () => {
     expect(dueno.texto).toMatch(/Si aun así los quiere vender, diga el motivo y queda anotado/);
     expect(await filas(`select 1 from ventas_lotes`)).toHaveLength(0);
     expect(await filas(`select estado from animales where arete = '5560'`)).toEqual([{ estado: 'en_finca' }]);
+  });
+
+  it('el administrador no saca a un animal de retiro cambiando la fecha, el producto o borrando el tratamiento', async () => {
+    await llamar('admin', 'registrar_tratamiento', { fecha: '2026-12-10', aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'Ivermectina', retiroDias: 35 }] }] });
+    const id = (await filas<{ id: string }>(`select id from tratamientos`))[0].id;
+    const fecha = await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { fecha: '2026-10-02' } });
+    expect(fecha.texto).toMatch(/Solo el dueño puede adelantar el día en que un animal sale de retiro\. No se guardó nada/);
+    // A un producto sin dato y después 0 días a ese producto: frenado en el primer paso.
+    const producto = await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { producto: 'Vitamina rara' } });
+    expect(producto.texto).toMatch(/con Vitamina rara el animal saldría antes de retiro \(sin dato de retiro en vez de 35\)/);
+    const borrar = await llamar('admin', 'eliminar_registro', { tabla: 'tratamientos', id });
+    expect(borrar.texto).toMatch(/Solo el dueño puede borrar un tratamiento que tiene al animal en retiro/);
+    expect(await filas(`select fecha, producto, retiro_dias from tratamientos`)).toEqual([{ fecha: '2026-12-10', producto: 'Ivermectina', retiro_dias: 35 }]);
+    // Atrasar la fecha (alarga el retiro) sí puede; el dueño puede todo.
+    expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { fecha: '2026-12-12' } })).error).toBe(false);
+    expect((await llamar('dueno', 'eliminar_registro', { tabla: 'tratamientos', id })).error).toBe(false);
+  });
+
+  it('lo que ya salió de retiro es historia: el administrador lo corrige, y borrar un animal entero sigue funcionando', async () => {
+    await llamar('admin', 'registrar_tratamiento', { fecha: '2026-10-05', aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'Ivermectina', retiroDias: 35 }] }] });
+    await llamar('admin', 'registrar_tratamiento', { fecha: '2026-12-10', aplicaciones: [{ aretes: ['5561'], productos: [{ producto: 'Ivermectina' }] }] });
+    const viejo = (await filas<{ id: string }>(`select t.id from tratamientos t join animales a on a.id = t.animal_id where a.arete = '5560'`))[0].id;
+    expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id: viejo, cambios: { fecha: '2026-10-03' } })).error).toBe(false);
+    expect((await llamar('admin', 'eliminar_registro', { tabla: 'tratamientos', id: viejo })).error).toBe(false);
+    const animal = (await filas<{ id: string }>(`select id from animales where arete = '5561'`))[0].id;
+    expect((await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: animal })).error).toBe(false);
+    expect(await filas(`select 1 from tratamientos`)).toHaveLength(0);
   });
 
   it('una venta con fecha de antes del tratamiento tampoco lo esquiva', async () => {
