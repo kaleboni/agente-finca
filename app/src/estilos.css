@@ -1,29 +1,31 @@
 /*
- * La finca: verde de potrero y dorado de sabana seca (Guanacaste). Títulos en Bricolage Grotesque,
- * texto en Figtree (clara al sol, ceros sin tachar en los montos). Lo único de adorno es el
- * horizonte; todo lo demás es callado y cómodo de tocar con el dedo.
+ * La finca: verde de potrero y dorado de sabana seca (Guanacaste) como acento, sobre los colores y la letra
+ * del sistema de iOS (SF Pro en el iPhone): se lee como una app del teléfono, crece con el tamaño de texto que
+ * la persona eligió (Dynamic Type) y no baja letras de internet. Lo único de adorno es el horizonte.
  */
 :root {
   --pasto: #1F5A3B;
   --pasto-vivo: #2E7A50;
-  --brote: #E4EFE5;
+  --brote: #E3F0E6;
   --sabana: #D99A22;
   --sabana-suave: #FBEFD5;
-  --fondo: #F4F6F2;
+  --fondo: #F2F2F7;
   --papel: #FFFFFF;
-  --tinta: #16231B;
-  --suave: #5A6A60;
-  --linea: #DDE4DC;
-  --rojo: #B23A2B;
-  --rojo-suave: #F8E1DC;
-  --sombra: 0 1px 2px rgb(22 35 27 / 0.06), 0 8px 24px rgb(22 35 27 / 0.08);
+  --tinta: #111113;
+  --suave: #5E5E64;
+  --linea: #D8D8DE;
+  --rojo: #D70015;
+  --rojo-suave: #FDE3E5;
+  --sombra: 0 1px 2px rgb(0 0 0 / 0.05), 0 6px 18px rgb(0 0 0 / 0.06);
+  /* Relleno gris de iOS para botones secundarios, buscadores y controles segmentados. */
+  --relleno: rgb(120 120 128 / 0.12);
   /* El filo de luz arriba de cada superficie: lo que hace que la app "brille" sin adornos. */
   --brillo: rgb(255 255 255 / 0.9);
   --relieve: inset 0 1px 0 var(--brillo);
   --papel-alto: #FFFFFF;
   --cielo: #8EC3E6;
-  --letra: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --letra-titulo: 'Bricolage Grotesque', var(--letra);
+  --letra: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --letra-titulo: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Segoe UI', Roboto, sans-serif;
   /* compatibilidad con nombres viejos */
   --verde: var(--pasto);
   --verde-claro: var(--brote);
@@ -35,42 +37,51 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --pasto: #7CC79A;
-    --pasto-vivo: #93D6AE;
-    --brote: #1D3227;
-    --sabana: #F0BE5A;
-    --sabana-suave: #3A2F17;
-    /* El potrero de noche: verde muy hondo, no negro. */
-    --fondo: #0D1813;
-    --papel: #15251C;
-    --papel-alto: #1B2E23;
-    --tinta: #E8F1EA;
-    --suave: #A2B6A9;
-    --linea: #253A2E;
-    --rojo: #F08A79;
-    --rojo-suave: #3A1E1A;
-    --ambar: #F0BE5A;
-    --sombra: 0 1px 2px rgb(0 0 0 / 0.35), 0 10px 28px rgb(0 0 0 / 0.38);
-    --brillo: rgb(220 255 232 / 0.07);
+    --pasto: #4CD07D;
+    --pasto-vivo: #6BDC93;
+    --brote: #1A2E22;
+    --sabana: #FFB340;
+    --sabana-suave: #3A2C12;
+    /* El negro y las superficies en capas de iOS; el verde queda solo de acento. */
+    --fondo: #000000;
+    --papel: #1C1C1E;
+    --papel-alto: #2C2C2E;
+    --tinta: #FFFFFF;
+    --suave: #AEAEB2;
+    --linea: #38383A;
+    --rojo: #FF6961;
+    --rojo-suave: #3A1A1A;
+    --ambar: #FFB340;
+    --sombra: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.4);
+    --brillo: rgb(255 255 255 / 0.06);
+    --relleno: rgb(118 118 128 / 0.24);
     color-scheme: dark;
   }
 }
 
+
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+html { font-size: 106.25%; }
+/* En el iPhone, el tamaño de texto que la persona eligió en Ajustes (Dynamic Type). */
+@supports (font: -apple-system-body) {
+  html { font: -apple-system-body; }
+}
 
 body {
   background: var(--fondo);
   color: var(--tinta);
   font-family: var(--letra);
-  font-size: 17px;
-  line-height: 1.5;
+  font-size: 1rem;
+  line-height: 1.47;
+  letter-spacing: -0.01em;
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
 }
 
-h1, h2, h3 { font-family: var(--letra-titulo); letter-spacing: -0.01em; line-height: 1.15; }
-h1 { font-size: 1.6rem; margin: 0 0 0.25rem; color: var(--tinta); font-weight: 700; }
+h1, h2, h3 { font-family: var(--letra-titulo); letter-spacing: 0.01em; line-height: 1.2; }
+h1 { font-size: 2rem; margin: 0 0 0.25rem; color: var(--tinta); font-weight: 700; }
 
 .suave { color: var(--suave); }
 .nota { color: var(--suave); font-size: 0.94rem; background: var(--brote); padding: 0.7rem 0.85rem; border-radius: 10px; margin: 0.25rem 0; }
@@ -79,14 +90,14 @@ h1 { font-size: 1.6rem; margin: 0 0 0.25rem; color: var(--tinta); font-weight: 7
 .icono { flex: none; display: block; }
 
 /* ── Controles ── */
-label { font-weight: 700; margin-top: 0.5rem; font-size: 0.95rem; }
+label { font-weight: 600; margin-top: 0.5rem; font-size: 0.95rem; }
 
 input, textarea, select {
   font: inherit;
-  font-size: 17px;
+  font-size: max(16px, 1rem);
   padding: 0.75rem 0.9rem;
-  border: 1.5px solid var(--linea);
-  border-radius: 12px;
+  border: 1px solid var(--linea);
+  border-radius: 10px;
   background: var(--papel);
   color: var(--tinta);
   width: 100%;
@@ -101,7 +112,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 
 .boton {
   font: inherit;
-  font-weight: 700;
+  font-weight: 600;
   background: var(--pasto);
   color: var(--papel);
   border: 0;
@@ -112,22 +123,19 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
   margin-top: 0.5rem;
   transition: background 120ms, transform 80ms;
 }
-.boton:hover:not(:disabled) { background: var(--pasto-vivo); }
-.boton:active:not(:disabled) { transform: scale(0.98); }
+.boton:active:not(:disabled) { transform: scale(0.98); opacity: 0.85; }
 .boton:disabled { opacity: 0.5; cursor: default; }
-.boton.secundario { background: transparent; color: var(--pasto); box-shadow: inset 0 0 0 1.5px var(--pasto); }
-.boton.secundario:hover:not(:disabled) { background: var(--brote); }
-.boton.peligro { color: var(--rojo); box-shadow: inset 0 0 0 1.5px var(--rojo); }
+.boton.secundario { background: var(--relleno); color: var(--pasto); box-shadow: none; }
+.boton.peligro { background: var(--relleno); color: var(--rojo); box-shadow: none; }
 
 .enlace {
   font: inherit;
   background: none;
   border: 0;
   color: var(--pasto);
-  text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
   padding: 0.5rem 0;
+  min-height: 44px;
   align-self: flex-start;
 }
 
@@ -139,7 +147,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
   cursor: pointer;
   transition: background 120ms;
 }
-.boton-icono:hover { background: var(--brote); }
 
 .girando {
   display: inline-block; width: 14px; height: 14px; flex: none;
@@ -167,15 +174,14 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .entrar-cielo { width: 100%; line-height: 0; }
 .entrar-cielo .horizonte { width: 100%; display: block; }
 .tarjeta-entrar { width: min(calc(100% - 32px), 420px); margin: -48px 16px 32px; position: relative; }
-.titulo-app { font-size: 2.2rem; font-weight: 800; color: var(--pasto); }
+.titulo-app { font-size: 2.125rem; font-weight: 700; color: var(--tinta); }
 
 .lista-fincas { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 .fila-finca {
   font: inherit; width: 100%; text-align: left;
-  background: var(--papel); border: 1.5px solid var(--linea); border-radius: 14px;
+  background: var(--papel); border: 0; border-radius: 14px;
   padding: 0.9rem 1rem; min-height: 56px; cursor: pointer; color: var(--tinta);
 }
-.fila-finca:hover { border-color: var(--pasto); }
 
 /* ── Chat ── */
 .chat {
@@ -240,7 +246,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
   text-shadow: 0 1px 12px rgb(0 0 0 / 0.25);
 }
 .saludo span:first-child { font-size: 1rem; font-weight: 600; opacity: 0.92; font-family: var(--letra); }
-.saludo span:last-child { font-size: 1.5rem; font-weight: 800; max-width: 16ch; }
+.saludo span:last-child { font-size: 1.5rem; font-weight: 700; max-width: 16ch; }
 .bienvenida-texto { margin: 0; }
 
 /* Las sugerencias: una lista de filas a todo lo ancho (se tocan con el pulgar y no cortan palabras). */
@@ -260,7 +266,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
   transition: background 120ms;
 }
 .sugerencia + .sugerencia { border-top: 1px solid var(--linea); }
-.sugerencia:hover { background: var(--brote); }
 .sugerencia:active { background: color-mix(in srgb, var(--brote) 70%, var(--pasto) 12%); }
 .sugerencia-icono {
   grid-row: span 2; display: grid; place-items: center;
@@ -305,12 +310,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 }
 .fallo-turno button {
   font: inherit; display: inline-flex; align-items: center; gap: 0.35rem;
-  min-height: 36px; padding: 0.3rem 0.8rem; cursor: pointer;
+  min-height: 44px; padding: 0.3rem 0.9rem; cursor: pointer;
   background: var(--papel-alto); color: var(--tinta);
-  border: 1px solid var(--linea); border-radius: 999px;
-  box-shadow: var(--relieve);
+  border: 0; border-radius: 999px;
 }
-.fallo-turno button:hover { border-color: var(--pasto); color: var(--pasto); }
 
 /* Avisos del chat: la conversación se cerró y seguimos en otra; o un error, siempre en español. */
 .aviso-caida {
@@ -371,18 +374,16 @@ td { font-variant-numeric: tabular-nums; }
 .siguiente {
   font: inherit; font-size: 0.94rem; font-weight: 600; cursor: pointer;
   padding: 0.5rem 0.95rem; min-height: 44px;
-  background: var(--papel); color: var(--pasto);
-  box-shadow: var(--relieve);
-  border: 1.5px solid color-mix(in srgb, var(--pasto) 35%, var(--linea)); border-radius: 999px;
+  background: var(--relleno); color: var(--pasto);
+  border: 0; border-radius: 999px;
   text-align: left;
   transition: background 120ms, border-color 120ms;
 }
-.siguiente:hover { background: var(--brote); border-color: var(--pasto); }
 
 /* Confirmar lo que se va a guardar */
 .confirmacion {
   background: var(--papel);
-  border: 1.5px solid var(--linea); border-left: 4px solid var(--sabana);
+  border: 0; border-left: 4px solid var(--sabana);
   border-radius: 16px; padding: 0.95rem 1rem;
   display: flex; flex-direction: column; gap: 0.5rem;
   box-shadow: var(--sombra);
@@ -410,7 +411,7 @@ td { font-variant-numeric: tabular-nums; }
 .fila-escribir {
   display: flex; gap: 0.35rem; align-items: flex-end;
   background: var(--papel);
-  border: 1.5px solid var(--linea); border-radius: 26px;
+  border: 1px solid var(--linea); border-radius: 26px;
   padding: 5px;
   box-shadow: var(--relieve), var(--sombra);
   transition: border-color 120ms;
@@ -427,19 +428,16 @@ td { font-variant-numeric: tabular-nums; }
   width: 44px; height: 44px; border: 0; border-radius: 50%;
   background: none; color: var(--suave); cursor: pointer;
 }
-.clip:hover { background: var(--brote); color: var(--pasto); }
 .enviar {
   display: grid; place-items: center; flex: none;
   width: 44px; height: 44px; border: 0; border-radius: 50%;
   background: var(--pasto); color: var(--papel); cursor: pointer;
   transition: background 120ms, transform 80ms, opacity 120ms;
 }
-.enviar:hover:not(:disabled) { background: var(--pasto-vivo); }
 .enviar:active:not(:disabled) { transform: scale(0.92); }
 .enviar:disabled { background: var(--linea); color: var(--suave); cursor: default; }
 /* Dictar: el mismo botón redondo; mientras escucha se pone rojo y late, como una grabación. */
 .enviar.microfono { background: var(--sabana); color: var(--tinta); }
-.enviar.microfono:hover:not(:disabled) { background: #E6AA3A; }
 .enviar.microfono.grabando { background: var(--rojo); color: var(--papel); animation: latido 1.4s ease-in-out infinite; }
 @keyframes latido {
   0%, 100% { box-shadow: 0 0 0 0 rgb(178 58 43 / 0.45); }
@@ -462,7 +460,6 @@ td { font-variant-numeric: tabular-nums; }
   box-shadow: var(--sombra);
 }
 .menu-adjuntar button { font: inherit; text-align: left; background: none; border: 0; padding: 0.8rem 1rem; cursor: pointer; min-height: 48px; color: var(--tinta); }
-.menu-adjuntar button:hover { background: var(--brote); }
 .menu-adjuntar button + button { border-top: 1px solid var(--linea); }
 
 .fichas { list-style: none; margin: 0; padding: 0 4px; display: flex; flex-wrap: wrap; gap: 0.4rem; }
@@ -474,18 +471,17 @@ td { font-variant-numeric: tabular-nums; }
 }
 .ficha.error { background: var(--rojo-suave); color: var(--rojo); }
 .nombre-ficha { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; }
-.quitar { border: 0; background: none; font: inherit; cursor: pointer; padding: 0.2rem 0.4rem; min-width: 32px; min-height: 32px; color: inherit; border-radius: 50%; }
+.quitar { border: 0; background: none; font: inherit; cursor: pointer; padding: 0.2rem 0.4rem; min-width: 44px; min-height: 44px; color: inherit; border-radius: 50%; }
 .ficha-archivo { margin: 0.35rem 0 0; font-size: 0.92rem; display: flex; align-items: center; gap: 0.35rem; opacity: 0.95; }
 
 .documento-chip {
   font: inherit; align-self: flex-start; cursor: pointer;
   display: inline-flex; align-items: center; gap: 0.5rem; max-width: 100%;
   background: var(--papel); color: var(--tinta);
-  border: 1.5px solid var(--linea); border-radius: 14px;
+  border: 0; border-radius: 12px;
   padding: 0.55rem 0.9rem; min-height: 48px;
 }
 .documento-chip strong { color: var(--pasto); margin-left: 0.25rem; }
-.documento-chip:hover { border-color: var(--pasto); }
 
 /* ── Menú ── */
 .capa-menu {
@@ -511,7 +507,6 @@ td { font-variant-numeric: tabular-nums; }
   background: none; border: 0; border-radius: 12px;
   padding: 0.8rem 0.6rem; min-height: 52px; color: var(--tinta);
 }
-.opcion-menu:hover { background: var(--brote); }
 .opcion-menu .icono { color: var(--pasto); }
 .opcion-menu.salir { color: var(--rojo); }
 .opcion-menu.salir .icono { color: var(--rojo); }
@@ -529,7 +524,6 @@ td { font-variant-numeric: tabular-nums; }
   position: relative; display: grid; place-items: center; width: 44px; height: 44px;
   border: 0; background: none; color: var(--tinta); cursor: pointer; border-radius: 12px;
 }
-.campana:hover { background: var(--brote); }
 .contador {
   position: absolute; top: 5px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px;
   border-radius: 9px; background: var(--sabana); color: #2A1D04; font-size: 0.74rem; font-weight: 700;
@@ -576,10 +570,9 @@ td { font-variant-numeric: tabular-nums; }
 .lista-docs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .fila-doc {
   font: inherit; width: 100%; display: grid; grid-template-columns: auto 1fr; gap: 0 0.7rem; text-align: left;
-  background: var(--papel); border: 1.5px solid var(--linea); border-radius: 14px;
-  padding: 0.7rem 0.85rem; cursor: pointer; color: var(--tinta);
+  background: var(--papel); border: 0; border-radius: 12px;
+  padding: 0.7rem 0.9rem; min-height: 60px; cursor: pointer; color: var(--tinta);
 }
-.fila-doc:hover { border-color: var(--pasto); }
 .icono-doc { grid-row: span 2; font-size: 1.4rem; align-self: center; }
 .nombre-doc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .meta-doc { font-size: 0.88rem; }
@@ -597,21 +590,46 @@ td { font-variant-numeric: tabular-nums; }
 .lista-miembros { display: flex; flex-direction: column; gap: 0.4rem; background: var(--papel); border: 1px solid var(--linea); border-radius: 16px; padding: 0.85rem; }
 .fila-conversacion { display: flex; gap: 0.3rem; align-items: center; }
 .fila-conversacion .fila-doc { flex: 1; }
-.fila-doc[aria-current='true'] { border-color: var(--pasto); background: var(--brote); }
+.fila-doc[aria-current='true'] { background: var(--brote); box-shadow: inset 0 0 0 1.5px var(--pasto); }
 
 /* ── Manga ── */
 .manga .avance { margin: 0; font-size: 1.3rem; text-align: center; }
 .campo-manga { display: flex; flex-direction: column; gap: 0.3rem; font-weight: 700; }
 .campo-manga input { font-size: 1.6rem; padding: 0.6rem; }
-.kilos { display: block; text-align: center; font-family: var(--letra-titulo); font-size: 2.8rem; font-weight: 800; color: var(--pasto); font-variant-numeric: tabular-nums; }
+.kilos { display: block; text-align: center; font-family: var(--letra-titulo); font-size: 3.6rem; font-weight: 300; color: var(--tinta); font-variant-numeric: tabular-nums; }
 .diferencia { margin: 0; text-align: center; font-size: 1.2rem; font-weight: 700; }
 .teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.45rem; }
-.teclado button { font: inherit; font-size: 1.8rem; font-weight: 700; min-height: 64px; border: 1.5px solid var(--linea); border-radius: 16px; background: var(--papel); color: var(--tinta); cursor: pointer; }
-.teclado button:active { background: var(--brote); }
+.teclado button { font: inherit; font-size: 1.8rem; font-weight: 400; min-height: 64px; border: 0; border-radius: 12px; background: var(--papel); box-shadow: 0 1px 0 rgb(0 0 0 / 0.16); color: var(--tinta); cursor: pointer; }
+.teclado button:active { background: var(--relleno); }
 .aviso-senal { margin: 0; background: var(--sabana-suave); border-radius: 12px; padding: 0.55rem 0.8rem; }
 .pesados { margin: 0; padding-left: 1.2rem; }
 .avisos-manga { background: var(--brote); padding: 0.5rem 16px; display: flex; flex-direction: column; gap: 0.2rem; }
 .avisos-manga p { margin: 0; }
+
+/* Al tocar: cada fila y botón se oscurece un poco, como en iOS. */
+:is(.fila-doc, .fila-finca, .opcion-menu, .menu-adjuntar button, .documento-chip, .siguiente, .boton-icono, .campana, .clip, .fallo-turno button, .enlace):active {
+  background: var(--relleno);
+}
+.enlace:active { opacity: 0.6; background: none; }
+
+/* El mouse encima, solo donde hay mouse (en el teléfono el color se quedaba pegado después de tocar). */
+@media (hover: hover) {
+  .boton:hover:not(:disabled) { background: var(--pasto-vivo); }
+  .boton.secundario:hover:not(:disabled) { background: var(--brote); }
+  .boton-icono:hover { background: var(--brote); }
+  .fila-finca:hover { border-color: var(--pasto); }
+  .sugerencia:hover { background: var(--brote); }
+  .fallo-turno button:hover { border-color: var(--pasto); color: var(--pasto); }
+  .siguiente:hover { background: var(--brote); border-color: var(--pasto); }
+  .clip:hover { background: var(--brote); color: var(--pasto); }
+  .enviar:hover:not(:disabled) { background: var(--pasto-vivo); }
+  .enviar.microfono:hover:not(:disabled) { background: #E6AA3A; }
+  .menu-adjuntar button:hover { background: var(--brote); }
+  .documento-chip:hover { border-color: var(--pasto); }
+  .opcion-menu:hover { background: var(--brote); }
+  .campana:hover { background: var(--brote); }
+  .fila-doc:hover { border-color: var(--pasto); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
