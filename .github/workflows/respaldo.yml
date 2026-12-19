@@ -1,10 +1,16 @@
 # Respaldo diario de la base de Supabase (esquema public), cifrado con age antes de guardarlo.
 # El repositorio es público: el respaldo NUNCA se guarda sin cifrar. Solo la llave privada de Kalid lo abre.
 #
-# Configurar una vez (Settings → Secrets and variables → Actions):
-#   secreto  RESPALDO_DATABASE_URL   cadena de Supabase (Session pooler, puerto 5432)
-#   variable RESPALDO_AGE_RECIPIENT  llave pública de age (age1...), de `age-keygen -o finca-respaldo.key`
+# Configurar una vez:
+#   Settings → Environments → respaldo (solo la rama main lo puede usar):
+#     secreto  RESPALDO_DATABASE_URL   cadena de Supabase (Session pooler, puerto 5432)
+#   Settings → Secrets and variables → Actions → Variables:
+#     variable RESPALDO_AGE_RECIPIENT  llave pública de age (age1...), de `age-keygen -o finca-respaldo.key`
 # Sin ellos, el trabajo avisa y no hace nada.
+#
+# Por qué un entorno: cualquiera con permiso de escritura puede subir una rama con un flujo nuevo, y ese flujo ve
+# los secretos del repositorio. Los del entorno «respaldo» solo llegan a trabajos que corren en main, y a main
+# solo se entra por un PR con las pruebas en verde. No guarde la cadena de la base como secreto del repositorio.
 name: Respaldo
 
 on:
@@ -18,6 +24,7 @@ permissions:
 jobs:
   respaldo:
     runs-on: ubuntu-latest
+    environment: respaldo
     timeout-minutes: 15
     steps:
       - name: ¿Está configurado?
