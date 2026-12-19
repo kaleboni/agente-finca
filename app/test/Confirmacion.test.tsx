@@ -8,7 +8,7 @@ afterEach(cleanup);
 describe('tarjeta de confirmación', () => {
   it('muestra cada dato como una fila', () => {
     render(<Confirmacion titulo="registrar pesa" datos={{ arete: 'T1', pesoKg: 300 }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
-    expect(screen.getByText('registrar pesa')).toBeTruthy();
+    expect(screen.getByText('Registrar pesa')).toBeTruthy();
     expect(screen.getByText('arete')).toBeTruthy();
     expect(screen.getByText('T1')).toBeTruthy();
     expect(screen.getByText('peso (kg)')).toBeTruthy();
@@ -64,10 +64,10 @@ describe('tarjeta de confirmación', () => {
     expect(tabla.textContent).toContain('315');
   });
 
-  it('Confirmar llama onConfirmar', async () => {
+  it('Guardar llama onConfirmar', async () => {
     const onConfirmar = vi.fn();
     render(<Confirmacion titulo="x" datos={{ a: 1 }} onConfirmar={onConfirmar} onCorregir={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     expect(onConfirmar).toHaveBeenCalledOnce();
   });
 
@@ -78,6 +78,43 @@ describe('tarjeta de confirmación', () => {
     await userEvent.type(screen.getByLabelText('¿Qué hay que corregir?'), 'era 320 kg');
     await userEvent.click(screen.getByRole('button', { name: 'Mandar corrección' }));
     expect(onCorregir).toHaveBeenCalledWith('era 320 kg');
+  });
+
+  it('No guardar rechaza sin pedir texto', async () => {
+    const onRechazar = vi.fn();
+    render(<Confirmacion titulo="registrar gasto" datos={{ montoCrc: 15000 }} onConfirmar={vi.fn()} onCorregir={vi.fn()} onRechazar={onRechazar} />);
+    await userEvent.click(screen.getByRole('button', { name: 'No guardar' }));
+    expect(onRechazar).toHaveBeenCalledOnce();
+    expect(screen.getByText('No se guardó.')).toBeTruthy();
+  });
+
+  it('Corregir se puede cancelar y vuelven los botones', async () => {
+    render(<Confirmacion titulo="x" datos={{ pesoKg: 300 }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Corregir' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByLabelText('¿Qué hay que corregir?')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeTruthy();
+  });
+
+  it('borrar se dice como borrar, en rojo, sin el código entero y con lo que arrastra', () => {
+    const ID = '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90';
+    const { container } = render(<Confirmacion titulo="eliminar registro" herramienta="finca__eliminar_registro" datos={{ tabla: 'animales', id: ID }}
+      onConfirmar={vi.fn()} onCorregir={vi.fn()} onRechazar={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Borrar' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'No borrar' })).toBeTruthy();
+    expect(screen.getByText('un animal')).toBeTruthy();
+    expect(container.textContent).not.toContain(ID);
+    expect(screen.getByText(/borra también sus pesas/)).toBeTruthy();
+    expect(container.querySelector('.confirmacion.borra')).toBeTruthy();
+  });
+
+  it('con retiro avisa hasta cuándo no se puede vender; fechas y decimales como se dicen', () => {
+    render(<Confirmacion titulo="registrar tratamiento" datos={{ fecha: '2026-12-19', dosis: 10.5,
+      aplicaciones: [{ aretes: ['D03'], productos: [{ producto: 'Ivermectina', cantidad: 10, retiroDias: 35 }] }] }}
+      onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    expect(screen.getByRole('note').textContent).toContain('no se puede vender hasta el 23 de enero');
+    expect(screen.getByText('10,5')).toBeTruthy();
+    expect(screen.queryByText('2026-12-19')).toBeNull();
   });
 
   it('nombres de herramientas legibles', () => {

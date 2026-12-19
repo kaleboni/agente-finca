@@ -264,10 +264,12 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
         <Confirmacion
           key={pedido.interactionId}
           titulo={nombreLegible(nombre)}
+          herramienta={nombre}
           datos={datos}
           deshabilitado={reanudando}
           onConfirmar={() => responder(pedido.interactionId, true)}
           onCorregir={(t) => responder(pedido.interactionId, false, t)}
+          onRechazar={() => responder(pedido.interactionId, false, 'No lo guarde. No hace falta corregir nada.')}
         />
       );
     }

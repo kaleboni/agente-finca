@@ -388,15 +388,31 @@ td { font-variant-numeric: tabular-nums; }
   display: flex; flex-direction: column; gap: 0.5rem;
   box-shadow: var(--sombra);
 }
-.confirmacion-titulo { margin: 0; font-size: 1.02rem; }
-.confirmacion-titulo strong { text-transform: none; }
+.confirmacion.borra { border-left-color: var(--rojo); }
+.confirmacion-cabeza { display: flex; align-items: center; gap: 0.7rem; }
+.confirmacion-cabeza .icono-doc { grid-row: auto; }
+.confirmacion-titulo { margin: 0; font-size: 1.0625rem; line-height: 1.25; }
+.confirmacion-titulo strong { font-weight: 600; }
+.confirmacion-sub { margin: 0; font-size: 0.8125rem; }
+.aviso-retiro {
+  margin: 0; display: flex; gap: 0.55rem; align-items: flex-start;
+  padding: 0.6rem 0.75rem; border-radius: 10px; font-size: 0.94rem; line-height: 1.35;
+  background: var(--sabana-suave); color: var(--tinta);
+}
+.aviso-retiro .icono { color: var(--sabana); margin-top: 1px; }
+.aviso-retiro.peligro { background: var(--rojo-suave); }
+.aviso-retiro.peligro .icono { color: var(--rojo); }
+.acciones-confirmar { display: flex; flex-direction: column; gap: 0.5rem; }
+.acciones-confirmar > .boton { margin: 0; width: 100%; }
+.boton.peligro-lleno { background: var(--rojo); color: #fff; }
 /* En la tarjeta el texto de una celda baja de línea: en el teléfono no se esconde nada detrás del scroll (p. ej. los días de retiro). */
 .confirmacion td { white-space: normal; min-width: 4rem; }
 .filas { margin: 0; display: grid; gap: 0; }
-.fila { display: grid; grid-template-columns: minmax(7rem, 40%) 1fr; gap: 0.75rem; padding: 0.4rem 0; border-bottom: 1px solid var(--linea); }
+.fila { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 0.5px solid var(--linea); }
 .fila:last-child { border-bottom: 0; }
 .fila dt { color: var(--suave); }
-.fila dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.fila dt { flex: none; max-width: 45%; }
+.fila dd { margin: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .tabla-nombre { margin: 0.3rem 0 0; }
 .acciones { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .acciones .boton { flex: 1; margin: 0; }
@@ -614,6 +630,11 @@ button.fila-aviso:active { background: var(--relleno); }
 .vinculos ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
 .acciones-visor { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .acciones-visor .boton { margin: 0; flex: 1 1 9rem; }
+.hoja-acciones { display: flex; flex-direction: column; gap: 0.5rem; animation: aparecer 200ms ease-out; }
+.hoja-acciones .grupo p { margin: 0; padding: 0.8rem 1rem; text-align: center; font-size: 0.8125rem; }
+.hoja-acciones button { font: inherit; font-size: 1.125rem; width: 100%; min-height: 56px; border: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 1rem; }
+.accion-peligro { background: none; color: var(--rojo); box-shadow: inset 0 0.5px 0 var(--linea); }
+.accion-cancelar { background: var(--papel); color: var(--pasto); font-weight: 600 !important; border-radius: 12px; }
 .lista-miembros { display: flex; flex-direction: column; gap: 0.4rem; background: var(--papel); border: 1px solid var(--linea); border-radius: 16px; padding: 0.85rem; }
 .fila-conversacion { display: flex; gap: 0.3rem; align-items: center; }
 .fila-conversacion .fila-doc { flex: 1; }
