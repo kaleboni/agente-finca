@@ -93,6 +93,38 @@ Solo para el dueño. Sale de la auditoría que la base ya guardaba, sin IA y sin
   pregunta como dueño y como administrador, y corre el resumen del lunes con la fecha de mañana. El secreto de tareas
   lo toma de `mcp/.env`.
 
+## Pronósticos
+
+Cuándo llega cada animal al peso de venta y cuándo se acaba cada insumo. Sale de las pesas y de la bodega, sin IA.
+
+- **Peso de venta:** uno para la finca y, si un tipo se vende a otro peso, uno para ese tipo (tabla `pesos_venta`).
+  Lo guardan el dueño y el administrador con `configurar_peso_venta`, con los días de anticipación del aviso
+  (15 si no se dicen). El tipo se reconoce en singular o plural. Si no hay peso, el pronóstico lo pide en vez de
+  inventar fechas.
+- **Ritmo de engorde:** con las últimas 4 pesas, contando el peso de entrada. Con 3 o más es la recta que mejor pasa por
+  ellas (regresión lineal simple), así una pesa mala no lo mueve tanto. Con 2 es la diferencia simple. Con 1 no hay
+  ritmo. La confianza es baja con 2 pesas o si la última tiene más de 45 días.
+- **Fecha de llegada:** el peso de hoy se estima desde la última pesa, a su ritmo. El que ya pasó el peso queda
+  «ya está». Al que bajó de peso o no engorda no se le pone fecha: hay que revisarlo.
+- **Consultar:** `pronostico_venta`. Sin nada da un resumen por zona: cabezas, cuántos ya están, cuántos llegan dentro
+  del aviso, cuándo llega la mitad y el último, sin pesas y no engordan, más los 10 próximos en llegar. Con una zona o con aretes
+  muestra los animales uno por uno. Quien ve plata ve además, en el estabulado, cuánto costaría alimentarlos hasta la
+  venta: el costo por cabeza al día de los últimos 7 días por los días que faltan. El peón lo ve sin montos.
+- **Insumos:** `existencias_insumos` dice el gasto por día, para cuántos días alcanza y el día en que se acaba.
+  - Si el insumo va en la receta del mixer y hay animales en el estabulado, el gasto sale de la receta de hoy, más lo
+    que sale aparte en 30 días. Si la receta cambió hace poco, el promedio todavía arrastraría la vieja.
+  - Si no va en la receta, el gasto es el promedio de 14 días, o el de 30 si en 14 no salió nada.
+  - Es el mismo cálculo de los avisos y de los reportes, por eso no hay una herramienta aparte para insumos.
+- **Avisos de las 6 a. m.:**
+  - «Llegan al peso»: uno por zona y por semana, con los que ya están y los que llegan dentro del aviso. Si el cálculo
+    se apoya en pesas de hace más de 45 días, lo dice y recomienda pesar. Le llega al dueño y al administrador.
+  - «Insumo por acabarse»: cuando alcanza para menos de 7 días. Se cambia por insumo, o para todos, con
+    `configurar_aviso_insumo`.
+  - Los dos umbrales salen en `ver_perfil_empresa`.
+- **Prueba de punta a punta:** `cd agente; node scripts/probar-pronosticos.mjs`. Pregunta sin peso de venta, lo
+  configura como administrador y corre la tarea de las 6 a. m. Después pregunta como peón (sin montos) y como dueño
+  (con el costo), y cambia el aviso de la miel.
+
 ## Planilla y liquidación
 
 Solo para el dueño, el contador y el administrador al que el dueño le active la planilla. Se registran los empleados,

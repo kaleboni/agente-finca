@@ -15,6 +15,17 @@ describe('tarjeta de confirmación', () => {
     expect(screen.getByText('300')).toBeTruthy();
   });
 
+  it('el peso de venta y los días de aviso se leen en palabras de la finca', () => {
+    render(<Confirmacion titulo="configurar peso venta" datos={{ pesoKg: 450, tipo: 'Novilla', avisoDias: 20 }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    expect(screen.getByText('peso (kg)')).toBeTruthy();
+    expect(screen.getByText('avisar con (días de anticipación)')).toBeTruthy();
+    cleanup();
+    render(<Confirmacion titulo="preparar planilla" datos={{ lineas: [{ empleado: 'Juan', dias: 12 }] }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    // `dias` en la planilla son días trabajados: no lleva la etiqueta del aviso.
+    expect(screen.getByRole('table').textContent).toContain('dias');
+    expect(screen.getByRole('table').textContent).not.toContain('avisar');
+  });
+
   it('el retiro y el motivo del dueño se leen en palabras de la finca', () => {
     render(<Confirmacion titulo="crear lote venta" datos={{ motivoRetiro: 'El comprador lo engorda dos meses', productos: [{ producto: 'Ivermectina', retiroDias: 35 }] }}
       onConfirmar={vi.fn()} onCorregir={vi.fn()} />);

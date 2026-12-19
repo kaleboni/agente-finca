@@ -88,11 +88,11 @@
   <dl class="datos">
     <dt>Modelo</dt><dd>Claude Sonnet 5.5 con razonamiento adaptativo; pasa a Haiku 5.5 si la finca llega a su tope mensual de IA</dd>
     <dt>Marco del agente</dt><dd>eve 1.4 (Vercel) sobre el AI SDK 7, en TypeScript</dd>
-    <dt>Herramientas</dt><dd>68, en un servidor MCP propio: 31 de lectura y 37 que escriben (2 de ellas borran)</dd>
+    <dt>Herramientas</dt><dd>71, en un servidor MCP propio: 32 de lectura y 39 que escriben (2 de ellas borran)</dd>
     <dt>Conocimiento</dt><dd>Un prompt base, 13 guías que se cargan según el tema y el perfil de la finca</dd>
-    <dt>Datos</dt><dd>Postgres en Supabase: 43 tablas con seguridad por fila y auditoría de cada cambio</dd>
+    <dt>Datos</dt><dd>Postgres en Supabase: 44 tablas con seguridad por fila y auditoría de cada cambio</dd>
     <dt>Interfaz</dt><dd>App web instalable en el teléfono (React 19 + Vite), con modo sin señal para pesar ganado</dd>
-    <dt>Pruebas</dt><dd>645 automáticas (MCP 468, agente 59, app 118) más scripts de conversación de punta a punta</dd>
+    <dt>Pruebas</dt><dd>690 automáticas (MCP 512, agente 59, app 119) más scripts de conversación de punta a punta</dd>
   </dl>
   <div class="pie">
     <svg viewBox="0 0 700 120" width="100%" aria-hidden="true">
@@ -136,6 +136,7 @@
       <li><strong>Mandar fotos y PDF:</strong> lee facturas, libretas y guías, arma la tabla y deja el archivo vinculado al registro.</li>
       <li><strong>Generar documentos:</strong> los Excel de la app vieja y PDF de compras, inventario, estado de la finca y la carpeta del contador.</li>
       <li><strong>Recibir avisos</strong> sin pedirlos: cada mañana a las 6 y un resumen los lunes, que al dueño le dice quién anotó qué en la semana.</li>
+      <li><strong>Pronósticos:</strong> cuándo llega cada animal al peso de venta (con la recta de sus últimas pesas) y cuándo se acaba cada insumo, sin IA.</li>
       <li><strong>No vender en retiro:</strong> lleva los días de retiro de cada medicamento y no deja vender un animal antes de tiempo (solo el dueño, con un motivo que queda anotado).</li>
       <li><strong>Planilla de Costa Rica</strong> (CCSS e INS) y liquidaciones laborales estimadas.</li>
     </ul>
@@ -180,13 +181,13 @@
       <text x="482" y="108" font-size="10.5" fill="#5D6B61">Vercel, proyecto finca-mcp</text>
       <rect x="484" y="120" width="194" height="132" rx="8" fill="#fff" stroke="#17301F" stroke-width="1.4"/>
       <text x="496" y="142" font-size="12.5" font-weight="600" fill="#17301F">Servidor MCP de la finca</text>
-      <g font-size="10.5" fill="#1D231F"><text x="496" y="162">68 herramientas por puesto</text><text x="496" y="179">cálculos en código</text><text x="496" y="196">PDF (pdfkit) y Excel</text><text x="496" y="213">rutas HTTP para la app</text><text x="496" y="230">y rutas de servicio</text></g>
+      <g font-size="10.5" fill="#1D231F"><text x="496" y="162">71 herramientas por puesto</text><text x="496" y="179">cálculos en código</text><text x="496" y="196">PDF (pdfkit) y Excel</text><text x="496" y="213">rutas HTTP para la app</text><text x="496" y="230">y rutas de servicio</text></g>
       <!-- Supabase -->
       <rect x="470" y="312" width="222" height="132" rx="10" fill="none" stroke="#8FA393" stroke-dasharray="5 4"/>
       <text x="482" y="330" font-size="10.5" fill="#5D6B61">Supabase</text>
       <rect x="484" y="340" width="94" height="94" rx="8" fill="#EEF2EC" stroke="#3F6B3A" stroke-width="1.4"/>
       <text x="496" y="360" font-size="12" font-weight="600" fill="#17301F">Postgres</text>
-      <g font-size="10.2" fill="#1D231F"><text x="496" y="379">42 tablas</text><text x="496" y="395">RLS por fila</text><text x="496" y="411">auditoría</text></g>
+      <g font-size="10.2" fill="#1D231F"><text x="496" y="379">44 tablas</text><text x="496" y="395">RLS por fila</text><text x="496" y="411">auditoría</text></g>
       <rect x="588" y="340" width="90" height="94" rx="8" fill="#EEF2EC" stroke="#3F6B3A" stroke-width="1.4"/>
       <text x="600" y="360" font-size="12" font-weight="600" fill="#17301F">Storage</text>
       <g font-size="10.2" fill="#1D231F"><text x="600" y="379">facturas</text><text x="600" y="395">fotos</text><text x="600" y="411">generados</text></g>
@@ -331,8 +332,8 @@
   <table>
     <thead><tr><th style="width:26mm">Área</th><th>Herramientas</th></tr></thead>
     <tbody>
-      <tr><td><strong>Ganado</strong></td><td class="id">registrar_compra, cargar_inventario, mover_animales, registrar_pesa, registrar_muerte, buscar_animales, identificar_animal, ganado_por_zona, estado_zonas, historial_animal, resumen_pesas</td></tr>
-      <tr><td><strong>Insumos y estabulado</strong></td><td class="id">existencias_insumos, registrar_entrada_insumo, registrar_costo_insumo, registrar_salida_insumo, registrar_conteo_insumo, receta_mixer, cambiar_receta_mixer, aplicar_recetas_pendientes, anular_mezcla, costo_estabulado</td></tr>
+      <tr><td><strong>Ganado</strong></td><td class="id">registrar_compra, cargar_inventario, mover_animales, registrar_pesa, registrar_muerte, buscar_animales, identificar_animal, ganado_por_zona, estado_zonas, historial_animal, resumen_pesas, pronostico_venta, configurar_peso_venta</td></tr>
+      <tr><td><strong>Insumos y estabulado</strong></td><td class="id">existencias_insumos, configurar_aviso_insumo, registrar_entrada_insumo, registrar_costo_insumo, registrar_salida_insumo, registrar_conteo_insumo, receta_mixer, cambiar_receta_mixer, aplicar_recetas_pendientes, anular_mezcla, costo_estabulado</td></tr>
       <tr><td><strong>Campo y salud</strong></td><td class="id">registrar_tratamiento, tratamientos, medicamentos, configurar_medicamento, animales_en_retiro, plan_sanitario, configurar_plan_sanitario, registrar_revision, revisiones, hallazgos, atender_hallazgo, anotar_nota, buscar_notas</td></tr>
       <tr><td><strong>Plata</strong></td><td class="id">registrar_gasto, fijar_precio_mercado, registrar_referencia_precio, crear_lote_venta, registrar_liquidacion_venta, rentabilidad, resumen_gastos, historial_ventas, referencias_precio</td></tr>
       <tr><td><strong>Planilla</strong></td><td class="id">registrar_empleado, editar_empleado, configurar_planilla, empleados, preparar_planilla, aprobar_planilla, anular_planilla, ver_planilla, historial_salarial, registrar_vacaciones, estimar_liquidacion</td></tr>
@@ -347,7 +348,7 @@
     <li><strong>Dos salidas:</strong> un texto corto para que el modelo lo cuente y <code>structuredContent</code> con los datos exactos.</li>
     <li><strong>Anotaciones:</strong> <code>LECTURA</code> (corre sola), <code>REGISTRO</code> y <code>BORRADO</code> (piden la tarjeta). La anotación decide la confirmación; no hay una lista aparte que se pueda desincronizar.</li>
     <li><strong>Errores de negocio en palabras de la finca</strong> («No encontré el insumo Maíz molido»), con la garantía de que no se guardó nada.</li>
-    <li><strong>Los cálculos viven en código</strong> (<code>mcp/src/calculos</code>): ganancia de peso, costo por cabeza, rentabilidad, planilla. El modelo solo los cuenta.</li>
+    <li><strong>Los cálculos viven en código</strong> (<code>mcp/src/calculos</code>): ganancia de peso, pronóstico de venta y de insumos, costo por cabeza, rentabilidad, planilla. El modelo solo los cuenta.</li>
     <li><strong>Datos sucios del campo:</strong> el arete se normaliza igual en código y en la base («001589413» y «00 158 9413» son el mismo); «el 9413» se acepta si es único en la finca.</li>
   </ul>
   <pre><span class="c">// mcp/src/herramientas/comun.ts (resumido)</span>
@@ -406,7 +407,7 @@ server.registerTool(nombre, def, <span class="k">async</span> (args) =&gt; {
   <ul>
     <li><strong>Cada llamada al modelo se anota por finca</strong>: modelo, tokens de entrada, salida y caché. eve cuenta la caché dentro de la entrada; el hook la separa para cobrarla aparte.</li>
     <li><strong>Tope mensual por finca.</strong> Al 80 % le llega un aviso al dueño. Al llegar al tope el agente no se apaga: sigue con Haiku 5.5, lo dice en una línea y responde breve.</li>
-    <li><strong>Lo que no necesita IA no la usa.</strong> La manga, los avisos, el catálogo y las tareas programadas van directo al MCP. Las tareas de las 6 a. m. aplican la receta del mixer del día, calculan avisos (animales con más de 90 días, en pérdida, que bajaron de peso o sin pesar; potreros listos o para rotar; insumos bajos; estabulado que no rinde; tratamientos pendientes y hallazgos abiertos; animales que salen de retiro y lotes vendidos con animales en retiro) y mandan recordatorios por puesto; los lunes, el resumen de la semana.</li>
+    <li><strong>Lo que no necesita IA no la usa.</strong> La manga, los avisos, el catálogo y las tareas programadas van directo al MCP. Las tareas de las 6 a. m. aplican la receta del mixer del día, calculan avisos (animales con más de 90 días, en pérdida, que bajaron de peso o sin pesar; potreros listos o para rotar; animales que llegan al peso de venta; insumos por acabarse (umbral por insumo); estabulado que no rinde; tratamientos pendientes y hallazgos abiertos; animales que salen de retiro y lotes vendidos con animales en retiro) y mandan recordatorios por puesto; los lunes, el resumen de la semana.</li>
     <li><strong>Manga sin señal.</strong> En la manga casi nunca hay señal. Se teclea arete y kilos, la pesa queda en una cola del teléfono y se manda sola al volver la señal. Si el servidor la rechaza (por ejemplo, el animal se movió después de bajar la lista), no se pierde: aparece en «pesas rechazadas» para mandarla sin ese arete o descartarla.</li>
   </ul>
 </section>
@@ -445,9 +446,9 @@ server.registerTool(nombre, def, <span class="k">async</span> (args) =&gt; {
   <table>
     <thead><tr><th style="width:22mm">Parte</th><th style="width:20mm">Pruebas</th><th>Cómo</th></tr></thead>
     <tbody>
-      <tr><td><strong>MCP</strong></td><td>433</td><td>Vitest contra Postgres embebido (PGlite) con las mismas migraciones que Supabase: permisos por puesto, RLS, cálculos, cada herramienta y las rutas.</td></tr>
-      <tr><td><strong>Agente</strong></td><td>58</td><td>Instrucciones (que no traigan nada que cambie con el día), autenticación, dueño de sesión, consumo, adjuntos y opciones del modelo. No llama a Claude.</td></tr>
-      <tr><td><strong>App</strong></td><td>111</td><td>Testing Library sobre jsdom: chat, recuperación de sesiones muertas, tarjetas, compositor, manga y su cola.</td></tr>
+      <tr><td><strong>MCP</strong></td><td>512</td><td>Vitest contra Postgres embebido (PGlite) con las mismas migraciones que Supabase: permisos por puesto, RLS, cálculos, cada herramienta y las rutas.</td></tr>
+      <tr><td><strong>Agente</strong></td><td>59</td><td>Instrucciones (que no traigan nada que cambie con el día), autenticación, dueño de sesión, consumo, adjuntos y opciones del modelo. No llama a Claude.</td></tr>
+      <tr><td><strong>App</strong></td><td>119</td><td>Testing Library sobre jsdom: chat, recuperación de sesiones muertas, tarjetas, compositor, manga y su cola.</td></tr>
     </tbody>
   </table>
   <ul>

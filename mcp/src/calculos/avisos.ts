@@ -6,7 +6,7 @@ export type TipoAviso =
   | 'zona_lista' | 'rotar_zona' | 'insumo_bajo' | 'mezcla_sin_costo'
   | 'estabulado_no_rinde' | 'sugerir_potrero'
   | 'perdio_peso' | 'engorda_poco' | 'sin_pesar' | 'tratamiento_pendiente' | 'hallazgo_abierto'
-  | 'sale_de_retiro' | 'lote_en_retiro';
+  | 'sale_de_retiro' | 'lote_en_retiro' | 'llega_al_peso';
 
 export interface Aviso {
   tipo: TipoAviso;

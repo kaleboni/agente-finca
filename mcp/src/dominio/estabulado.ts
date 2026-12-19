@@ -4,6 +4,7 @@ import { costoMezcla, costoPromedio, type CostoMezcla } from '../calculos/insumo
 import { comoSistema } from '../db/sesion.js';
 import type { Identidad, Tx } from '../tipos.js';
 import { cargarMovimientos } from './cargar.js';
+import { redondear2 } from '../calculos/numeros.js';
 
 const DIA_MS = 86_400_000;
 const siguiente = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + DIA_MS).toISOString().slice(0, 10);
@@ -179,4 +180,15 @@ export function notaRecalculo(dias: number, desde: string | null): string {
   if (!dias) return '';
   const fecha = desde ? ` desde el ${desde.slice(8, 10)}/${desde.slice(5, 7)}/${desde.slice(0, 4)}` : '';
   return `\nRecalculé el estabulado${fecha} (${dias} ${dias === 1 ? 'día' : 'días'}).`;
+}
+
+/** Lo que costó alimentar una cabeza por día en el estabulado los últimos 7 días (hoy incluido); null si no hubo mezclas con animales. */
+export async function costoCabezaDiaEstabulado(tx: Tx, empresaId: string, hoy: string): Promise<number | null> {
+  const desde = new Date(Date.parse(`${hoy}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10);
+  const c = (await tx.query<{ total: number; cabezas: number }>(
+    `select coalesce((select sum(c.monto) from costos_animal c join mezclas m on m.id = c.mezcla_id
+                       where m.empresa_id = $1 and m.fecha between $2 and $3), 0) as total,
+            coalesce((select sum(cabezas) from mezclas where empresa_id = $1 and not anulada and fecha between $2 and $3), 0) as cabezas`,
+    [empresaId, desde, hoy])).rows[0];
+  return Number(c.cabezas) > 0 ? redondear2(Number(c.total) / Number(c.cabezas)) : null;
 }
