@@ -1,8 +1,11 @@
+import { textoActividadSemanal } from '../calculos/actividad.js';
 import { redondear2 } from '../calculos/numeros.js';
+import { sumarDias } from '../calculos/retiro.js';
 import {
   agruparPorAnimal, claveRecordatorio, destinatarios, recordatoriosPlanilla, pesasPendientes, semanaIso, textoPesa, textoResumenSemanal, type TipoRecordatorio, type ZonaParaPesa,
 } from '../calculos/recordatorios.js';
 import type { Db, Rol, Tx } from '../tipos.js';
+import { actividadDeEmpresa } from './actividad.js';
 import { avisosDeEmpresa, gananciaDe } from './avisos.js';
 import { cargarAnimales } from './cargar.js';
 import { aplicarRecetasPendientes } from './estabulado.js';
@@ -112,7 +115,7 @@ export async function ejecutarTareasDiarias(db: Db, hoy: string): Promise<{ empr
   return { empresas: empresas.length, mezclas, notificaciones, fallidas };
 }
 
-/** El resumen de los lunes para el dueño de cada finca. */
+/** El resumen de los lunes para el dueño de cada finca, con quién anotó qué en los 7 días anteriores (sin contar hoy). */
 export async function ejecutarResumenSemanal(db: Db, hoy: string): Promise<{ empresas: number; notificaciones: number; fallidas: Fallida[] }> {
   const empresas = await idsDeEmpresas(db);
   const { total: notificaciones, fallidas } = await porEmpresa(empresas, (id) =>
@@ -128,6 +131,7 @@ export async function ejecutarResumenSemanal(db: Db, hoy: string): Promise<{ emp
         valorMercado: redondear2(enFinca.reduce((s, a) => s + gananciaDe(a, hoy).valorMercado, 0)),
         gastosMes: redondear2(gastosMes),
         avisos: (await avisosDeEmpresa(tx, id, hoy, true)).avisos.length,
+        actividad: textoActividadSemanal(await actividadDeEmpresa(tx, id, sumarDias(hoy, -7), sumarDias(hoy, -1)), sumarDias(hoy, -7), sumarDias(hoy, -1)),
       });
       const clave = claveRecordatorio('resumen_semanal', id, hoy);
       const nuevas = destinatarios('resumen_semanal', false, await miembrosDe(tx, id))

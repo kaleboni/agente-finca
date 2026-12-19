@@ -88,11 +88,11 @@
   <dl class="datos">
     <dt>Modelo</dt><dd>Claude Sonnet 5.5 con razonamiento adaptativo; pasa a Haiku 5.5 si la finca llega a su tope mensual de IA</dd>
     <dt>Marco del agente</dt><dd>eve 1.4 (Vercel) sobre el AI SDK 7, en TypeScript</dd>
-    <dt>Herramientas</dt><dd>67, en un servidor MCP propio: 30 de lectura y 37 que escriben (2 de ellas borran)</dd>
+    <dt>Herramientas</dt><dd>68, en un servidor MCP propio: 31 de lectura y 37 que escriben (2 de ellas borran)</dd>
     <dt>Conocimiento</dt><dd>Un prompt base, 13 guías que se cargan según el tema y el perfil de la finca</dd>
     <dt>Datos</dt><dd>Postgres en Supabase: 43 tablas con seguridad por fila y auditoría de cada cambio</dd>
     <dt>Interfaz</dt><dd>App web instalable en el teléfono (React 19 + Vite), con modo sin señal para pesar ganado</dd>
-    <dt>Pruebas</dt><dd>628 automáticas (MCP 455, agente 58, app 115) más scripts de conversación de punta a punta</dd>
+    <dt>Pruebas</dt><dd>642 automáticas (MCP 468, agente 59, app 115) más scripts de conversación de punta a punta</dd>
   </dl>
   <div class="pie">
     <svg viewBox="0 0 700 120" width="100%" aria-hidden="true">
@@ -135,7 +135,7 @@
     <ul>
       <li><strong>Mandar fotos y PDF:</strong> lee facturas, libretas y guías, arma la tabla y deja el archivo vinculado al registro.</li>
       <li><strong>Generar documentos:</strong> los Excel de la app vieja y PDF de compras, inventario, estado de la finca y la carpeta del contador.</li>
-      <li><strong>Recibir avisos</strong> sin pedirlos: cada mañana a las 6 y un resumen los lunes.</li>
+      <li><strong>Recibir avisos</strong> sin pedirlos: cada mañana a las 6 y un resumen los lunes, que al dueño le dice quién anotó qué en la semana.</li>
       <li><strong>No vender en retiro:</strong> lleva los días de retiro de cada medicamento y no deja vender un animal antes de tiempo (solo el dueño, con un motivo que queda anotado).</li>
       <li><strong>Planilla de Costa Rica</strong> (CCSS e INS) y liquidaciones laborales estimadas.</li>
     </ul>
@@ -180,7 +180,7 @@
       <text x="482" y="108" font-size="10.5" fill="#5D6B61">Vercel, proyecto finca-mcp</text>
       <rect x="484" y="120" width="194" height="132" rx="8" fill="#fff" stroke="#17301F" stroke-width="1.4"/>
       <text x="496" y="142" font-size="12.5" font-weight="600" fill="#17301F">Servidor MCP de la finca</text>
-      <g font-size="10.5" fill="#1D231F"><text x="496" y="162">67 herramientas por puesto</text><text x="496" y="179">cálculos en código</text><text x="496" y="196">PDF (pdfkit) y Excel</text><text x="496" y="213">rutas HTTP para la app</text><text x="496" y="230">y rutas de servicio</text></g>
+      <g font-size="10.5" fill="#1D231F"><text x="496" y="162">68 herramientas por puesto</text><text x="496" y="179">cálculos en código</text><text x="496" y="196">PDF (pdfkit) y Excel</text><text x="496" y="213">rutas HTTP para la app</text><text x="496" y="230">y rutas de servicio</text></g>
       <!-- Supabase -->
       <rect x="470" y="312" width="222" height="132" rx="10" fill="none" stroke="#8FA393" stroke-dasharray="5 4"/>
       <text x="482" y="330" font-size="10.5" fill="#5D6B61">Supabase</text>
@@ -338,7 +338,7 @@
       <tr><td><strong>Planilla</strong></td><td class="id">registrar_empleado, editar_empleado, configurar_planilla, empleados, preparar_planilla, aprobar_planilla, anular_planilla, ver_planilla, historial_salarial, registrar_vacaciones, estimar_liquidacion</td></tr>
       <tr><td><strong>Documentos</strong></td><td class="id">generar_documento, buscar_documentos, clasificar_documento</td></tr>
       <tr><td><strong>Finca y resumen</strong></td><td class="id">ver_perfil_empresa, actualizar_perfil_empresa, crear_zona, resumen_finca, avisos, lista_defunciones</td></tr>
-      <tr><td><strong>Correcciones</strong></td><td class="id">editar_registro, eliminar_registro, historial_cambios, consumo_ia</td></tr>
+      <tr><td><strong>Correcciones</strong></td><td class="id">editar_registro, eliminar_registro, historial_cambios, actividad_usuarios, consumo_ia</td></tr>
     </tbody>
   </table>
   <h3>Convenciones de todas las herramientas</h3>
@@ -374,7 +374,7 @@ server.registerTool(nombre, def, <span class="k">async</span> (args) =&gt; {
       <tr><td><strong>Token por usuario</strong></td><td>El agente firma un JWT de 5 minutos para la persona que escribe. No existe un token «de agente» con más poder, y el modelo nunca ve el token.</td><td class="id">agente/agent/lib/token.ts</td></tr>
       <tr><td><strong>Dueño de la conversación</strong></td><td>eve no ata una sesión a su usuario. Se anota quién la abrió; el canal rechaza a cualquier otro (403) y un hook cancela el turno como segunda defensa. Las rutas raras (<code>%2F</code>, barras dobles) se rechazan.</td><td class="id">lib/identidad.ts, hooks/propietario.ts</td></tr>
       <tr><td><strong>Confirmación humana</strong></td><td>Toda escritura se detiene en una tarjeta. Un dictado mal entendido o una factura mal leída se corrige ahí.</td><td class="id">lib/aprobacion.ts, app/Confirmacion.tsx</td></tr>
-      <tr><td><strong>Auditoría</strong></td><td>Un trigger guarda antes y después de cada cambio, con usuario, canal y conversación. El dueño lo consulta con <code>historial_cambios</code>.</td><td class="id">función auditar()</td></tr>
+      <tr><td><strong>Auditoría</strong></td><td>Un trigger guarda antes y después de cada cambio, con usuario, canal y conversación. El dueño lo consulta con <code>historial_cambios</code> (cada cambio) y <code>actividad_usuarios</code> (cuánto anotó, cambió o borró cada persona, contando una acción por transacción; también va en el resumen del lunes).</td><td class="id">función auditar()</td></tr>
       <tr><td><strong>Secretos</strong></td><td>La llave de Storage solo vive en el MCP; el secreto del agente exige 24 caracteres o más y rechaza el de ejemplo. Hay un respaldo diario de la base cifrado con age, que se activa al configurar sus secretos.</td><td class="id">.env, .github/workflows</td></tr>
     </tbody>
   </table>

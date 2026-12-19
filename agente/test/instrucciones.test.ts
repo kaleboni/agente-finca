@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { hoyCR, lineaDeHoy, textoPerfil, textoTope } from '../agent/lib/perfil.js';
 import { opcionesDelModelo } from '../agent/lib/modelo.js';
@@ -5,6 +6,11 @@ import { opcionesDelModelo } from '../agent/lib/modelo.js';
 const BIV = { nombre: 'BIV', region: 'pacifico_norte', canton: 'Cañas', perfil: 'Engorde de novillos.', rol: 'dueno', zonas: 12, animalesEnFinca: 46 };
 
 describe('instrucciones de la finca', () => {
+  it('lo que solo ve el dueño se dice así, no se inventa una razón (19-dic-2026: al administrador le dijo que la finca no guarda quién anota)', () => {
+    const base = readFileSync(new URL('../agent/instructions.md', import.meta.url), 'utf8');
+    expect(base).toMatch(/Quién anotó qué, el historial de cambios y el gasto de IA los ve solo el dueño: dígalo así\./);
+  });
+
   it('el perfil y el puesto', () => {
     const t = textoPerfil(BIV);
     expect(t).toContain('BIV');
