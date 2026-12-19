@@ -79,8 +79,10 @@ Si se ve bien, lo mismo sin `--seco`.
 
 1. En esta PC: `brew install age` y `age-keygen -o finca-respaldo.key`. **Guarde ese archivo fuera del repositorio**
    (es lo único que abre los respaldos). La línea `# public key: age1...` es la llave pública.
-2. GitHub → Settings → Secrets and variables → Actions: secreto `RESPALDO_DATABASE_URL` (Session pooler) y variable
-   `RESPALDO_AGE_RECIPIENT` (la `age1...`).
+2. GitHub → Settings → Environments → `respaldo` (con «Deployment branches» solo `main`): secreto
+   `RESPALDO_DATABASE_URL` (Session pooler). Y en Settings → Secrets and variables → Actions → Variables: variable
+   `RESPALDO_AGE_RECIPIENT` (la `age1...`). La cadena de la base **no** va como secreto del repositorio: con permiso de
+   escritura, cualquier rama podría leerla con un flujo nuevo; la del entorno solo llega a trabajos que corren en `main`.
 3. Actions → Respaldo → Run workflow, para probarlo. Corre solo todos los días a las 2 a. m. y guarda 30 días.
 
 Recuperar: bajar el artefacto, `age -d -i finca-respaldo.key finca-AAAA-MM-DD.dump.age > finca.dump` y
