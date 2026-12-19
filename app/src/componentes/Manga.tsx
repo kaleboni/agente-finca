@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ErrorSesion } from '../api.js';
 import { guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type Cola, type LineaPesa, type ZonaManga } from '../manga/cola.js';
-import { mandarPesa, textoMandada, type PesaMandada } from '../manga/enviar.js';
+import { fmt, mandarPesa, textoMandada, type PesaMandada } from '../manga/enviar.js';
 import { ErrorSinConexion, tokenVigente } from '../sesion.js';
 
 type ZonaLista = { id: string; nombre: string; cabezas: number };
@@ -132,7 +132,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
             <output className="kilos" aria-label="Kilos">{kilos || '—'} kg</output>
             {problema ? <p className="error">{problema}</p>
               : diferencia !== null && animal && (
-                <p className="diferencia">{`${diferencia >= 0 ? '+' : ''}${Math.round(diferencia * 10) / 10} kg en ${dias(animal.ultimaFecha, hoy)} días`}</p>
+                <p className="diferencia">{`${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg en ${dias(animal.ultimaFecha, hoy)} días`}</p>
               )}
             <div className="teclado">
               {TECLAS.map((t) => (
@@ -146,7 +146,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
               <button type="button" className="boton" disabled={!lineas.length || guardando} onClick={() => void terminar()}>Terminar</button>
             </div>
             {lineas.length > 0 && (
-              <ul className="pesados suave">{[...lineas].reverse().map((l) => <li key={l.arete}>{l.arete}: {l.pesoKg} kg</li>)}</ul>
+              <ul className="pesados suave">{[...lineas].reverse().map((l) => <li key={l.arete}>{l.arete}: {fmt(l.pesoKg)} kg</li>)}</ul>
             )}
           </>
         )}

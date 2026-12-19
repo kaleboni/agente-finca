@@ -26,6 +26,13 @@ describe('pesas rechazadas', () => {
     expect(p.error).toBeUndefined();
   });
 
+  it('los kilos con decimales van con coma', async () => {
+    const cola = colaEnMemoria();
+    await cola.guardar({ ...rechazada(), lineas: [{ arete: '101', pesoKg: 324.5 }] });
+    render(<PesasRechazadas cola={cola} pesas={await cola.pendientes()} onCambio={vi.fn()} />);
+    expect(screen.getByText('101: 324,5 kg')).toBeTruthy();
+  });
+
   it('descartar la quita del teléfono', async () => {
     const cola = colaEnMemoria();
     await cola.guardar(rechazada());
