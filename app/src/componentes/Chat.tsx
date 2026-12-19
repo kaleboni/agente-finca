@@ -16,6 +16,7 @@ import { Confirmacion, datosDeLlamada, nombreLegible } from './Confirmacion.js';
 import { Consumo } from './Consumo.js';
 import { PUESTO, type Finca } from './ElegirFinca.js';
 import { Campo } from './Campo.js';
+import { Hoja } from './Hoja.js';
 import { Manga } from './Manga.js';
 import { Mensaje } from './Mensaje.js';
 import { abrirCola, programarReintentos, sincronizar, sumarAvisos, type Cola, type Pendiente, type RegistroPendiente } from '../manga/cola.js';
@@ -96,6 +97,14 @@ const SUGERENCIAS: Record<'peon' | 'administrador' | 'dueno' | 'contador', Suger
     { icono: 'etiqueta', titulo: 'Ventas', detalle: 'Liquidaciones', pregunta: '¿Qué ventas hubo este mes?' },
     { icono: 'pulso', titulo: 'Cómo va la finca', detalle: 'En corto', pregunta: '¿Cómo está la finca?' },
   ],
+};
+
+/** Lo que cada puesto puede hacer con el agente: el peón y el contador consultan, no anotan. */
+const BIENVENIDA: Record<string, string> = {
+  dueno: 'Pregunte lo que quiera de la finca o cuéntele qué pasó, escrito o con el micrófono: pesas, tratamientos, gastos, compras, lo que vio en el potrero.',
+  administrador: 'Pregunte lo que quiera de la finca o cuéntele qué pasó, escrito o con el micrófono: pesas, tratamientos, gastos, compras, lo que vio en el potrero.',
+  peon: 'Pregunte lo que quiera de la finca, escrito o con el micrófono: lo que toca hoy, los animales por atender, las pacas y los potreros.',
+  contador: 'Pregunte por las compras, las ventas, los gastos y las facturas, escrito o con el micrófono.',
 };
 
 /** Si el mensaje ya trae texto: la marca del agente va solo junto al texto, no junto a una respuesta que aún no empieza. */
@@ -280,12 +289,19 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     : [];
   const herramientaCorriendo = ultimo?.role === 'assistant' && ultimo.parts.some((p) => p.type === 'tool' && 'state' in p && estaCorriendo(String(p.state)));
 
-  useEffect(() => {
-    if (!menu) return;
-    const tecla = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') setMenu(false); };
-    window.addEventListener('keydown', tecla);
-    return () => window.removeEventListener('keydown', tecla);
-  }, [menu]);
+  // La pestaña de abajo que está abierta: Manga y Documentos se abren encima del chat, con la barra a la vista.
+  const pestana = campo ? 'campo' : manga ? 'manga' : catalogo ? 'documentos' : 'agente';
+  const irA = (p: 'agente' | 'campo' | 'manga' | 'documentos') => {
+    setVerConversaciones(false);
+    setCampo(p === 'campo' ? {} : null);
+    setManga(p === 'manga');
+    setCatalogo(p === 'documentos' ? {} : null);
+  };
+  /** Tocar un aviso lo pregunta en el chat. */
+  const preguntarAviso = (texto: string) => {
+    irA('agente');
+    void mandar(`Sobre este aviso: «${texto}» ¿Qué hago?`);
+  };
 
   const delMenu = (accion: () => void) => () => { setMenu(false); accion(); };
 
@@ -300,11 +316,8 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
           </div>
         </div>
         <div className="chat-iconos">
-          {puedeManga && <button type="button" className="boton-icono" aria-label="Anotar en el campo" title="Anotar en el campo" onClick={() => setCampo({})}><Icono nombre="libreta" /></button>}
-          {puedeManga && <button type="button" className="boton-icono" aria-label="Manga" title="Manga" onClick={() => setManga(true)}><Icono nombre="balanza" /></button>}
-          <Avisos empresaId={finca.empresaId} />
           <button type="button" className="boton-icono" aria-label="Nueva conversación" title="Nueva conversación" onClick={nuevaConversacion}><Icono nombre="nuevo" /></button>
-          <button type="button" className="boton-icono" aria-label="Menú" aria-expanded={menu} onClick={() => setMenu(true)}><Icono nombre="menu" /></button>
+          <button type="button" className="boton-icono" aria-label="Menú" aria-expanded={menu} onClick={() => setMenu(true)}><Icono nombre="mas" tam={24} /></button>
         </div>
       </header>
       <Consumo empresaId={finca.empresaId} rol={finca.rol} soloAlerta />
@@ -334,7 +347,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
                 <span>¿Qué hacemos hoy en {finca.nombre}?</span>
               </h1>
             </div>
-            <p className="suave bienvenida-texto">Pregunte lo que quiera de la finca o cuéntele qué pasó, escrito o con el micrófono: pesas, tratamientos, gastos, compras, lo que vio en el potrero.</p>
+            <p className="suave bienvenida-texto">{BIENVENIDA[finca.rol] ?? BIENVENIDA.dueno}</p>
             <div className="sugerencias">
               {sugerencias.map((s) => (
                 <button key={s.titulo} type="button" className="sugerencia" onClick={() => void mandar(s.pregunta)}>
@@ -386,23 +399,37 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
 
       <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={mandarEnvio}
         yaSubidos={yaSubidos} onQuitarYaSubido={(id) => setYaSubidos((l) => l.filter((d) => d.id !== id))} />
+      <nav className="pestanas-app" aria-label="Secciones">
+        <button type="button" className="pestana" aria-current={pestana === 'agente' ? 'page' : undefined} onClick={() => irA('agente')}>
+          <span className="pestana-icono"><Icono nombre="charla" tam={24} /></span><span className="pestana-nombre">Agente</span>
+        </button>
+        {puedeManga && (
+          <button type="button" className="pestana" aria-label="Anotar en el campo" aria-current={pestana === 'campo' ? 'page' : undefined} onClick={() => irA('campo')}>
+            <span className="pestana-icono"><Icono nombre="libreta" tam={24} /></span><span className="pestana-nombre">Anotar</span>
+          </button>
+        )}
+        {puedeManga && (
+          <button type="button" className="pestana" aria-current={pestana === 'manga' ? 'page' : undefined} onClick={() => irA('manga')}>
+            <span className="pestana-icono"><Icono nombre="balanza" tam={24} /></span><span className="pestana-nombre">Manga</span>
+          </button>
+        )}
+        <button type="button" className="pestana" aria-current={pestana === 'documentos' ? 'page' : undefined} onClick={() => irA('documentos')}>
+          <span className="pestana-icono"><Icono nombre="carpeta" tam={24} /></span><span className="pestana-nombre">Documentos</span>
+        </button>
+        <Avisos empresaId={finca.empresaId} comoPestana onPreguntar={preguntarAviso} />
+      </nav>
       {menu && (
-        <div className="capa-menu" onClick={() => setMenu(false)}>
-          <nav className="hoja-menu" aria-label="Menú" onClick={(e) => e.stopPropagation()}>
-            <div className="hoja-cabeza">
-              <strong>{finca.nombre}</strong>
-              <button type="button" className="boton-icono" aria-label="Cerrar menú" onClick={() => setMenu(false)}><Icono nombre="cerrar" /></button>
-            </div>
+        <Hoja titulo={finca.nombre} onCerrar={() => setMenu(false)}>
+          <nav className="grupo" aria-label="Menú">
             <button type="button" className="opcion-menu" onClick={delMenu(nuevaConversacion)}><Icono nombre="nuevo" />Nueva conversación</button>
             <button type="button" className="opcion-menu" onClick={delMenu(() => setVerConversaciones(true))}><Icono nombre="charla" />Conversaciones</button>
-            <button type="button" className="opcion-menu" onClick={delMenu(() => setCatalogo({}))}><Icono nombre="carpeta" />Documentos</button>
-            {puedeManga && <button type="button" className="opcion-menu" onClick={delMenu(() => setCampo({}))}><Icono nombre="libreta" />Anotar en el campo</button>}
-            {puedeManga && <button type="button" className="opcion-menu" onClick={delMenu(() => setManga(true))}><Icono nombre="balanza" />Manga</button>}
             {puedeCambiar && <button type="button" className="opcion-menu" onClick={delMenu(onCambiarFinca)}><Icono nombre="cambiar" />Cambiar finca</button>}
-            <Consumo empresaId={finca.empresaId} rol={finca.rol} />
-            <button type="button" className="opcion-menu salir" onClick={delMenu(onSalir)}><Icono nombre="salir" />Salir</button>
           </nav>
-        </div>
+          <Consumo empresaId={finca.empresaId} rol={finca.rol} />
+          <div className="grupo">
+            <button type="button" className="opcion-menu salir" onClick={delMenu(onSalir)}><Icono nombre="salir" />Salir</button>
+          </div>
+        </Hoja>
       )}
       {verConversaciones && (
         <div className="capa-catalogo">
