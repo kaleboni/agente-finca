@@ -23,7 +23,7 @@ export const PERMISOS: Record<string, readonly Rol[]> = {
   ...de(ADMINISTRAN, ['crear_zona', 'actualizar_perfil_empresa', 'cargar_inventario', 'registrar_compra', 'registrar_entrada_insumo', 'registrar_costo_insumo', 'cambiar_receta_mixer', 'aplicar_recetas_pendientes',
     'anular_mezcla', 'registrar_gasto', 'fijar_precio_mercado', 'registrar_referencia_precio', 'crear_lote_venta',
     'registrar_liquidacion_venta', 'editar_registro', 'eliminar_registro', 'configurar_plan_sanitario', 'anotar_nota', 'buscar_notas']),
-  ...de(DUENO, ['historial_cambios', 'consumo_ia', 'configurar_planilla']),
+  ...de(DUENO, ['historial_cambios', 'actividad_usuarios', 'consumo_ia', 'configurar_planilla']),
 };
 
 /** Herramientas de planilla y liquidación: las recibe quien ve planilla (Identidad.vePlanilla), sin importar el puesto. */

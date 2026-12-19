@@ -67,7 +67,11 @@ export function textoPesa(p: { nombre: string; cabezas: number; dias: number }):
   return `Toca pesar en ${p.nombre}: la última pesa fue hace ${p.dias} días (${p.cabezas} ${p.cabezas === 1 ? 'animal' : 'animales'}).`;
 }
 
-export function textoResumenSemanal(r: { enFinca: number; kgTotal: number; avisos: number; inversionTotal?: number; valorMercado?: number; gastosMes?: number }): string {
+export function textoResumenSemanal(r: {
+  enFinca: number; kgTotal: number; avisos: number; inversionTotal?: number; valorMercado?: number; gastosMes?: number;
+  /** Quién anotó qué en la semana (textoActividadSemanal); va al final. */
+  actividad?: string;
+}): string {
   const plata = [
     r.inversionTotal !== undefined ? `Inversión ${colones(r.inversionTotal)}` : null,
     r.valorMercado !== undefined ? `valor de mercado ${colones(r.valorMercado)}` : null,
@@ -75,7 +79,8 @@ export function textoResumenSemanal(r: { enFinca: number; kgTotal: number; aviso
   ].filter(Boolean);
   return `Resumen de la semana: ${r.enFinca} animales en finca (${kg(r.kgTotal)}).`
     + (plata.length ? ` ${plata.join(' · ')}.` : '')
-    + ` Avisos abiertos: ${r.avisos}.`;
+    + ` Avisos abiertos: ${r.avisos}.`
+    + (r.actividad ? ` ${r.actividad}` : '');
 }
 
 /**

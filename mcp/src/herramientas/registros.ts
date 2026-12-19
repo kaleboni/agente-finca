@@ -2,6 +2,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
 import { normalizarTexto } from '../calculos/salud.js';
+import { quienEs, textoHechos, type ActividadPersona } from '../calculos/actividad.js';
+import { diasEntre } from '../calculos/ganado.js';
+import { sumarDias } from '../calculos/retiro.js';
+import { comoSistema } from '../db/sesion.js';
+import { actividadDeEmpresa, personasDeLaFinca } from '../dominio/actividad.js';
 import { retiroSegunCatalogo } from '../dominio/retiro.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
@@ -239,6 +244,33 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
       texto: tabla(['Cuándo', 'Quién', 'Canal', 'Acción', 'Tabla', 'Cambios'],
         cambios.map((c) => [c.en.slice(0, 16), c.quien, c.canal, c.accion, c.tabla, resumen(c.cambios)])),
       datos: { cambios },
+    };
+  });
+
+  agregar(server, ctx, 'actividad_usuarios', {
+    description: 'Qué hizo cada persona de la finca en un período: cuántas pesas, tratamientos, gastos, compras, movimientos… '
+      + 'anotó, cambió o borró, y el último día que anotó algo. Incluye a quien no anotó nada. Por defecto, los últimos 7 días. '
+      + 'Cuenta acciones (cada tarjeta confirmada una vez), no lo que el sistema hace solo. Para ver un cambio puntual con el antes '
+      + 'y el después, use historial_cambios.',
+    inputSchema: {
+      desde: zFecha.optional().describe('Primer día (AAAA-MM-DD). Por defecto, 6 días antes de hasta.'),
+      hasta: zFecha.optional().describe('Último día (AAAA-MM-DD), incluido. Por defecto, hoy.'),
+    },
+    annotations: LECTURA,
+  }, async (args: { desde?: string; hasta?: string }, tx) => {
+    const hasta = args.hasta ?? ctx.hoy();
+    const desde = args.desde ?? sumarDias(hasta, -6);
+    if (desde > hasta) throw new ErrorFinca(`Revise las fechas: el ${fecha(desde)} es después del ${fecha(hasta)}.`);
+    if (diasEntre(desde, hasta) > 366) throw new ErrorFinca('Pida como máximo un año de actividad a la vez.');
+    const lista = await actividadDeEmpresa(tx, empresaId, desde, hasta,
+      (ids) => comoSistema(tx, ctx.identidad, () => personasDeLaFinca(tx, empresaId, ids)));
+    const yo = ctx.identidad.usuarioId;
+    const nombre = (a: ActividadPersona) => (a.usuarioId === yo ? `Usted (${a.email || 'dueño'})` : quienEs(a));
+    const filas = lista.map((a) => [nombre(a), a.acciones, textoHechos(a), a.ultimoDia ? fecha(a.ultimoDia) : null]);
+    return {
+      texto: `Actividad del ${fecha(desde)} al ${fecha(hasta)}:\n`
+        + tabla(['Persona', 'Acciones', 'Qué hizo', 'Último día'], filas),
+      datos: { desde, hasta, personas: lista },
     };
   });
 }

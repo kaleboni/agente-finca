@@ -75,6 +75,24 @@ Algunos productos (ivermectina, antibióticos, algunos baños) obligan a esperar
   - Lotes que el dueño mandó con animales en retiro (solo para quien ve plata).
 - **Prueba de punta a punta:** `cd agente; node scripts/probar-retiro.mjs [arete] [producto]`.
 
+## Quién anotó qué
+
+Solo para el dueño. Sale de la auditoría que la base ya guardaba, sin IA y sin tablas nuevas.
+
+- **Preguntar:** «¿qué hizo cada uno esta semana?» usa `actividad_usuarios`. Por defecto son los últimos 7 días, o el
+  período que se pida, hasta un año. Muestra una tabla por persona con cuántas acciones hizo, qué anotó, cambió o
+  borró, y su último día. Salen todos los miembros, también el que no anotó nada, y el que ya no está en la finca.
+- **Cómo cuenta:** una acción es una tarjeta confirmada, por lo principal que hizo. Una muerte cuenta como «1 muerte»,
+  aunque también cambie el animal y lo saque de su zona. Las pesas, compras y lotes dicen cuántos animales llevaban.
+  Lo que el sistema hace solo no cuenta. Cada persona sale con su puesto y su correo, porque la base no guarda nombres.
+- **Resumen del lunes:** al resumen de las 7 a. m. se le suma «Quién anotó qué» de los 7 días anteriores. Le llega solo
+  al dueño. Para ver un cambio puntual con el antes y el después está `historial_cambios`.
+- **Los demás puestos** no tienen la consulta, y la base no les deja leer la auditoría. Si preguntan, el agente les
+  dice que eso lo ve el dueño.
+- **Prueba de punta a punta:** `cd agente; node scripts/probar-actividad.mjs`. Anota una nota como administrador,
+  pregunta como dueño y como administrador, y corre el resumen del lunes con la fecha de mañana. El secreto de tareas
+  lo toma de `mcp/.env`.
+
 ## Planilla y liquidación
 
 Solo para el dueño, el contador y el administrador al que el dueño le active la planilla. Se registran los empleados,
