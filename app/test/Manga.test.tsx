@@ -69,6 +69,19 @@ describe('manga', () => {
     expect(quedan[0].clave).toBeTruthy();
   });
 
+  it('los kilos con decimales se ven con coma, como se escriben en Costa Rica', async () => {
+    guardarZona(ZONA, { usuarioId: 'u-1', empresaId: 'e-1' });
+    sinRed();
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await anotar(u, '101', '324,5');
+    expect(screen.getByText('+24,5 kg en 24 días')).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: 'Anotar' }));
+    expect(screen.getByText('101: 324,5 kg')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\d\.\d kg/);
+  });
+
   it('un arete que no está en la zona no se puede anotar', async () => {
     guardarZona(ZONA, { usuarioId: 'u-1', empresaId: 'e-1' });
     sinRed();

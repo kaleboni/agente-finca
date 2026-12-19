@@ -33,6 +33,17 @@ describe('tarjeta de confirmación', () => {
     expect(tabla).toContain('Spray');
   });
 
+  it('el documento adjunto se dice en palabras, sin su código (arriba y dentro de una tabla)', () => {
+    const DOC = '0f3c9a2e-5b1d-4c7e-9a10-2b6f8d4e1c33';
+    const { container } = render(<Confirmacion titulo="registrar compra" datos={{
+      fecha: '2026-12-18', documentoId: DOC, entradas: [{ insumo: 'Pacas', cantidad: 40, documentoId: DOC }],
+    }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    expect(container.textContent).not.toContain(DOC);
+    expect(container.textContent).not.toMatch(/documento id/);
+    expect(screen.getAllByText('factura o foto')).toHaveLength(2);
+    expect(screen.getAllByText('queda adjunta')).toHaveLength(2);
+  });
+
   it('un arreglo de objetos va como tabla', () => {
     render(<Confirmacion titulo="registrar pesa" datos={{ fecha: '2026-11-24', pesos: [{ arete: 'T1', kg: 300 }, { arete: 'T2', kg: 315 }] }}
       onConfirmar={vi.fn()} onCorregir={vi.fn()} />);

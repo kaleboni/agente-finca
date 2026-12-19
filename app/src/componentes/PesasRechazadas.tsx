@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { corregirRechazada, type Cola, type PesaPendiente } from '../manga/cola.js';
+import { fmt } from '../manga/enviar.js';
 
 const fechaCorta = (f: string) => f.split('-').reverse().join('/');
 
@@ -25,7 +26,7 @@ export function PesasRechazadas({ cola, pesas, ajenas = 0, onCambio }: { cola: C
       {pesas.map((p) => (
         <div key={p.clave}>
           <p><strong>⚖️ Pesa de {p.zonaNombre} del {fechaCorta(p.fecha)} no se guardó.</strong> {p.error}</p>
-          <p className="suave">{p.lineas.map((l) => `${l.arete}: ${l.pesoKg} kg`).join(' · ')}</p>
+          <p className="suave">{p.lineas.map((l) => `${l.arete}: ${fmt(l.pesoKg)} kg`).join(' · ')}</p>
           <div className="acciones-visor">
             {p.desconocidos?.length ? (
               <button type="button" className="boton" disabled={ocupado} onClick={() => void hacer(() => corregirRechazada(cola, p.clave))}>

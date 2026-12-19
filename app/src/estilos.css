@@ -533,10 +533,15 @@ td { font-variant-numeric: tabular-nums; }
   border-radius: 9px; background: var(--sabana); color: #2A1D04; font-size: 0.74rem; font-weight: 700;
   display: grid; place-items: center; box-shadow: 0 0 0 2px var(--fondo);
 }
+/* En el teléfono, a lo ancho con un margen igual a cada lado (colgado de la campana se salía por la izquierda).
+   La cabecera tiene backdrop-filter, que vuelve al fixed relativo a ella; como ocupa todo el ancho desde arriba, da igual. */
 .panel-avisos {
-  position: absolute; right: -52px; top: 50px; z-index: 10; width: min(92vw, 360px); max-height: 60vh; overflow-y: auto;
+  position: fixed; top: calc(58px + env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 10; max-height: 60vh; overflow-y: auto;
   background: var(--papel); border: 1px solid var(--linea); border-radius: 18px; padding: 0.5rem 0.9rem;
   box-shadow: var(--sombra);
+}
+@media (min-width: 700px) {
+  .panel-avisos { position: absolute; top: 50px; left: auto; right: -52px; width: 360px; }
 }
 .panel-avisos ul { list-style: none; margin: 0; padding: 0; }
 .panel-avisos li { padding: 0.65rem 0; border-bottom: 1px solid var(--linea); }

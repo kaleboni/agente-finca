@@ -31,4 +31,5 @@ export const textoMandada = (m: PesaMandada): string =>
   `Pesa de ${m.zona} mandada: ${m.animales} animales, promedio ${fmt(m.promedioKg)} kg`
   + (m.promedioGananciaDia === null ? '.' : `, ${fmt(m.promedioGananciaDia)} kg/día de ganancia.`);
 
-const fmt = (n: number) => n.toLocaleString('es-CR', { maximumFractionDigits: 2 });
+/** Números con coma decimal, como se escriben en Costa Rica: 10,5 (no 10.5). */
+export const fmt = (n: number): string => n.toLocaleString('es-CR', { maximumFractionDigits: 2 });
