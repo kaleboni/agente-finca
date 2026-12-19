@@ -3,7 +3,17 @@ import { z } from 'zod';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import { agregar, LECTURA, normalizar, REGISTRO } from './comun.js';
-import { tabla } from './formato.js';
+import { pesosVentaDe } from '../dominio/pronosticos.js';
+import { kg, tabla } from './formato.js';
+
+/** «menos de 7 días» o, si alguno es distinto, «menos de 7 días (Pacas: 10)». */
+function textoAvisoInsumos(lista: { insumo: string; dias: number }[]): string {
+  const cuenta = new Map<number, number>();
+  for (const i of lista) cuenta.set(i.dias, (cuenta.get(i.dias) ?? 0) + 1);
+  const comun = [...cuenta].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+  const otros = lista.filter((i) => i.dias !== comun).map((i) => `${i.insumo}: ${i.dias}`);
+  return `menos de ${comun} días${otros.length ? ` (${otros.join(', ')})` : ''}`;
+}
 
 const REGIONES = ['pacifico_norte', 'pacifico_central', 'pacifico_sur', 'valle_central', 'zona_norte', 'caribe'] as const;
 const NOMBRE_REGION: Record<string, string> = {
@@ -26,7 +36,11 @@ export function registrarHerramientasPerfil(server: McpServer, ctx: Contexto): v
       `select nombre, region, canton, perfil from empresas where id = $1`, [empresaId])).rows[0];
     const zonas = (await tx.query<{ nombre: string; tipo: string; hectareas: number | null; pasto: string | null }>(
       `select nombre, tipo, hectareas, pasto from zonas where empresa_id = $1 and activa order by tipo, nombre`, [empresaId])).rows;
-    const insumos = (await tx.query<{ nombre: string }>(`select nombre from insumos where empresa_id = $1 order by nombre`, [empresaId])).rows.map((i) => i.nombre);
+    const filasInsumo = (await tx.query<{ nombre: string; aviso_dias: number }>(
+      `select nombre, aviso_dias from insumos where empresa_id = $1 order by nombre`, [empresaId])).rows;
+    const insumos = filasInsumo.map((i) => i.nombre);
+    const pesosVenta = await pesosVentaDe(tx, empresaId);
+    const avisoInsumos = filasInsumo.map((i) => ({ insumo: i.nombre, dias: i.aviso_dias }));
     return {
       texto: [
         `${e.nombre} · ${NOMBRE_REGION[e.region] ?? e.region}${e.canton ? ` · ${e.canton}` : ''}`,
@@ -35,8 +49,10 @@ export function registrarHerramientasPerfil(server: McpServer, ctx: Contexto): v
         tabla(['Zona', 'Tipo', 'Hectáreas', 'Pasto'], zonas.map((z) => [z.nombre, z.tipo, z.hectareas, z.pasto])),
         '',
         `Insumos: ${insumos.length ? insumos.join(', ') : 'ninguno registrado'}`,
+        `Peso de venta: ${pesosVenta.length ? pesosVenta.map((p) => `${p.tipo ?? 'toda la finca'} ${kg(p.pesoKg)} (aviso ${p.avisoDias} días antes)`).join('; ') : 'sin definir'}`,
+        ...(avisoInsumos.length ? [`Aviso de insumos: ${textoAvisoInsumos(avisoInsumos)}`] : []),
       ].join('\n'),
-      datos: { ...e, zonas, insumos },
+      datos: { ...e, zonas, insumos, pesosVenta, avisoInsumos },
     };
   });
 
@@ -53,8 +69,9 @@ export function registrarHerramientasPerfil(server: McpServer, ctx: Contexto): v
   }, async (args: { nombre?: string; region?: string; canton?: string; perfil?: string }, tx) => {
     const cambios = Object.entries(args).filter(([, v]) => v !== undefined) as [string, string][];
     if (!cambios.length) throw new ErrorFinca('Diga qué dato de la finca cambiar.');
-    await tx.query(`update empresas set ${cambios.map(([c], i) => `${c} = $${i + 2}`).join(', ')} where id = $1`,
+    const r = await tx.query(`update empresas set ${cambios.map(([c], i) => `${c} = $${i + 2}`).join(', ')} where id = $1 returning id`,
       [empresaId, ...cambios.map(([, v]) => v.trim())]);
+    if (!r.rows.length) throw new ErrorFinca('Los datos de la finca los cambia solo el dueño, así que no guardé nada.');
     return {
       texto: `Listo, actualicé ${cambios.map(([c]) => c).join(', ')} de la finca.`,
       datos: Object.fromEntries(cambios),

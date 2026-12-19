@@ -31,9 +31,11 @@ describe('el administrador carga el ganado que ya está en la finca', () => {
     expect(r.texto).toMatch(/00-158-9400 ya está en finca/);
   });
 
-  it('el administrador también arma el perfil de la finca', async () => {
-    const r = await llamar('admin', 'actualizar_perfil_empresa', { perfil: 'Engorde; compra en Limonal.' });
+  it('el perfil de la finca lo guarda el dueño: al administrador no se le ofrece (la base no le guardaría nada)', async () => {
+    expect(await herramientasDe(db, 'admin')).not.toContain('actualizar_perfil_empresa');
+    const r = await llamar('dueno', 'actualizar_perfil_empresa', { perfil: 'Engorde; compra en Limonal.' });
     expect(r.error, r.texto).toBe(false);
+    expect((await llamar('admin', 'ver_perfil_empresa')).texto).toMatch(/Perfil: Engorde; compra en Limonal\./);
   });
 
   it('el administrador puede; el peón y el contador no', async () => {

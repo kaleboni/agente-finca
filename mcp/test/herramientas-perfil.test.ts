@@ -25,7 +25,8 @@ describe('perfil de la finca', () => {
     const r = await llamar('dueno', 'actualizar_perfil_empresa', { canton: 'Bagaces', perfil: 'Engorde de novillos; compra en Cañas y Upala.' });
     expect(r.error).toBe(false);
     expect((await llamar('peon', 'ver_perfil_empresa')).datos).toMatchObject({ canton: 'Bagaces', perfil: 'Engorde de novillos; compra en Cañas y Upala.' });
-    expect(await herramientasDe(db, 'admin')).toContain('actualizar_perfil_empresa');
+    // La base solo deja al dueño (empresas_editar): si el administrador la recibiera, su cambio se perdería.
+    expect(await herramientasDe(db, 'admin')).not.toContain('actualizar_perfil_empresa');
     expect(await herramientasDe(db, 'contador')).not.toContain('actualizar_perfil_empresa');
     expect(await herramientasDe(db, 'dueno')).toContain('actualizar_perfil_empresa');
   });

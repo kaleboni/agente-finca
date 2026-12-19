@@ -1,10 +1,11 @@
 ---
-description: Estabulado, receta del mixer, existencias de insumos y costo por cabeza por día.
+description: Estabulado, receta del mixer, existencias de insumos (cuándo se acaban y su aviso) y costo por cabeza por día.
 ---
 - "¿Cuánto come cada animal?", "¿qué lleva el mixer?": `receta_mixer` da la receta vigente, las cabezas que hay hoy en el estabulado, lo que le toca a cada animal por día y cuándo se aplicó por última vez. Léala antes de decir que no hay receta. Las pacas y los sacos no tienen peso anotado: si preguntan los kilos totales, pregunte cuánto pesa una paca o un saco y haga la cuenta.
 - La receta del mixer (`cambiar_receta_mixer`) dice cuánto de cada insumo se da por día a todo el estabulado. Cada mañana se descuenta sola y su costo se reparte entre los animales que estaban ahí ese día.
 - Si un día no se dio el mixer, se anula con `anular_mezcla` y ese día no vuelve a contarse.
 - Entradas de insumos (compras): `registrar_entrada_insumo`. Si la factura llega después, `registrar_costo_insumo` completa el costo y se recalcula solo.
 - Salidas fuera del mixer (pacas a un potrero): `registrar_salida_insumo`. Conteos físicos: `registrar_conteo_insumo`.
-- `existencias_insumos` dice cuánto hay, cuánto se gasta por día y para cuántos días alcanza.
-- `costo_estabulado` da el costo por cabeza por día. Compárelo con lo que gana cada animal al día (kilos por día × precio de mercado): si cuesta más de lo que engorda, dígalo.
+- `existencias_insumos` dice cuánto hay, cuánto se gasta por día, para cuántos días alcanza y el día en que se acaba. Lo que va en la receta del mixer se cuenta con la receta de hoy (si cambió hace poco, el promedio todavía arrastra la vieja); lo demás, con el promedio de 14 días, o de 30 si en 14 no salió nada.
+- El aviso de las 6 a. m. sale cuando un insumo alcanza para menos de 7 días. Si quieren otro margen (por ejemplo, porque el proveedor tarda), `configurar_aviso_insumo`.
+- `costo_estabulado` da el costo por cabeza por día. Compárelo con lo que gana cada animal al día (kilos por día × precio de mercado): si cuesta más de lo que engorda, dígalo. Quien ve plata ve en `pronostico_venta` cuánto costaría alimentar hasta la venta a los del estabulado.

@@ -2,7 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { vincularDocumento } from '../dominio/documentos.js';
 import { z } from 'zod';
 import { veDinero } from '../auth/permisos.js';
-import { consumoDiarioPromedio, costoPromedio, diasQueAlcanza, existencias, type MovInsumo } from '../calculos/insumos.js';
+import { consumoEstimado, costoPromedio, diasQueAlcanza, existencias, type MovInsumo } from '../calculos/insumos.js';
+import { sumarDias } from '../calculos/retiro.js';
 import { redondear2 } from '../calculos/numeros.js';
 import { comoSistema } from '../db/sesion.js';
 import { anularMezcla, aplicarRecetasPendientes, cabezasEnEstabulado, notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
@@ -38,20 +39,40 @@ async function exigirInsumo(tx: Tx, empresaId: string, nombre: string): Promise<
   return i;
 }
 
-export async function movimientosInsumo(tx: Tx, empresaId: string, insumoId: string): Promise<MovInsumo[]> {
-  return (await tx.query<MovInsumo>(
-    `select fecha, tipo, cantidad from insumo_movimientos where empresa_id = $1 and insumo_id = $2`, [empresaId, insumoId])).rows;
+export async function movimientosInsumo(tx: Tx, empresaId: string, insumoId: string): Promise<(MovInsumo & { deMezcla: boolean })[]> {
+  return (await tx.query<MovInsumo & { deMezcla: boolean }>(
+    `select fecha, tipo, cantidad, mezcla_id is not null as "deMezcla" from insumo_movimientos where empresa_id = $1 and insumo_id = $2`,
+    [empresaId, insumoId])).rows;
 }
 
-/** Existencia, consumo y días que alcanza de cada insumo (lo usan también los avisos y el resumen). */
+/** Lo que la receta del mixer vigente hoy saca por día de cada insumo, si hay animales en el estabulado (si no, el mixer no corre). */
+async function recetaDeHoy(tx: Tx, empresaId: string, hoy: string): Promise<Map<string, number>> {
+  const lineas = (await tx.query<{ insumo_id: string; cantidad_diaria: number }>(
+    `select rl.insumo_id, rl.cantidad_diaria from receta_lineas rl
+      where rl.empresa_id = $1 and rl.receta_id = (select id from recetas where empresa_id = $1 and vigente_desde <= $2
+                                                    order by vigente_desde desc limit 1)`, [empresaId, hoy])).rows;
+  if (!lineas.length || (await cabezasEnEstabulado(tx, empresaId, hoy)) === 0) return new Map();
+  return new Map(lineas.map((l) => [l.insumo_id, Number(l.cantidad_diaria)]));
+}
+
+/**
+ * Existencia, consumo y días que alcanza de cada insumo (lo usan también los avisos y el resumen). El consumo sale de la
+ * receta del mixer de hoy si el insumo va en ella, o del promedio de 14 (o 30) días: ver consumoEstimado.
+ */
 export async function estadoInsumos(tx: Tx, empresaId: string, hoy: string, conCosto: boolean) {
   const salida = [];
+  const receta = await recetaDeHoy(tx, empresaId, hoy);
   for (const i of await insumosDe(tx, empresaId)) {
     const movs = await movimientosInsumo(tx, empresaId, i.id);
     const existencia = existencias(movs, hoy);
-    const consumoDiario = consumoDiarioPromedio(movs, hoy);
-    const fila: Record<string, unknown> & { id: string; insumo: string; existencia: number; diasQueAlcanza: number | null; avisoDias: number } = {
-      id: i.id, insumo: i.nombre, unidad: i.unidad, existencia, consumoDiario, diasQueAlcanza: diasQueAlcanza(existencia, consumoDiario), avisoDias: i.aviso_dias,
+    const consumo = consumoEstimado(movs, hoy, receta.get(i.id) ?? null);
+    const consumoDiario = consumo.diario ?? 0;
+    const dias = diasQueAlcanza(existencia, consumoDiario);
+    const fila: Record<string, unknown> & { id: string; insumo: string; unidad: string; existencia: number; consumoDiario: number; fuente: string | null;
+      diasQueAlcanza: number | null; seAcaba: string | null; avisoDias: number } = {
+      id: i.id, insumo: i.nombre, unidad: i.unidad, existencia, consumoDiario, fuente: consumo.fuente,
+      promedio14: consumo.promedio14, promedio30: consumo.promedio30,
+      diasQueAlcanza: dias, seAcaba: dias === null ? null : sumarDias(hoy, dias), avisoDias: i.aviso_dias,
     };
     if (conCosto) {
       const compras = (await tx.query<{ cantidad: number; costo_unitario: number }>(
@@ -69,15 +90,16 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
   const dinero = veDinero(rol);
 
   agregar(server, ctx, 'existencias_insumos', {
-    description: 'Cuánto hay de cada insumo (pacas, coquito, concentrado, miel...), cuánto se gasta por día (promedio de 14 días) y para cuántos días alcanza'
+    description: 'Cuánto hay de cada insumo (pacas, coquito, concentrado, miel...), cuánto se gasta por día y para cuántos días alcanza, con el día en que se acaba. '
+      + 'El gasto sale de la receta del mixer vigente si el insumo va en ella (más lo que sale aparte); si no, del promedio de 14 días, o de 30 si en 14 no salió nada'
       + (dinero ? ', con su costo promedio.' : '.'),
     inputSchema: { insumo: z.string().optional().describe('Para ver además las últimas entradas, salidas y ajustes de ese insumo (con su id)') },
     annotations: LECTURA,
   }, async (args: { insumo?: string }, tx) => {
     const insumos = await estadoInsumos(tx, empresaId, ctx.hoy(), dinero);
     const filas = insumos.map((i) => [
-      i.insumo, `${numero(i.existencia)} ${i.unidad}`, numero(i.consumoDiario as number),
-      i.diasQueAlcanza === null ? 'sin consumo' : `${i.diasQueAlcanza} días`,
+      i.insumo, `${numero(i.existencia)} ${i.unidad}`, i.fuente === null ? '—' : `${numero(i.consumoDiario)} (${i.fuente === 'receta' ? 'receta del mixer' : i.fuente})`,
+      i.diasQueAlcanza === null ? 'sin uso en 30 días' : `${i.diasQueAlcanza} días (hasta el ${fecha(i.seAcaba!)})`,
       ...(dinero ? [i.costoPromedio === null ? 'sin costo' : colones(i.costoPromedio as number)] : []),
     ]);
     const datos: Record<string, unknown> = { insumos: insumos.map(({ id: _id, avisoDias: _a, ...i }) => i) };
@@ -100,7 +122,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
         ...(dinero ? [m.tipo === 'entrada' ? ('costoUnitario' in m && m.costoUnitario !== null ? colones(m.costoUnitario as number) : 'sin costo') : null] : [])]));
     }
     return {
-      texto: tabla(['Insumo', 'Existencia', 'Consumo diario', 'Alcanza', ...(dinero ? ['Costo promedio'] : [])], filas) + detalle,
+      texto: tabla(['Insumo', 'Existencia', 'Gasto por día', 'Alcanza', ...(dinero ? ['Costo promedio'] : [])], filas) + detalle,
       datos,
     };
   });

@@ -9,6 +9,8 @@ import { regionDe } from '../herramientas/ganado.js';
 import { estadoInsumos } from '../herramientas/insumos.js';
 import type { Tx } from '../tipos.js';
 import { cargarAnimales, cargarMovimientos, type AnimalCargado } from './cargar.js';
+import { costoCabezaDiaEstabulado } from './estabulado.js';
+import { avisosVentaDeEmpresa } from './pronosticos.js';
 import { retirosDeEmpresa } from './retiro.js';
 import { estadoPlanesDeEmpresa, hallazgosAbiertos, sinPesar } from './salud.js';
 
@@ -53,16 +55,7 @@ export async function avisosDeEmpresa(tx: Tx, empresaId: string, hoy: string, co
   const estabulado = new Set((await tx.query<{ id: string }>(
     `select id from zonas where empresa_id = $1 and tipo = 'estabulado'`, [empresaId])).rows.map((z) => z.id));
   const adentro = enFinca.filter((a) => a.zonaId !== null && estabulado.has(a.zonaId));
-  let costoCabezaDia: number | null = null;
-  if (conDinero && adentro.length) {
-    const desde = new Date(Date.parse(`${hoy}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10);
-    const c = (await tx.query<{ total: number; cabezas: number }>(
-      `select coalesce((select sum(c.monto) from costos_animal c join mezclas m on m.id = c.mezcla_id
-                         where m.empresa_id = $1 and m.fecha between $2 and $3), 0) as total,
-              coalesce((select sum(cabezas) from mezclas where empresa_id = $1 and not anulada and fecha between $2 and $3), 0) as cabezas`,
-      [empresaId, desde, hoy])).rows[0];
-    costoCabezaDia = c.cabezas > 0 ? redondear2(c.total / c.cabezas) : null;
-  }
+  const costoCabezaDia = conDinero && adentro.length ? await costoCabezaDiaEstabulado(tx, empresaId, hoy) : null;
   const objetivo = (i: number) => (epoca(region, hoy) === 'seca' ? potreros[i].descanso_seca_dias : potreros[i].descanso_lluviosa_dias);
   const potrerosListos = potreros.filter((_, i) => estados[i].diasDescanso !== null && estados[i].diasDescanso! >= objetivo(i)).map((z) => z.nombre);
   const extra = sugerencias({
@@ -85,13 +78,15 @@ export async function avisosDeEmpresa(tx: Tx, empresaId: string, hoy: string, co
   const saleDeRetiro = avisosSaleDeRetiro(enFinca.map((a) => ({ id: a.id, arete: a.arete, retiro: retiroDe(retiro, a.id) })), hoy);
   for (const a of saleDeRetiro) episodios.set(`sale_de_retiro:${a.refId}`, a.refId);
   const loteEnRetiro = conDinero ? avisosLoteEnRetiro(await lotesForzados(tx, empresaId, retiro)) : [];
+  // Animales que llegan al peso de venta (si la finca lo configuró): uno por zona, una vez por semana.
+  const venta = await avisosVentaDeEmpresa(tx, empresaId, hoy);
   const campo = avisosCampo({
     animales: enFinca.map((a) => ({ id: a.id, arete: a.arete, diasEnFinca: a.diasEnFinca, kgDiaTotal: a.ganancia.kgDiaTotal, gananciaUltimaKg: a.ganancia.gananciaUltimaKg, pesoActualKg: a.pesoActualKg })),
     sinPesar: await sinPesar(tx, empresaId, hoy, DIAS_SIN_PESAR),
     planes: await estadoPlanesDeEmpresa(tx, empresaId, hoy),
     hallazgos: await hallazgosAbiertos(tx, empresaId),
   });
-  return { avisos: avisosPara([...calcularAvisos(entrada, hoy), ...campo, ...saleDeRetiro, ...loteEnRetiro, ...extra], conDinero), episodios };
+  return { avisos: avisosPara([...calcularAvisos(entrada, hoy), ...campo, ...saleDeRetiro, ...loteEnRetiro, ...venta, ...extra], conDinero), episodios };
 }
 
 /** Lotes que siguen en subasta y que el dueño mandó con animales en retiro, con el estado de retiro de hoy de esos animales. */

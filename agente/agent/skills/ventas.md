@@ -1,6 +1,8 @@
 ---
-description: Vender un lote en subasta, precio mínimo, documentos (CD e IV) y liquidación.
+description: Cuándo llegan al peso de venta, vender un lote en subasta, precio mínimo, documentos (CD e IV) y liquidación.
 ---
+- Para saber cuándo armar el lote, `pronostico_venta`: quiénes ya están en el peso de venta y quiénes llegan pronto, por zona. El peso de venta se guarda con `configurar_peso_venta` (uno para la finca y, si un tipo se vende a otro peso, uno para ese tipo). Si no hay, pregúntelo.
+
 1. Antes de vender, `rentabilidad` dice cuánto vale cada animal y cuánto se gana; el precio mínimo para no perder sale de la compra, los costos, el flete y la comisión.
 2. Antes de armar el lote, `animales_en_retiro` con la fecha de la venta: un animal en tiempo de retiro de un medicamento (o con un producto sin dato de retiro) no se vende. Dígalo claro y sáquelo del lote. Solo el dueño puede venderlo igual: si él lo pide, pídale el motivo y mándelo en `motivoRetiro` con sus palabras, sin resumirlo ni inventarlo. Queda anotado. A nadie más le ofrezca esa salida.
 3. `crear_lote_venta` saca los animales de la finca y estima la liquidación. Avisa cuáles van por debajo de su precio mínimo y a cuáles les falta condición (CD) o ivermectina (IV). También arma un texto para mandar por WhatsApp al comprador o al camionero.
