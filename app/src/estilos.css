@@ -405,7 +405,7 @@ td { font-variant-numeric: tabular-nums; }
 /* Escribir */
 .chat-escribir {
   display: flex; flex-direction: column; gap: 0.5rem;
-  padding: 0.5rem 12px calc(0.75rem + env(safe-area-inset-bottom));
+  padding: 0.5rem 12px 0.6rem;
   background: linear-gradient(to bottom, transparent, var(--fondo) 30%);
 }
 .fila-escribir {
@@ -483,45 +483,10 @@ td { font-variant-numeric: tabular-nums; }
 }
 .documento-chip strong { color: var(--pasto); margin-left: 0.25rem; }
 
-/* ── Menú ── */
-.capa-menu {
-  position: fixed; inset: 0; z-index: 40;
-  background: rgb(10 20 14 / 0.4);
-  display: flex; align-items: flex-end; justify-content: center;
-  animation: oscurecer 160ms ease-out;
-}
-.hoja-menu {
-  width: min(100%, 480px);
-  background: var(--papel);
-  border-radius: 24px 24px 0 0;
-  padding: 0.75rem 12px calc(1rem + env(safe-area-inset-bottom));
-  display: flex; flex-direction: column; gap: 2px;
-  box-shadow: 0 -8px 30px rgb(0 0 0 / 0.15);
-  animation: subir 200ms ease-out;
-}
-.hoja-cabeza { display: flex; justify-content: space-between; align-items: center; padding: 0 0 0.5rem 0.6rem; }
-.hoja-cabeza strong { font-family: var(--letra-titulo); font-size: 1.15rem; }
-.opcion-menu {
-  font: inherit; display: flex; align-items: center; gap: 0.85rem;
-  width: 100%; text-align: left; cursor: pointer;
-  background: none; border: 0; border-radius: 12px;
-  padding: 0.8rem 0.6rem; min-height: 52px; color: var(--tinta);
-}
-.opcion-menu .icono { color: var(--pasto); }
-.opcion-menu.salir { color: var(--rojo); }
-.opcion-menu.salir .icono { color: var(--rojo); }
-.hoja-menu .consumo { margin: 0.4rem 0.6rem; padding: 0.7rem 0.8rem; border-radius: 12px; }
-@keyframes subir { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
-@keyframes oscurecer { from { opacity: 0; } to { opacity: 1; } }
-@media (min-width: 700px) {
-  .capa-menu { align-items: flex-start; justify-content: flex-end; padding: 64px 16px 0; background: rgb(10 20 14 / 0.15); }
-  .hoja-menu { width: 320px; border-radius: 20px; box-shadow: var(--sombra); }
-}
-
 /* ── Avisos y consumo ── */
 .avisos { position: relative; }
 .campana {
-  position: relative; display: grid; place-items: center; width: 44px; height: 44px;
+  font: inherit; position: relative; display: grid; place-items: center; width: 44px; height: 44px;
   border: 0; background: none; color: var(--tinta); cursor: pointer; border-radius: 12px;
 }
 .contador {
@@ -529,23 +494,6 @@ td { font-variant-numeric: tabular-nums; }
   border-radius: 9px; background: var(--sabana); color: #2A1D04; font-size: 0.74rem; font-weight: 700;
   display: grid; place-items: center; box-shadow: 0 0 0 2px var(--fondo);
 }
-/* En el teléfono, a lo ancho con un margen igual a cada lado (colgado de la campana se salía por la izquierda).
-   La cabecera tiene backdrop-filter, que vuelve al fixed relativo a ella; como ocupa todo el ancho desde arriba, da igual. */
-.panel-avisos {
-  position: fixed; top: calc(58px + env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 10; max-height: 60vh; overflow-y: auto;
-  background: var(--papel); border: 1px solid var(--linea); border-radius: 18px; padding: 0.5rem 0.9rem;
-  box-shadow: var(--sombra);
-}
-@media (min-width: 700px) {
-  .panel-avisos { position: absolute; top: 50px; left: auto; right: -52px; width: 360px; }
-}
-.panel-avisos ul { list-style: none; margin: 0; padding: 0; }
-.panel-avisos li { padding: 0.65rem 0; border-bottom: 1px solid var(--linea); }
-.panel-avisos li:last-child { border-bottom: 0; }
-.panel-avisos li p { margin: 0 0 0.15rem; }
-.panel-avisos li.sin-leer p { font-weight: 700; }
-.panel-avisos time { font-size: 0.85rem; }
-
 .consumo { padding: 0.5rem 16px; font-size: 0.92rem; background: var(--brote); color: var(--tinta); }
 .consumo p { margin: 0; }
 .consumo.aviso { background: var(--sabana-suave); color: var(--ambar); font-weight: 700; }
@@ -556,11 +504,91 @@ td { font-variant-numeric: tabular-nums; }
 .consumo.aviso .barra-consumo span { background: var(--sabana); }
 .consumo.tope .barra-consumo span { background: var(--rojo); }
 
+/* ── Barra de pestañas (abajo, al alcance del pulgar) ── */
+.chat { --alto-pestanas: calc(50px + env(safe-area-inset-bottom)); }
+.pestanas-app {
+  display: flex; justify-content: space-around; align-items: flex-start; flex: none;
+  height: var(--alto-pestanas); padding: 4px 4px env(safe-area-inset-bottom);
+  background: color-mix(in srgb, var(--papel) 82%, transparent);
+  backdrop-filter: blur(20px) saturate(1.8); -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  border-top: 0.5px solid var(--linea);
+  position: relative; z-index: 35;
+}
+.pestanas-app > .pestana, .pestanas-app > .avisos { flex: 1; display: flex; justify-content: center; }
+.pestana {
+  font: inherit; flex: 1; min-height: 46px; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  background: none; border: 0; color: var(--suave); cursor: pointer; padding: 2px 0 0;
+}
+.pestana[aria-current='page'] { color: var(--pasto); }
+.pestana-icono { position: relative; display: grid; place-items: center; height: 28px; }
+.pestana-nombre { font-size: 0.625rem; font-weight: 500; letter-spacing: 0.01em; }
+.pestana .contador { top: -4px; right: -12px; background: var(--rojo); color: #fff; box-shadow: none; }
+.pestana:active { opacity: 0.6; }
+/* Manga, Documentos y Conversaciones se abren encima del chat, sin tapar la barra de pestañas. */
+.chat .capa-catalogo { bottom: var(--alto-pestanas); }
+
+/* ── Hojas de iOS (menú, avisos) ── */
+.capa-hoja {
+  position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / 0.4);
+  display: flex; align-items: flex-end; justify-content: center; animation: oscurecer 200ms ease-out;
+}
+.hoja {
+  width: min(100%, 560px); max-height: calc(100dvh - 48px - env(safe-area-inset-top));
+  background: var(--fondo); border-radius: 12px 12px 0 0;
+  display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: 0 -8px 30px rgb(0 0 0 / 0.18);
+  transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1);
+  animation: subir 350ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.hoja-arrastre { touch-action: none; padding-top: 5px; }
+.agarradera { display: block; width: 36px; height: 5px; border-radius: 3px; background: var(--linea); margin: 0 auto; }
+.hoja-cabeza { position: relative; display: flex; justify-content: center; align-items: center; min-height: 44px; padding: 0 72px; }
+.hoja-cabeza strong { font-weight: 600; font-size: 1.0625rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hoja-listo {
+  position: absolute; right: 8px; top: 0; min-height: 44px; padding: 0 8px;
+  font: inherit; font-weight: 600; color: var(--pasto); background: none; border: 0; cursor: pointer;
+}
+.hoja-listo:active { opacity: 0.6; }
+.hoja-cuerpo { overflow-y: auto; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 20px; }
+.hoja-cuerpo .consumo { border-radius: 12px; padding: 0.7rem 0.9rem; }
+@keyframes subir { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes oscurecer { from { opacity: 0; } to { opacity: 1; } }
+
+/* Listas agrupadas de iOS: filas de 44 pt con separadores finos. */
+.grupo { background: var(--papel); border-radius: 12px; overflow: hidden; list-style: none; margin: 0; padding: 0; }
+.grupo > * + * { box-shadow: inset 0 0.5px 0 var(--linea); }
+.pie-grupo { margin: -12px 16px 0; font-size: 0.8125rem; }
+.opcion-menu {
+  font: inherit; display: flex; align-items: center; gap: 0.85rem;
+  width: 100%; text-align: left; cursor: pointer;
+  background: none; border: 0; border-radius: 0;
+  padding: 0.6rem 1rem; min-height: 48px; color: var(--tinta);
+}
+.opcion-menu .icono { color: var(--pasto); }
+.opcion-menu.salir, .opcion-menu.salir .icono { color: var(--rojo); }
+.lista-avisos li + li { box-shadow: inset 16px 0.5px 0 var(--papel), inset 0 0.5px 0 var(--linea); }
+.fila-aviso {
+  font: inherit; width: 100%; display: flex; align-items: center; gap: 0.75rem; text-align: left;
+  padding: 0.7rem 0.9rem 0.7rem 0.75rem; min-height: 56px; background: none; border: 0; color: var(--tinta); cursor: pointer;
+}
+button.fila-aviso:active { background: var(--relleno); }
+.fila-aviso > .icono { color: var(--suave); opacity: 0.6; }
+.punto-aviso { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--pasto); }
+.punto-aviso.leido { background: transparent; }
+.texto-aviso { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sin-leer .texto-aviso > span { font-weight: 600; }
+.texto-aviso time { font-size: 0.8125rem; }
+
+/* Íconos de las filas: cuadritos de color, como en Ajustes. */
+.icono-doc { grid-row: span 2; align-self: center; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; color: #fff; background: var(--suave); font-size: 1rem; }
+.icono-doc.verde { background: #34C759; } .icono-doc.azul { background: #007AFF; } .icono-doc.rojo { background: #FF3B30; } .icono-doc.naranja { background: #FF9500; }
+
 /* ── Catálogo y conversaciones ── */
-.capa-catalogo { position: fixed; inset: 0; z-index: 30; background: var(--fondo); overflow-y: auto; animation: oscurecer 140ms ease-out; }
+.capa-catalogo { position: fixed; inset: 0 0 auto 0; bottom: 0; z-index: 30; background: var(--fondo); overflow-y: auto; animation: oscurecer 140ms ease-out; }
 .catalogo { max-width: 780px; margin: 0 auto; padding: calc(0.75rem + env(safe-area-inset-top)) 16px 2rem; display: flex; flex-direction: column; gap: 0.75rem; }
 .catalogo-cabeza { display: flex; justify-content: space-between; align-items: center; }
-.catalogo-cabeza h2 { margin: 0; font-size: 1.4rem; }
+.catalogo-cabeza h2 { margin: 0; font-size: 2.125rem; font-weight: 700; letter-spacing: 0.01em; }
+.catalogo-cabeza .enlace { align-self: center; font-weight: 400; }
 .pestanas { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid var(--linea); }
 .pestanas button { font: inherit; background: none; border: 0; padding: 0.6rem 0.85rem; min-height: 44px; cursor: pointer; color: var(--suave); border-bottom: 3px solid transparent; white-space: nowrap; }
 .pestanas button.activa { color: var(--pasto); border-bottom-color: var(--pasto); font-weight: 700; }
@@ -573,7 +601,6 @@ td { font-variant-numeric: tabular-nums; }
   background: var(--papel); border: 0; border-radius: 12px;
   padding: 0.7rem 0.9rem; min-height: 60px; cursor: pointer; color: var(--tinta);
 }
-.icono-doc { grid-row: span 2; font-size: 1.4rem; align-self: center; }
 .nombre-doc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .meta-doc { font-size: 0.88rem; }
 .cuadricula { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 0.45rem; }

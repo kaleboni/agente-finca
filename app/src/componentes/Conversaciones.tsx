@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { listaConversaciones, quitarConversacion, type Conversacion } from '../conversaciones.js';
 import { fechaCorta } from './Catalogo.js';
+import { Icono } from './Iconos.js';
 
 /** Las conversaciones de esta persona en esta finca: elegir una la retoma. */
 export function Conversaciones({ usuarioId, empresaId, actual, onElegir, onNueva, onCerrar }: {
@@ -19,7 +20,7 @@ export function Conversaciones({ usuarioId, empresaId, actual, onElegir, onNueva
         {lista.map((c) => (
           <li key={c.id} className="fila-conversacion">
             <button type="button" className="fila-doc" onClick={() => onElegir(c)} aria-current={c.id === actual ? 'true' : undefined}>
-              <span className="icono-doc" aria-hidden="true">💬</span>
+              <span className="icono-doc verde" aria-hidden="true"><Icono nombre="charla" tam={18} /></span>
               <span className="nombre-doc">{c.titulo}</span>
               <span className="suave meta-doc">{fechaCorta(c.actualizada)}{c.id === actual ? ' · abierta' : ''}</span>
             </button>

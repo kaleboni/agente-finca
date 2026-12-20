@@ -42,6 +42,27 @@ describe('avisos', () => {
       expect(posts.sort()).toEqual(['/api/notificaciones/n1/leida', '/api/notificaciones/n2/leida']);
     });
   });
+
+  it('como pestaña: la hoja se cierra con Listo y tocar un aviso lo pregunta en el chat', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/notificaciones') return json(200, { notificaciones: [
+        { id: 'n1', tipo: 'pesa', texto: 'Toca pesar el Estabulado.', creadoEn: '2026-11-24T12:00:00Z', leida: false },
+      ] });
+      if (init?.method === 'POST') return json(204);
+      return json(404, { error: 'no' });
+    }));
+    const onPreguntar = vi.fn();
+    render(<Avisos empresaId="e-1" comoPestana onPreguntar={onPreguntar} />);
+    const pestana = await screen.findByRole('button', { name: /Avisos: 1 sin leer/ });
+    await userEvent.click(pestana);
+    expect(screen.getByRole('dialog', { name: 'Avisos' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Listo' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.click(pestana);
+    await userEvent.click(screen.getByRole('button', { name: /Toca pesar el Estabulado/ }));
+    expect(onPreguntar).toHaveBeenCalledWith('Toca pesar el Estabulado.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });
 
 describe('consumo de IA', () => {
