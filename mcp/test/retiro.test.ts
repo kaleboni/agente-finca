@@ -180,14 +180,15 @@ describe('retiro en la finca', () => {
     expect((await llamar('dueno', 'eliminar_registro', { tabla: 'tratamientos', id })).error).toBe(false);
   });
 
-  it('lo que ya salió de retiro es historia: el administrador lo corrige, y borrar un animal entero sigue funcionando', async () => {
+  it('lo que ya salió de retiro es historia: el administrador lo corrige; un animal en retiro solo lo borra el dueño', async () => {
     await llamar('admin', 'registrar_tratamiento', { fecha: '2026-10-05', aplicaciones: [{ aretes: ['5560'], productos: [{ producto: 'Ivermectina', retiroDias: 35 }] }] });
     await llamar('admin', 'registrar_tratamiento', { fecha: '2026-12-10', aplicaciones: [{ aretes: ['5561'], productos: [{ producto: 'Ivermectina' }] }] });
     const viejo = (await filas<{ id: string }>(`select t.id from tratamientos t join animales a on a.id = t.animal_id where a.arete = '5560'`))[0].id;
     expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id: viejo, cambios: { fecha: '2026-10-03' } })).error).toBe(false);
     expect((await llamar('admin', 'eliminar_registro', { tabla: 'tratamientos', id: viejo })).error).toBe(false);
     const animal = (await filas<{ id: string }>(`select id from animales where arete = '5561'`))[0].id;
-    expect((await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: animal })).error).toBe(false);
+    expect((await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: animal })).texto).toMatch(/5561 está en tiempo de retiro: solo el dueño lo puede borrar/);
+    expect((await llamar('dueno', 'eliminar_registro', { tabla: 'animales', id: animal })).error).toBe(false);
     expect(await filas(`select 1 from tratamientos`)).toHaveLength(0);
   });
 
@@ -210,7 +211,8 @@ describe('retiro en la finca', () => {
     await llamar('admin', 'configurar_medicamento', { producto: 'Ivermectina', retiroDias: 35 });
     const id = (await filas<{ id: string }>(`select id from tratamientos`))[0].id;
     expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { producto: 'IVERMECTINA' } })).error).toBe(false);
-    expect(await filas(`select producto, retiro_dias from tratamientos`)).toEqual([{ producto: 'IVERMECTINA', retiro_dias: 14 }]);
+    // Subir a 35 lo volvió a poner en retiro (25/11 + 35 = 30/12); corregir la forma de escribir no le cambia los días.
+    expect(await filas(`select producto, retiro_dias from tratamientos`)).toEqual([{ producto: 'IVERMECTINA', retiro_dias: 35 }]);
   });
 
   it('un producto sin dato también detiene la venta hasta saber los días', async () => {
