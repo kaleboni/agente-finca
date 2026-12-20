@@ -31,8 +31,9 @@ export async function retirosDeEmpresa(tx: Tx, empresaId: string, fecha: string,
 }
 
 /**
- * Anota o corrige los días de retiro de un producto. Los tratamientos de ese producto sin dato, y los que todavía
- * tienen al animal en retiro hoy, pasan a esos días; los que ya salieron de retiro quedan como estaban (historia).
+ * Anota o corrige los días de retiro de un producto. Pasan a esos días los tratamientos de ese producto sin dato, los que
+ * todavía tienen al animal en retiro hoy y los que con los días nuevos lo volverían a tener (si se anotaron 14 y la etiqueta
+ * dice 35, el animal vuelve a quedar en retiro). Los que ni con los días nuevos lo tendrían quedan como estaban (historia).
  * Devuelve cuántos tratamientos cambiaron y los días de antes (null si el producto era nuevo).
  * Bajar los días adelanta el día en que se puede vender: como vender en retiro, eso solo lo hace el dueño (la base también lo frena).
  */
@@ -53,7 +54,7 @@ export async function guardarMedicamento(tx: Tx, empresaId: string, producto: st
   }
   const afectados = (await tx.query<{ id: string; producto: string; retiro_dias: number | null }>(
     `select id, producto, retiro_dias from tratamientos
-      where empresa_id = $1 and (retiro_dias is null or libre_desde > $2)`, [empresaId, hoy])).rows
+      where empresa_id = $1 and (retiro_dias is null or libre_desde > $2 or fecha + $3::int > $2)`, [empresaId, hoy, retiroDias])).rows
     .filter((t) => normalizarTexto(t.producto) === clave && t.retiro_dias !== retiroDias)
     .map((t) => t.id);
   if (afectados.length) {
