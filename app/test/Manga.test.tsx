@@ -137,6 +137,48 @@ describe('manga', () => {
     expect(await cola.pendientes()).toEqual([]);
   });
 
+  it('lo anotado queda en el teléfono: al volver a abrir la manga se sigue donde quedó', async () => {
+    guardarZona(ZONA, { usuarioId: 'u-1', empresaId: 'e-1' });
+    sinRed();
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await anotar(u, '101', '324');
+    await u.click(screen.getByRole('button', { name: 'Anotar' }));
+    cleanup();
+    abrir();
+    expect(await screen.findByText(/Seguimos con la pesa de Bajo 1 que quedó sin terminar \(1 animal\)/)).toBeTruthy();
+    expect(screen.getByText('1 de 2')).toBeTruthy();
+    expect(screen.getByText('101: 324 kg')).toBeTruthy();
+  });
+
+  it('el arete de SENASA se acepta con espacios o con sus últimos 4 dígitos; también tocándolo', async () => {
+    guardarZona({ ...ZONA, animales: [...ZONA.animales, { id: 'a4', arete: '00-158-9413', tipo: 'Toro', ultimoPesoKg: 400, ultimaFecha: '2026-11-05' }] }, { usuarioId: 'u-1', empresaId: 'e-1' });
+    sinRed();
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await anotar(u, '00 158 9413', '410');
+    expect(screen.getByText('+10 kg en 20 días')).toBeTruthy();
+    await anotar(u, '9413', '');
+    expect(screen.getByText('+10 kg en 20 días')).toBeTruthy();
+    await u.clear(screen.getByLabelText('Arete'));
+    await u.click(screen.getByRole('button', { name: 'Pesar 102' }));
+    expect((screen.getByLabelText('Arete') as HTMLInputElement).value).toBe('102');
+  });
+
+  it('un peso muy distinto del último se puede anotar, pero primero lo avisa', async () => {
+    guardarZona(ZONA, { usuarioId: 'u-1', empresaId: 'e-1' });
+    sinRed();
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await anotar(u, '101', '30');
+    expect(screen.getByRole('note').textContent).toContain('90 % menos que la última pesa');
+    await u.click(screen.getByRole('button', { name: 'Anotar igual' }));
+    expect(screen.getByText('1 de 2')).toBeTruthy();
+  });
+
   it('aretes con letras (210-B): el campo acepta texto', async () => {
     guardarZona({ ...ZONA, animales: [...ZONA.animales, { id: 'a3', arete: '210-B', tipo: 'Vaca', ultimoPesoKg: 351, ultimaFecha: '2026-11-15' }] }, { usuarioId: 'u-1', empresaId: 'e-1' });
     sinRed();

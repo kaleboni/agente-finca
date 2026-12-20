@@ -3,6 +3,7 @@ import { api, ErrorSesion } from '../api.js';
 import { esPesa, guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type Cola, type LineaPesa, type ZonaManga } from '../manga/cola.js';
 import { fmt, mandarPesa, textoMandada, type PesaMandada } from '../manga/enviar.js';
 import { ErrorSinConexion, tokenVigente } from '../sesion.js';
+import { Icono } from './Iconos.js';
 
 type ZonaLista = { id: string; nombre: string; cabezas: number };
 
@@ -12,6 +13,36 @@ const nuevaClave = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${
 /** Sin señal de verdad (no llegó al servidor), a diferencia de un error que el servidor sí contestó. */
 const esSinSenal = (e: unknown) => e instanceof TypeError || e instanceof ErrorSinConexion;
 const TECLAS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0'];
+
+/**
+ * El arete para comparar, con la misma regla del servidor (normalizarArete en mcp/src/herramientas/comun.ts):
+ * el de SENASA (9 dígitos) sin espacios, puntos ni guiones; cualquier otro, en mayúsculas.
+ */
+const claveArete = (s: string) => {
+  const d = s.replace(/[\s.\-–]/g, '');
+  return /^\d{9}$/.test(d) ? d : s.trim().replace(/\s+/g, ' ').toUpperCase();
+};
+const soloDigitos = (s: string) => s.replace(/\D/g, '');
+
+/** Lo anotado y sin terminar: queda en el teléfono aunque se cierre la app o se vaya la señal. */
+interface Borrador { zonaId: string; fecha: string; lineas: LineaPesa[] }
+const claveBorrador = (usuarioId: string, empresaId: string) => `manga-borrador:${empresaId}:${usuarioId}`;
+function leerBorrador(usuarioId: string, empresaId: string): Borrador | null {
+  try {
+    const t = localStorage.getItem(claveBorrador(usuarioId, empresaId));
+    return t ? (JSON.parse(t) as Borrador) : null;
+  } catch {
+    return null;
+  }
+}
+function guardarBorrador(usuarioId: string, empresaId: string, b: Borrador | null): void {
+  try {
+    if (b && b.lineas.length) localStorage.setItem(claveBorrador(usuarioId, empresaId), JSON.stringify(b));
+    else localStorage.removeItem(claveBorrador(usuarioId, empresaId));
+  } catch { /* sin almacenamiento */ }
+}
+/** Cambio contra la última pesa que pide revisar antes de anotar. */
+const CAMBIO_RARO = 0.2;
 
 /**
  * Modo manga: pesar uno por uno con teclado grande, sin gastar IA y sin señal. La lista de la zona se baja cuando
@@ -28,6 +59,25 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
   const [arete, setArete] = useState('');
   const [kilos, setKilos] = useState('');
   const [guardando, setGuardando] = useState(false);
+  const [fecha, setFecha] = useState(hoy);
+  const [retomada, setRetomada] = useState('');
+  const [bajando, setBajando] = useState('');
+
+  // Cada pesa anotada queda en el teléfono hasta Terminar.
+  useEffect(() => {
+    if (zona) guardarBorrador(usuarioId, empresaId, { zonaId: zona.zona.id, fecha, lineas });
+  }, [usuarioId, empresaId, zona, fecha, lineas]);
+
+  // Si quedó una pesa sin terminar en una zona guardada en el teléfono, se sigue ahí.
+  useEffect(() => {
+    const b = leerBorrador(usuarioId, empresaId);
+    const z = b && zonaGuardada(b.zonaId, { usuarioId, empresaId });
+    if (!b || !z) return;
+    setZona(z);
+    setLineas(b.lineas);
+    setFecha(b.fecha);
+    setRetomada(`Seguimos con la pesa de ${z.zona.nombre} que quedó sin terminar (${b.lineas.length} ${b.lineas.length === 1 ? 'animal' : 'animales'}).`);
+  }, [usuarioId, empresaId]);
 
   useEffect(() => {
     let vivo = true;
@@ -50,6 +100,25 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     return () => { vivo = false; };
   }, [usuarioId, empresaId]);
 
+  /** Baja la lista de todas las zonas al teléfono, para pesar después sin señal. */
+  async function prepararTodas() {
+    if (!zonas?.length) return;
+    setBajando('Bajando las zonas…');
+    let listas = 0;
+    for (const z of zonas) {
+      try {
+        const r = await api<Omit<ZonaManga, 'bajada'>>(`/manga/zona/${z.id}`, { token: await tokenVigente(), empresaId });
+        guardarZona({ ...r, bajada: hoy }, { usuarioId, empresaId });
+        listas++;
+      } catch {
+        // la que falle se baja al abrirla
+      }
+    }
+    setBajando(listas === zonas.length
+      ? `Listo: las ${listas} zonas quedan en el teléfono para pesar sin señal.`
+      : `Se bajaron ${listas} de ${zonas.length} zonas. Las demás se bajan al abrirlas con señal.`);
+  }
+
   async function elegir(id: string) {
     setError('');
     try {
@@ -68,13 +137,30 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     }
   }
 
-  const animal = useMemo(() => zona?.animales.find((a) => a.arete.trim().toUpperCase() === arete.trim().toUpperCase()) ?? null, [zona, arete]);
+  // El arete como lo escriban: completo, con o sin guiones, o los últimos 4 dígitos o más si solo un animal termina así.
+  const animal = useMemo(() => {
+    if (!zona || !arete.trim()) return null;
+    const exacto = zona.animales.find((a) => claveArete(a.arete) === claveArete(arete));
+    if (exacto) return exacto;
+    const final = soloDigitos(arete);
+    if (final.length < 4 || final.length !== arete.replace(/[\s.\-–]/g, '').length) return null;
+    const terminan = zona.animales.filter((a) => soloDigitos(a.arete).endsWith(final));
+    return terminan.length === 1 ? terminan[0] : null;
+  }, [zona, arete]);
   const peso = Number(kilos.replace(',', '.'));
-  const repetido = animal ? lineas.some((l) => l.arete.toUpperCase() === animal.arete.toUpperCase()) : false;
+  const repetido = animal ? lineas.some((l) => l.arete === animal.arete) : false;
   const kilosMal = peso >= 3000 ? `Revise los kilos: ${kilos} kg es demasiado.` : '';
   const problema = (!arete.trim() ? '' : !animal ? `${arete.trim()} no está en esta zona` : repetido ? `${animal.arete} ya se pesó` : '') || kilosMal;
   const puedeAnotar = Boolean(animal) && !repetido && peso > 0 && peso < 3000;
   const diferencia = animal && peso > 0 ? peso - animal.ultimoPesoKg : null;
+  const diasDesde = animal ? dias(animal.ultimaFecha, fecha) : 0;
+  // Se puede anotar igual, pero primero se ve: un animal pesado hoy o un peso muy distinto del último.
+  const aviso = !puedeAnotar || !animal ? ''
+    : animal.ultimaFecha === fecha ? `${animal.arete} ya tiene una pesa de hoy.`
+      : animal.ultimoPesoKg > 0 && Math.abs(diferencia ?? 0) / animal.ultimoPesoKg > CAMBIO_RARO
+        ? `Revise: ${fmt(peso)} kg es ${Math.round((Math.abs(diferencia ?? 0) / animal.ultimoPesoKg) * 100)} % ${(diferencia ?? 0) < 0 ? 'menos' : 'más'} que la última pesa (${fmt(animal.ultimoPesoKg)} kg).`
+        : '';
+  const pendientesDeZona = zona ? zona.animales.filter((a) => !lineas.some((l) => l.arete === a.arete)) : [];
 
   function anotar() {
     if (!animal || !puedeAnotar) return;
@@ -86,8 +172,10 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
   async function terminar() {
     if (!zona || !lineas.length || guardando) return;
     setGuardando(true);
-    const pesa = { clave: nuevaClave(), usuarioId, empresaId, zonaId: zona.zona.id, zonaNombre: zona.zona.nombre, fecha: hoy, lineas, creada: new Date().toISOString() };
+    const pesa = { clave: nuevaClave(), usuarioId, empresaId, zonaId: zona.zona.id, zonaNombre: zona.zona.nombre, fecha, lineas, creada: new Date().toISOString() };
     await cola.guardar(pesa);
+    // Ya está en la cola del teléfono: el borrador sobra.
+    guardarBorrador(usuarioId, empresaId, null);
     let mandada: PesaMandada | null = null;
     // Solo la pesa recién hecha: las demás pendientes las manda el chat, cada una con la sesión de quien la hizo.
     await sincronizar(cola, async (p) => { if (esPesa(p)) mandada = await mandarPesa(p); }, (p) => p.clave === pesa.clave).catch(() => undefined);
@@ -102,47 +190,69 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     <div className="capa-catalogo" role="dialog" aria-label="Manga">
       <div className="catalogo manga">
         <div className="catalogo-cabeza">
-          <h2>⚖️ Manga{zona ? ` · ${zona.zona.nombre}` : ''}</h2>
+          <h2>Manga</h2>
           <button type="button" className="enlace" onClick={onCerrar}>Cerrar</button>
         </div>
+        {zona && <p className="suave manga-sub">{zona.zona.nombre}{lineas.length > 0 ? ' · si cierra, lo anotado queda guardado en el teléfono' : ''}</p>}
         {sinSenal && <p className="aviso-senal">Sin señal: se guarda en el teléfono y se manda solo cuando vuelva.</p>}
+        {retomada && <p className="aviso-senal" role="status">{retomada}</p>}
         {error && <p role="alert" className="error">{error}</p>}
 
         {!zona && (
           zonas === null ? <p className="suave">Buscando las zonas…</p>
             : zonas.length === 0 ? (error ? null : <p className="vacio suave">{sinSenal ? 'Sin señal y no hay zonas bajadas. Abra la manga una vez con señal.' : 'No hay animales en ninguna zona.'}</p>)
               : (
-                <ul className="lista-docs">
-                  {zonas.map((z) => (
-                    <li key={z.id}><button type="button" className="fila-doc" onClick={() => void elegir(z.id)}>
-                      <span className="icono-doc">🐄</span><span className="nombre-doc">{z.nombre}</span><span className="meta-doc suave">{z.cabezas} animales</span>
-                    </button></li>
-                  ))}
-                </ul>
+                <>
+                  <ul className="lista-docs">
+                    {zonas.map((z) => (
+                      <li key={z.id}><button type="button" className="fila-doc" onClick={() => void elegir(z.id)}>
+                        <span className="icono-doc naranja" aria-hidden="true"><Icono nombre="vaca" tam={18} /></span><span className="nombre-doc">{z.nombre}</span><span className="meta-doc suave">{z.cabezas} animales</span>
+                      </button></li>
+                    ))}
+                  </ul>
+                  {!sinSenal && (
+                    <button type="button" className="boton secundario" disabled={bajando === 'Bajando las zonas…'} onClick={() => void prepararTodas()}>Bajar todas para pesar sin señal</button>
+                  )}
+                  {bajando && <p className="suave" role="status">{bajando}</p>}
+                </>
               )
         )}
 
         {zona && (
           <>
-            <p className="avance"><strong>{`${lineas.length} de ${zona.animales.length}`}</strong></p>
+            <div className="avance-manga">
+              <p className="avance"><strong>{`${lineas.length} de ${zona.animales.length}`}</strong></p>
+              <span className="barra-avance" aria-hidden="true"><span style={{ width: `${zona.animales.length ? (lineas.length / zona.animales.length) * 100 : 0}%` }} /></span>
+            </div>
+            {pendientesDeZona.length > 0 && (
+              <div className="aretes-pendientes" role="group" aria-label="Por pesar">
+                {pendientesDeZona.map((a) => (
+                  <button key={a.id} type="button" className={animal?.id === a.id ? 'arete-chip elegido' : 'arete-chip'} aria-label={`Pesar ${a.arete}`}
+                    aria-pressed={animal?.id === a.id} onClick={() => setArete(a.arete)}>{a.arete}</button>
+                ))}
+              </div>
+            )}
             <label className="campo-manga">Arete
-              <input aria-label="Arete" inputMode="text" autoCapitalize="characters" list="aretes-zona" value={arete} onChange={(e) => setArete(e.target.value)} autoComplete="off" />
+              <input aria-label="Arete" inputMode="text" autoCapitalize="characters" value={arete} onChange={(e) => setArete(e.target.value)} autoComplete="off"
+                placeholder="Toque uno de arriba o escríbalo" />
             </label>
-            <datalist id="aretes-zona">{zona.animales.filter((a) => !lineas.some((l) => l.arete === a.arete)).map((a) => <option key={a.id} value={a.arete}>{a.tipo}</option>)}</datalist>
             <output className="kilos" aria-label="Kilos">{kilos || '—'} kg</output>
             {problema ? <p className="error">{problema}</p>
               : diferencia !== null && animal && (
-                <p className="diferencia">{`${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg en ${dias(animal.ultimaFecha, hoy)} días`}</p>
+                <p className="diferencia">{diasDesde === 0
+                  ? `${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg desde la pesa de hoy`
+                  : `${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg en ${diasDesde} días`}</p>
               )}
+            {aviso && <p className="aviso-retiro" role="note"><Icono nombre="alerta" tam={18} /><span>{aviso}</span></p>}
             <div className="teclado">
               {TECLAS.map((t) => (
                 <button key={t} type="button" onClick={() => setKilos((k) => (t === ',' && k.includes(',') ? k : (k + t).slice(0, 7)))}>{t}</button>
               ))}
               <button type="button" aria-label="Borrar" onClick={() => setKilos((k) => k.slice(0, -1))}>⌫</button>
             </div>
-            <button type="button" className="boton" disabled={!puedeAnotar} onClick={anotar}>Anotar</button>
+            <button type="button" className="boton" disabled={!puedeAnotar} onClick={anotar}>{aviso ? 'Anotar igual' : 'Anotar'}</button>
             <div className="acciones-visor">
-              <button type="button" className="boton" disabled={!lineas.length} onClick={() => setLineas((ls) => ls.slice(0, -1))}>Deshacer el último</button>
+              <button type="button" className="boton secundario" disabled={!lineas.length} onClick={() => setLineas((ls) => ls.slice(0, -1))}>Deshacer el último</button>
               <button type="button" className="boton" disabled={!lineas.length || guardando} onClick={() => void terminar()}>Terminar</button>
             </div>
             {lineas.length > 0 && (
