@@ -96,6 +96,8 @@ export async function atenderDocumentos(ruta: string, req: IncomingMessage, res:
     const d = await comoUsuario(o.db, quien, (tx) => guardarDocumento(tx, almacen!, {
       empresaId: quien.empresaId, origen: 'subido', tipo, nombre, bytes, mime: tipoArchivo.mime, miniatura, dinero: false,
       conversacion: encabezado(req, 'x-conversacion') ?? null,
+      // Qué es la foto, por ejemplo la de una muerte anotada sin señal: se ve en el catálogo y se puede buscar.
+      nota: typeof fd.get('nota') === 'string' ? String(fd.get('nota')) : null,
     }));
     responder(res, 201, d);
     return true;

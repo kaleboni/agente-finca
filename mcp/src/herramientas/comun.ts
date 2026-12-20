@@ -19,7 +19,7 @@ export interface Salida {
 }
 
 /** Mensaje para el usuario según el error; null si es un error inesperado. */
-function mensaje(e: unknown): string | null {
+export function mensajeError(e: unknown): string | null {
   if (e instanceof ErrorFinca) return e.message;
   const codigo = (e as { code?: string } | null)?.code;
   if (codigo === '42501') return 'No tiene permiso para eso.';
@@ -45,6 +45,7 @@ export function agregar(
   if (!(nombre in PERMISOS)) throw new Error(`La herramienta ${nombre} no está en PERMISOS.`);
   // Las laborales no dependen solo del puesto: el administrador las recibe si el dueño le activó ve_planilla.
   if (LABORALES.has(nombre) ? !ctx.identidad.vePlanilla : !puede(ctx.identidad.rol, nombre)) return;
+  ctx.recolector?.set(nombre, { esquema: z.object(def.inputSchema), correr: fn });
   const manejar = async (args: unknown) => {
     try {
       const r = await comoUsuario(ctx.db, ctx.identidad, async (tx) => {
@@ -54,7 +55,7 @@ export function agregar(
       });
       return { content: [{ type: 'text' as const, text: r.texto }], structuredContent: r.datos };
     } catch (e) {
-      const m = mensaje(e);
+      const m = mensajeError(e);
       return {
         content: [{ type: 'text' as const, text: m ?? `No se pudo completar; no se guardó nada. (${(e as Error).message})` }],
         isError: true,

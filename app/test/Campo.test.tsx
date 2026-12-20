@@ -1,0 +1,138 @@
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { guardarDatosCampo, type DatosCampo } from '../src/campo/datos.js';
+import { Campo } from '../src/componentes/Campo.js';
+import { colaEnMemoria, type RegistroPendiente } from '../src/manga/cola.js';
+
+const AHORA = () => new Date('2026-12-02T12:40:00Z'); // 6:40 a. m. en Costa Rica
+const YO = { usuarioId: 'u-1', empresaId: 'e-1' };
+const DATOS: DatosCampo = {
+  zonas: [{ id: 'z1', nombre: 'Bajo 1' }, { id: 'z2', nombre: 'Centro' }],
+  medicamentos: [{ nombre: 'Ivermectina', retiroDias: 35 }],
+  animales: [{ arete: '5560', tipo: 'Toro', zonaId: 'z1' }, { arete: '5561', tipo: 'Toro', zonaId: 'z1' }],
+  bajada: '2026-12-01T20:00:00Z',
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem('finca.sesion', JSON.stringify({ token: 'tok', email: 'a@b.c', usuarioId: 'u-1' }));
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(DATOS), { status: 200 })));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const pintar = (extra: Partial<Parameters<typeof Campo>[0]> = {}) => {
+  const cola = colaEnMemoria();
+  const onGuardado = vi.fn();
+  const onCerrar = vi.fn();
+  render(<Campo {...YO} cola={cola} ahora={AHORA} onGuardado={onGuardado} onCerrar={onCerrar} {...extra} />);
+  return { cola: (extra.cola as ReturnType<typeof colaEnMemoria>) ?? cola, onGuardado, onCerrar };
+};
+
+describe('anotar en el campo', () => {
+  it('un movimiento: formulario, pantalla de confirmación y a la cola del teléfono con la hora en que pasó', async () => {
+    const { cola, onGuardado } = pintar();
+    await userEvent.click(screen.getByRole('button', { name: /Movimiento/ }));
+    await userEvent.type(screen.getByLabelText('Aretes'), '5560 5561');
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Centro' })).toBeTruthy());
+    await userEvent.selectOptions(screen.getByLabelText('Pasan a'), 'Centro');
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar' }));
+
+    expect(screen.getByText('Esto se va a guardar:')).toBeTruthy();
+    expect(screen.getByText('5560 y 5561 pasan a Centro.')).toBeTruthy();
+    expect(screen.getByText(/Pasó el 02\/12\/2026 6:40/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() => expect(onGuardado).toHaveBeenCalled());
+    const [r] = (await cola.pendientes()) as RegistroPendiente[];
+    expect(r).toMatchObject({
+      tipo: 'movimiento', usuarioId: 'u-1', empresaId: 'e-1', ocurridoEn: '2026-12-02T06:40:00-06:00',
+      datos: { aretes: ['5560', '5561'], zona: 'Centro', fecha: '2026-12-02' }, resumen: ['5560 y 5561 pasan a Centro.'],
+    });
+    expect(r.clave).toBeTruthy();
+    // Vuelve a la lista para anotar lo siguiente, con el aviso de que quedó guardado.
+    expect(screen.getByRole('status').textContent).toContain('Movimiento guardado en el teléfono');
+    expect(screen.getByRole('button', { name: /Tratamiento/ })).toBeTruthy();
+  });
+
+  it('«Corregir» en la confirmación vuelve al formulario sin perder lo escrito', async () => {
+    pintar();
+    await userEvent.click(screen.getByRole('button', { name: /Nota/ }));
+    await userEvent.type(screen.getByLabelText('Qué hay que recordar'), 'El bebedero gotea');
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Corregir' }));
+    expect((screen.getByLabelText('Qué hay que recordar') as HTMLTextAreaElement).value).toBe('El bebedero gotea');
+  });
+
+  it('un tratamiento con un producto nuevo no se puede revisar hasta poner los días de retiro', async () => {
+    pintar();
+    await userEvent.click(screen.getByRole('button', { name: /Tratamiento/ }));
+    await userEvent.type(screen.getByLabelText('Aretes'), '5560');
+    await userEvent.type(screen.getByLabelText('Qué se aplicó 1'), 'Oxitetraciclina');
+    expect((screen.getByRole('button', { name: 'Revisar' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Falta cuántos días de retiro para carne dice la etiqueta de Oxitetraciclina/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Días de retiro 1'), '28');
+    expect((screen.getByRole('button', { name: 'Revisar' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('un producto del catálogo dice sus días de retiro y no los pide', async () => {
+    pintar();
+    await userEvent.click(screen.getByRole('button', { name: /Tratamiento/ }));
+    await userEvent.type(screen.getByLabelText('Aretes'), '5560');
+    await waitFor(() => expect(document.querySelector('#medicamentos-campo option')).not.toBeNull());
+    await userEvent.type(screen.getByLabelText('Qué se aplicó 1'), 'Ivermectina');
+    expect(screen.getByText('35 días de retiro, según el catálogo de la finca.')).toBeTruthy();
+    expect(screen.queryByLabelText('Días de retiro 1')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Revisar' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('sin señal usa la lista guardada en el teléfono y lo avisa', async () => {
+    guardarDatosCampo(DATOS, YO);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    pintar();
+    expect(await screen.findByText('Sin señal: se guarda en el teléfono y se manda solo cuando vuelva.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /Movimiento/ }));
+    expect(screen.getByRole('option', { name: 'Bajo 1' })).toBeTruthy();
+  });
+
+  it('las fotos se guardan reducidas con el registro', async () => {
+    const reducir = vi.fn(async () => ({ archivo: new Blob(['f']), miniatura: new Blob(['m']) }));
+    const { cola } = pintar({ reducir });
+    await userEvent.click(screen.getByRole('button', { name: /Muerte/ }));
+    await userEvent.type(screen.getByLabelText('Arete'), '5561');
+    await userEvent.upload(screen.getByLabelText('Fotos'), new File(['x'], 'vaca.jpg', { type: 'image/jpeg' }));
+    expect(await screen.findByText(/1 foto lista para subir/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar' }));
+    expect(screen.getByText('Con 1 foto.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(async () => expect(((await cola.pendientes()) as RegistroPendiente[])[0]?.fotos).toHaveLength(1));
+    expect(reducir).toHaveBeenCalledTimes(1);
+  });
+
+  it('un rechazado se abre con lo que tenía, se corrige y se guarda con la misma clave y sin el error', async () => {
+    const cola = colaEnMemoria();
+    const rechazado: RegistroPendiente = {
+      clave: 'r-9', usuarioId: 'u-1', empresaId: 'e-1', creada: '2026-12-02T12:41:00Z', tipo: 'movimiento', ocurridoEn: '2026-12-02T06:40:00-06:00',
+      datos: { aretes: ['5560', '7777'], zona: 'Centro', fecha: '2026-12-02' }, resumen: ['5560 y 7777 pasan a Centro.'],
+      error: 'No se movió ninguno: No existe el arete 7777.',
+    };
+    await cola.guardar(rechazado);
+    const { onCerrar } = pintar({ cola, editar: rechazado });
+    expect(screen.getByText('La finca lo rechazó: No se movió ninguno: No existe el arete 7777.')).toBeTruthy();
+    const aretes = screen.getByLabelText('Aretes') as HTMLInputElement;
+    expect(aretes.value).toBe('5560 7777');
+    await userEvent.clear(aretes);
+    await userEvent.type(aretes, '5560');
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Centro' })).toBeTruthy());
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(onCerrar).toHaveBeenCalled());
+    const todos = (await cola.pendientes()) as RegistroPendiente[];
+    expect(todos).toHaveLength(1);
+    expect(todos[0]).toMatchObject({ clave: 'r-9', creada: '2026-12-02T12:41:00Z', datos: { aretes: ['5560'] } });
+    expect(todos[0].error).toBeUndefined();
+  });
+});

@@ -1,5 +1,6 @@
 export type Rol = 'dueno' | 'administrador' | 'contador' | 'peon';
-export type Canal = 'app' | 'whatsapp' | 'prueba' | 'sistema';
+/** Por dónde llegó un registro. 'sin_senal': anotado en el campo sin señal y mandado al volver (ruta /sin-senal). */
+export type Canal = 'app' | 'whatsapp' | 'prueba' | 'sistema' | 'sin_senal';
 
 export interface Identidad {
   usuarioId: string;

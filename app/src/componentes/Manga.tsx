@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ErrorSesion } from '../api.js';
-import { guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type Cola, type LineaPesa, type ZonaManga } from '../manga/cola.js';
+import { esPesa, guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type Cola, type LineaPesa, type ZonaManga } from '../manga/cola.js';
 import { fmt, mandarPesa, textoMandada, type PesaMandada } from '../manga/enviar.js';
 import { ErrorSinConexion, tokenVigente } from '../sesion.js';
 
@@ -90,7 +90,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     await cola.guardar(pesa);
     let mandada: PesaMandada | null = null;
     // Solo la pesa recién hecha: las demás pendientes las manda el chat, cada una con la sesión de quien la hizo.
-    await sincronizar(cola, async (p) => { mandada = await mandarPesa(p); }, (p) => p.clave === pesa.clave).catch(() => undefined);
+    await sincronizar(cola, async (p) => { if (esPesa(p)) mandada = await mandarPesa(p); }, (p) => p.clave === pesa.clave).catch(() => undefined);
     const quedo = (await cola.pendientes()).find((p) => p.clave === pesa.clave);
     if (mandada) onResultado(textoMandada(mandada));
     else if (quedo?.error) onResultado(`Pesa de ${zona.zona.nombre}: no se guardó. ${quedo.error}`);

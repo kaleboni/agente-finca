@@ -114,13 +114,13 @@ export async function miembrosParaEnviar(tx: Tx, quien: Identidad): Promise<{ us
  */
 export async function guardarDocumento(tx: Tx, almacen: Almacen, d: {
   empresaId: string; origen: 'subido' | 'generado'; tipo: string; nombre: string; bytes: Uint8Array; mime: string;
-  miniatura?: Uint8Array; dinero: boolean; conversacion?: string | null;
+  miniatura?: Uint8Array; dinero: boolean; conversacion?: string | null; nota?: string | null;
 }): Promise<DocumentoResumen> {
   const fila = (await tx.query<{ id: string; ruta: string; rutaMiniatura: string | null }>(
-    `insert into documentos (empresa_id, origen, tipo, nombre, mime, tamano, ruta, ruta_miniatura, dinero, conversacion)
-     values ($1, $2, $3, $4, $5, $6, 'pendiente', $7, $8, $9) returning id, ruta, ruta_miniatura as "rutaMiniatura"`,
+    `insert into documentos (empresa_id, origen, tipo, nombre, mime, tamano, ruta, ruta_miniatura, dinero, conversacion, nota)
+     values ($1, $2, $3, $4, $5, $6, 'pendiente', $7, $8, $9, $10) returning id, ruta, ruta_miniatura as "rutaMiniatura"`,
     [d.empresaId, d.origen, d.tipo, d.nombre.slice(0, 200), d.mime, d.bytes.length, d.miniatura ? 'pendiente' : null, d.dinero,
-      d.conversacion?.slice(0, 200) ?? null])).rows[0];
+      d.conversacion?.slice(0, 200) ?? null, d.nota?.trim().slice(0, 500) || null])).rows[0];
   await almacen.guardar(fila.ruta, d.bytes, d.mime);
   if (d.miniatura && fila.rutaMiniatura) await almacen.guardar(fila.rutaMiniatura, d.miniatura, 'image/jpeg');
   const r = await documentoVisible(tx, d.empresaId, fila.id);

@@ -242,7 +242,7 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
       .map(([k, v]) => `${k}: ${JSON.stringify(v.antes)} → ${JSON.stringify(v.despues)}`).join('; ');
     return {
       texto: tabla(['Cuándo', 'Quién', 'Canal', 'Acción', 'Tabla', 'Cambios'],
-        cambios.map((c) => [c.en.slice(0, 16), c.quien, c.canal, c.accion, c.tabla, resumen(c.cambios)])),
+        cambios.map((c) => [c.en.slice(0, 16), c.quien, c.canal === 'sin_senal' ? 'sin señal' : c.canal, c.accion, c.tabla, resumen(c.cambios)])),
       datos: { cambios },
     };
   });
