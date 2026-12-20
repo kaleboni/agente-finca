@@ -89,29 +89,43 @@ export interface AnimalBuscado {
   tipo: string;
 }
 
+/** Lo que se dice antes del número y no es parte del arete: «el 9413», «al arete 9413», «la número 9413». */
+const ANTES_DEL_ARETE = /^(?:(?:el|la|al|del|arete|n[uú]mero|no\.?|#)\s*)+(?=\d)/i;
+
 /**
- * El animal con ese arete en esta finca (prefiere el que está en finca). Si no hay uno con el arete completo,
- * acepta los últimos dígitos ("el 9413") cuando solo un animal en finca termina así.
+ * El animal con ese arete en esta finca. Acepta el arete completo o los últimos dígitos («el 9413») cuando solo un animal
+ * en finca termina así. Si lo que dijeron puede ser más de un animal, no escoge: pide el arete completo.
  */
-export async function buscarAnimalPorArete(tx: Tx, empresaId: string, arete: string): Promise<AnimalBuscado> {
-  const f = (await tx.query<AnimalBuscado>(
+export async function buscarAnimalPorArete(tx: Tx, empresaId: string, dicho: string): Promise<AnimalBuscado> {
+  const arete = dicho.trim().replace(ANTES_DEL_ARETE, '') || dicho;
+  const exactos = (await tx.query<AnimalBuscado>(
     `select id, arete, estado, fecha_ingreso, peso_ingreso_kg, tipo from animales
       where empresa_id = $1 and arete <> '' and upper(arete) = upper($2)
-      order by (estado = 'en_finca') desc, fecha_ingreso desc, creado_en desc limit 1`,
-    [empresaId, normalizarArete(arete)])).rows[0];
-  if (f) return f;
+      order by (estado = 'en_finca') desc, fecha_ingreso desc, creado_en desc`,
+    [empresaId, normalizarArete(arete)])).rows;
+  const exacto = exactos[0];
   const digitos = arete.replace(/\D/g, '');
-  if (digitos.length >= 3 && digitos.length < 9 && digitos.length === arete.replace(/[\s.\-–]/g, '').length) {
-    const parecidos = (await tx.query<AnimalBuscado>(
-      `select id, arete, estado, fecha_ingreso, peso_ingreso_kg, tipo from animales
-        where empresa_id = $1 and estado = 'en_finca' and regexp_replace(arete, '\\D', '', 'g') like '%' || $2`,
-      [empresaId, digitos])).rows;
-    if (parecidos.length === 1) return parecidos[0];
-    if (parecidos.length > 1) {
-      throw new ErrorFinca(`Hay ${parecidos.length} animales que terminan en ${digitos}: ${parecidos.slice(0, 6).map((p) => p.arete).join(', ')}. Diga el arete completo.`);
-    }
+  const parcial = digitos.length >= 3 && digitos.length < 9 && digitos.length === arete.replace(/[\s.\-–]/g, '').length;
+  const parecidos = parcial ? (await tx.query<AnimalBuscado>(
+    `select id, arete, estado, fecha_ingreso, peso_ingreso_kg, tipo from animales
+      where empresa_id = $1 and estado = 'en_finca' and regexp_replace(arete, '\\D', '', 'g') like '%' || $2
+      order by arete`,
+    [empresaId, digitos])).rows : [];
+  // Con los últimos dígitos, otro animal en finca puede terminar igual que el que coincide exacto: no se escoge a ciegas.
+  const otros = parecidos.filter((p) => p.id !== exacto?.id);
+  if (exacto && (!otros.length || !parcial)) return exacto;
+  if (exacto && exacto.estado === 'en_finca') {
+    throw new ErrorFinca(`${digitos} puede ser ${[exacto, ...otros].slice(0, 6).map((p) => p.arete).join(' o ')}. Diga el arete completo.`);
   }
-  throw new ErrorFinca(`No encontré el animal ${arete}.`);
+  if (exacto) {
+    // El que coincide exacto ya no está (vendido o muerto) y en finca hay otro que termina igual.
+    throw new ErrorFinca(`${digitos} puede ser ${exacto.arete} (ya no está en finca) o ${otros.slice(0, 5).map((p) => p.arete).join(', ')} (en finca). Diga el arete completo.`);
+  }
+  if (parecidos.length === 1) return parecidos[0];
+  if (parecidos.length > 1) {
+    throw new ErrorFinca(`Hay ${parecidos.length} animales que terminan en ${digitos}: ${parecidos.slice(0, 6).map((p) => p.arete).join(', ')}. Diga el arete completo.`);
+  }
+  throw new ErrorFinca(`No encontré el animal ${dicho.trim()}.`);
 }
 
 /** El último movimiento del animal que no es su salida (venta o muerte): una salida no puede ir antes que él. */

@@ -189,7 +189,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
         arete: z.string().min(1), pesoKg: z.number().positive(), precioKg: z.number().positive(),
         flete: z.number().min(0).optional(), idVenta: z.string().optional().describe('Tiquete de la subasta donde se vende (cambia en cada subasta; el arete es el que manda)'), obs: z.string().optional(),
       })).min(1),
-      motivoRetiro: z.string().min(5).max(300).optional()
+      motivoRetiro: z.string().trim().min(5).max(300).optional()
         .describe('Solo el dueño: por qué se venden animales que están en retiro. Lo escribe el dueño con sus palabras; nunca lo invente ni lo resuma'),
     },
     annotations: REGISTRO,
@@ -203,7 +203,9 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       vistos.add(normalizarArete(v.arete));
       try {
         const a = await buscarAnimalPorArete(tx, empresaId, v.arete);
-        if (a.estado !== 'en_finca') problemas.push(`${v.arete} no está en finca`);
+        const mismo = elegidos.find((e) => e.id === a.id);
+        if (mismo) problemas.push(`${v.arete} es el mismo animal que ${mismo.arete}`);
+        else if (a.estado !== 'en_finca') problemas.push(`${v.arete} no está en finca`);
         else if (args.fecha < a.fecha_ingreso) problemas.push(`la fecha es anterior al ingreso de ${v.arete}`);
         else {
           const tarde = await salidaAntesDeTiempo(tx, empresaId, a.id, args.fecha);
