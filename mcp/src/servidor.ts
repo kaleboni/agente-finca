@@ -11,7 +11,9 @@ import { registrarHerramientasInsumos } from './herramientas/insumos.js';
 import { registrarHerramientasPerfil } from './herramientas/perfil.js';
 import { registrarHerramientasRegistros } from './herramientas/registros.js';
 import { registrarHerramientasResumen } from './herramientas/resumen.js';
-import type { Db, Identidad } from './tipos.js';
+import type { ZodTypeAny } from 'zod';
+import type { Salida } from './herramientas/comun.js';
+import type { Db, Identidad, Tx } from './tipos.js';
 
 export interface Contexto {
   db: Db;
@@ -20,6 +22,18 @@ export interface Contexto {
   hoy: () => string;
   /** Dónde se guardan los archivos (documentos generados). */
   almacen?: Almacen;
+  /**
+   * Si está, `agregar` deja aquí cada herramienta que el puesto puede usar (su esquema y su función), además de registrarla.
+   * Lo usa la ruta de lo anotado sin señal para correr la misma herramienta que el chat, con las mismas reglas.
+   */
+  recolector?: Map<string, Registrable>;
+}
+
+/** Una herramienta lista para correr fuera del protocolo MCP: valide con `esquema` y llame a `correr` dentro de una transacción. */
+export interface Registrable {
+  esquema: ZodTypeAny;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  correr: (args: any, tx: Tx) => Promise<Salida>;
 }
 
 /** Servidor MCP de la finca con solo las herramientas que el puesto permite. */

@@ -15,14 +15,22 @@ import { DocumentoChip } from './DocumentoChip.js';
 import { Confirmacion, datosDeLlamada, nombreLegible } from './Confirmacion.js';
 import { Consumo } from './Consumo.js';
 import { PUESTO, type Finca } from './ElegirFinca.js';
+import { Campo } from './Campo.js';
 import { Manga } from './Manga.js';
 import { Mensaje } from './Mensaje.js';
-import { abrirCola, programarReintentos, sincronizar, sumarAvisos, type Cola, type PesaPendiente } from '../manga/cola.js';
-import { PesasRechazadas } from './PesasRechazadas.js';
-import { mandarPesa, textoMandada } from '../manga/enviar.js';
+import { abrirCola, programarReintentos, sincronizar, sumarAvisos, type Cola, type Pendiente, type RegistroPendiente } from '../manga/cola.js';
+import { RegistrosRechazados } from './RegistrosRechazados.js';
+import { mandarPendiente } from '../manga/enviar.js';
 import { mensajeDeError, sesionMuerta } from '../sesion-muerta.js';
 
 type CursorSesion = NonNullable<Parameters<typeof useEveAgent>[0]>['initialSession'];
+
+/** Lo que queda por mandar del campo: solo pesas, como antes; con registros sin señal, todo junto. */
+export function textoPendientes({ pesas, otros }: { pesas: number; otros: number }): string {
+  if (!otros) return `⚖️ ${pesas === 1 ? '1 pesa pendiente de mandar' : `${pesas} pesas pendientes de mandar`}: se manda sola cuando haya señal.`;
+  const n = pesas + otros;
+  return `📋 ${n === 1 ? '1 registro del campo pendiente de mandar' : `${n} registros del campo pendientes de mandar`}: se mandan solos cuando haya señal.`;
+}
 
 /** La conversación guardada es de un usuario en una finca; salir() borra todas (prefijo finca.chat.). */
 export const claveChat = (usuarioId: string, empresaId: string) => `finca.chat.${usuarioId}.${empresaId}`;
@@ -114,32 +122,38 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const [yaSubidos, setYaSubidos] = useState<{ id: string; nombre: string }[]>([]);
   const [verConversaciones, setVerConversaciones] = useState(false);
   const [manga, setManga] = useState(false);
+  // Anotar en el campo (tratamientos, movimientos, muertes y notas); con `editar`, para corregir un rechazado.
+  const [campo, setCampo] = useState<{ editar?: RegistroPendiente } | null>(null);
   const [cola, setCola] = useState<Cola | null>(null);
   const [avisosManga, setAvisosManga] = useState<string[]>([]);
-  const [pendientes, setPendientes] = useState(0);
+  const [pendientes, setPendientes] = useState<{ pesas: number; otros: number }>({ pesas: 0, otros: 0 });
   const [menu, setMenu] = useState(false);
   const [momento] = useState(() => momentoDe());
 
-  // Pesas de la manga guardadas sin señal: se mandan al abrir, cada minuto, al volver a la app y cuando vuelve la red.
-  const [rechazadas, setRechazadas] = useState<PesaPendiente[]>([]);
+  // Lo anotado en el campo (pesas de la manga y registros sin señal): se manda en orden al abrir, cada minuto, al volver
+  // a la app y cuando vuelve la red. Un solo envío a la vez, para no adelantar un tratamiento al movimiento que lo precede.
+  const [rechazadas, setRechazadas] = useState<Pendiente[]>([]);
   const [ajenas, setAjenas] = useState(0);
   const reintentar = useRef<() => void>(() => undefined);
   useEffect(() => {
     let vivo = true;
     let c: Cola | null = null;
     let enCurso = false;
-    const mia = (p: PesaPendiente) => p.usuarioId === usuarioId && p.empresaId === finca.empresaId;
+    const mia = (p: Pendiente) => p.usuarioId === usuarioId && p.empresaId === finca.empresaId;
     const mandarPendientes = async () => {
       if (!c || enCurso) return;
       enCurso = true;
       try {
         const hechas: string[] = [];
-        await sincronizar(c, async (p) => { hechas.push(textoMandada(await mandarPesa(p))); }, mia).catch(() => undefined);
+        const cola = c;
+        await sincronizar(cola, async (p) => { hechas.push(await mandarPendiente(p, cola)); }, mia).catch(() => undefined);
         const todas = await c.pendientes();
         const quedan = todas.filter(mia);
         if (!vivo) return;
         setAjenas(todas.length - quedan.length);
-        setPendientes(quedan.filter((p) => !p.error).length);
+        const sinMandar = quedan.filter((p) => !p.error);
+        const pesas = sinMandar.filter((p) => p.tipo === undefined || p.tipo === 'pesa').length;
+        setPendientes({ pesas, otros: sinMandar.length - pesas });
         setRechazadas(quedan.filter((p) => p.error));
         if (hechas.length) setAvisosManga((a) => sumarAvisos(a, hechas));
       } finally {
@@ -286,6 +300,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
           </div>
         </div>
         <div className="chat-iconos">
+          {puedeManga && <button type="button" className="boton-icono" aria-label="Anotar en el campo" title="Anotar en el campo" onClick={() => setCampo({})}><Icono nombre="libreta" /></button>}
           {puedeManga && <button type="button" className="boton-icono" aria-label="Manga" title="Manga" onClick={() => setManga(true)}><Icono nombre="balanza" /></button>}
           <Avisos empresaId={finca.empresaId} />
           <button type="button" className="boton-icono" aria-label="Nueva conversación" title="Nueva conversación" onClick={nuevaConversacion}><Icono nombre="nuevo" /></button>
@@ -293,11 +308,11 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
         </div>
       </header>
       <Consumo empresaId={finca.empresaId} rol={finca.rol} soloAlerta />
-      {cola && <PesasRechazadas cola={cola} pesas={rechazadas} ajenas={ajenas} onCambio={() => reintentar.current()} />}
-      {(pendientes > 0 || avisosManga.length > 0) && (
+      {cola && <RegistrosRechazados cola={cola} rechazados={rechazadas} ajenas={ajenas} onCambio={() => reintentar.current()} onCorregir={(p) => setCampo({ editar: p })} />}
+      {(pendientes.pesas + pendientes.otros > 0 || avisosManga.length > 0) && (
         <div className="avisos-manga" role="status">
-          {pendientes > 0 && <p>⚖️ {pendientes === 1 ? '1 pesa pendiente de mandar' : `${pendientes} pesas pendientes de mandar`}: se manda sola cuando haya señal.</p>}
-          {avisosManga.map((t) => <p key={t}>⚖️ {t}</p>)}
+          {pendientes.pesas + pendientes.otros > 0 && <p>{textoPendientes(pendientes)}</p>}
+          {avisosManga.map((t) => <p key={t}>{t}</p>)}
           {avisosManga.length > 0 && <button type="button" className="enlace" onClick={() => setAvisosManga([])}>Listo</button>}
         </div>
       )}
@@ -381,6 +396,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
             <button type="button" className="opcion-menu" onClick={delMenu(nuevaConversacion)}><Icono nombre="nuevo" />Nueva conversación</button>
             <button type="button" className="opcion-menu" onClick={delMenu(() => setVerConversaciones(true))}><Icono nombre="charla" />Conversaciones</button>
             <button type="button" className="opcion-menu" onClick={delMenu(() => setCatalogo({}))}><Icono nombre="carpeta" />Documentos</button>
+            {puedeManga && <button type="button" className="opcion-menu" onClick={delMenu(() => setCampo({}))}><Icono nombre="libreta" />Anotar en el campo</button>}
             {puedeManga && <button type="button" className="opcion-menu" onClick={delMenu(() => setManga(true))}><Icono nombre="balanza" />Manga</button>}
             {puedeCambiar && <button type="button" className="opcion-menu" onClick={delMenu(onCambiarFinca)}><Icono nombre="cambiar" />Cambiar finca</button>}
             <Consumo empresaId={finca.empresaId} rol={finca.rol} />
@@ -398,7 +414,12 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
       {manga && cola && (
         <Manga usuarioId={usuarioId} empresaId={finca.empresaId} cola={cola} hoy={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' })}
           onCerrar={() => setManga(false)}
-          onResultado={(t) => { setAvisosManga((a) => sumarAvisos(a, [t])); reintentar.current(); }} />
+          onResultado={(t) => { setAvisosManga((a) => sumarAvisos(a, [`⚖️ ${t}`])); reintentar.current(); }} />
+      )}
+      {campo && cola && (
+        <Campo key={campo.editar?.clave ?? 'nuevo'} usuarioId={usuarioId} empresaId={finca.empresaId} cola={cola} editar={campo.editar}
+          onCerrar={() => setCampo(null)}
+          onGuardado={(t) => { setAvisosManga((a) => sumarAvisos(a, [`📋 ${t}`])); reintentar.current(); }} />
       )}
       {catalogo && (
         <div className="capa-catalogo">

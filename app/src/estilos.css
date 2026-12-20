@@ -201,10 +201,12 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .finca-nombre { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
 .finca-nombre div { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .finca-nombre strong { font-family: var(--letra-titulo); font-size: 1.08rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.finca-nombre div span { color: var(--suave); font-size: 0.85rem; }
+.finca-nombre div span { color: var(--suave); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .marca-hueco { flex: none; width: 28px; }
 .turno.agente:has(.turno-cuerpo:empty) { display: none; }
-.chat-iconos { display: flex; align-items: center; gap: 2px; }
+.chat-iconos { display: flex; align-items: center; gap: 2px; flex: none; }
+/* El dueño y el administrador tienen cinco botones arriba: en un teléfono angosto se achican un poco para que quepa el nombre. */
+@media (max-width: 380px) { .chat-iconos .boton-icono { width: 40px; } }
 
 .marca-agente {
   flex: none; display: grid; place-items: center;
@@ -615,3 +617,23 @@ td { font-variant-numeric: tabular-nums; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
+
+/* Anotar en el campo (Fase 4): formularios grandes para usar con una mano y guantes, en la manga o en el potrero. */
+.form-campo { display: flex; flex-direction: column; gap: 0.75rem; }
+.campo-form { display: flex; flex-direction: column; gap: 0.3rem; font-weight: 700; flex: 1; }
+.campo-form input, .campo-form select, .campo-form textarea, .producto-campo input, .producto-campo select {
+  font: inherit; font-weight: 400; font-size: 1.15rem; padding: 0.65rem 0.7rem; min-height: 52px;
+  border: 1.5px solid var(--linea); border-radius: 12px; background: var(--papel); color: var(--tinta); width: 100%; box-sizing: border-box;
+}
+.campo-form textarea { min-height: 96px; resize: vertical; }
+.campo-form input[type="file"] { font-size: 1rem; min-height: 0; padding: 0.5rem; }
+.opciones-modo { display: flex; gap: 1.25rem; font-weight: 700; }
+.opciones-modo label { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; }
+.opciones-modo input { width: 22px; height: 22px; accent-color: var(--pasto); }
+.producto-campo { border: 1.5px solid var(--linea); border-radius: 14px; padding: 0.6rem 0.75rem 0.75rem; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.producto-campo legend { font-weight: 700; padding: 0 0.3rem; }
+.fila-cantidad { display: flex; gap: 0.5rem; }
+.fila-cantidad > * { flex: 1; }
+.aviso-guardado { margin: 0 0 0.5rem; background: var(--brote); border-radius: 12px; padding: 0.55rem 0.8rem; }
+.confirmacion-campo ul { margin: 0.25rem 0 0.75rem; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.35rem; font-size: 1.1rem; }
+.confirmacion-campo p { margin: 0; }

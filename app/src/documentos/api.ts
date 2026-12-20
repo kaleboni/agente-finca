@@ -28,17 +28,21 @@ async function revisar(r: Response): Promise<Response> {
   }
   if (!r.ok) {
     const cuerpo = (await r.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(cuerpo?.error ?? `Algo falló (${r.status}). Intente de nuevo.`);
+    // El estado va en el error: un 4xx es que el servidor no lo acepta (no sirve reintentar), un 5xx que falló un rato.
+    throw Object.assign(new Error(cuerpo?.error ?? `Algo falló (${r.status}). Intente de nuevo.`), { estado: r.status });
   }
   return r;
 }
 
 /** Sube un archivo al catálogo de la finca (el MCP revisa el tipo por sus bytes y que no pase de 20 MB). */
-export async function subirDocumento(a: { token: string; empresaId: string; conversacion?: string; archivo: Blob; nombre: string; miniatura?: Blob; tipo?: string }): Promise<DocumentoResumen> {
+export async function subirDocumento(a: {
+  token: string; empresaId: string; conversacion?: string; archivo: Blob; nombre: string; miniatura?: Blob; tipo?: string; nota?: string;
+}): Promise<DocumentoResumen> {
   const fd = new FormData();
   fd.append('archivo', a.archivo, a.nombre);
   if (a.miniatura) fd.append('miniatura', a.miniatura, 'miniatura.jpg');
   if (a.tipo) fd.append('tipo', a.tipo);
+  if (a.nota) fd.append('nota', a.nota);
   const r = await revisar(await fetch('/api/documentos', {
     method: 'POST', headers: cabeceras(a.token, a.empresaId, a.conversacion ? { 'X-Conversacion': a.conversacion } : {}), body: fd,
   }));

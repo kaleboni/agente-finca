@@ -143,11 +143,30 @@ Cada respuesta del agente queda anotada por finca (modelo y tokens). El dueño l
 mensual le llega un aviso y, al llegar al tope, el agente sigue con un modelo más barato y respuestas breves. Para ver
 todas las fincas (proveedor), con el MCP corriendo: `cd mcp; npx tsx scripts/consumo.ts 2026-11`.
 
-## Manga sin señal
+## Sin señal: manga y campo
 
-En el chat, el botón ⚖️ abre la manga: se elige la zona, se teclea el arete y los kilos con el teclado grande, y se
-ve la diferencia con la pesa anterior. Funciona sin señal: la pesa queda guardada en el teléfono y se manda sola cuando
-vuelve la señal (no gasta IA). Hay que abrir la zona una vez con señal para que quede bajada.
+Dos botones del chat funcionan sin señal y sin IA. Los ven el dueño y el administrador; el peón y el contador no.
+
+- **Manga (⚖️):** se elige la zona, se teclea el arete y los kilos con el teclado grande, y se ve la diferencia con la
+  pesa anterior. Hay que abrir la zona una vez con señal para que quede bajada.
+- **Anotar en el campo (📋):** tratamientos, movimientos, muertes y notas, con formularios cortos: arete o zona, lo
+  mínimo, y la fecha y la hora en que pasó. Antes de guardar sale «Esto se va a guardar:» para revisar. Se pueden
+  sumar fotos, que se guardan reducidas a 1600 px. La lista de zonas, medicamentos y animales se baja cada vez que se
+  abre con señal y queda en el teléfono; se borra al salir.
+- **Una sola cola:** pesas y registros esperan en el mismo lugar del teléfono (IndexedDB) y se mandan solos, en el
+  orden en que se anotaron, en cuanto vuelve la señal. Las fotos suben primero al catálogo, con una nota que dice a qué
+  registro pertenecen. Si la señal se cae a media subida, la foto que ya subió no se vuelve a subir.
+- **En el servidor:** cada registro entra por `POST /sin-senal/registro`, que corre **la misma herramienta del chat**
+  (`registrar_tratamiento`, `mover_animales`, `registrar_muerte`, `anotar_nota`). Valida y rechaza igual que el
+  chat, con el mismo texto. Guarda la hora en que pasó (`ocurrido_en`) y queda en la auditoría con canal
+  `sin_senal` («sin señal» en el historial). La tabla `registros_sin_senal` guarda la clave de cada envío: si la
+  señal se cae antes de la respuesta, reenviarlo no lo duplica.
+- **Rechazados:** lo que la finca no acepta (un arete que no existe, un animal que ya no está) queda arriba del chat con
+  el motivo, para **Corregir** (se abre el formulario con lo que tenía y se manda con la misma clave) o **Descartar**.
+  Una pesa rechazada se corrige como antes.
+- **Prueba de punta a punta:** con el MCP corriendo, `cd agente; node scripts/probar-sin-senal.mjs`. Baja la lista,
+  manda un movimiento y lo reenvía, sube una foto, prueba un rechazo y su corrección, y revisa que el peón y el
+  contador no puedan. No gasta IA.
 
 ## Pasar los datos de la app vieja
 

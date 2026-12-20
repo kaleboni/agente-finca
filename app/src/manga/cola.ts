@@ -1,29 +1,58 @@
 /**
- * Cola de pesas de la manga: cada sesión de pesa se guarda primero en el teléfono (IndexedDB) y se manda al
- * servidor cuando hay señal. La clave de cada pesa hace que mandarla dos veces no la duplique.
+ * Cola de lo anotado en el campo: las pesas de la manga y los tratamientos, movimientos, muertes y notas anotados sin señal.
+ * Cada registro se guarda primero en el teléfono (IndexedDB) y se manda al servidor cuando hay señal, en el orden en que
+ * se anotó. La clave de cada uno hace que mandarlo dos veces no lo duplique.
  */
 
 export interface LineaPesa { arete: string; pesoKg: number }
 
-export interface PesaPendiente {
+interface Comun {
   clave: string;
-  /** Quién pesó: en un teléfono compartido, solo esa persona la manda (con su sesión). */
+  /** Quién lo anotó: en un teléfono compartido, solo esa persona lo manda (con su sesión). */
   usuarioId: string;
   empresaId: string;
+  creada: string;
+  /** El servidor lo rechazó (por ejemplo, un animal que ya se movió): no se reintenta solo. */
+  error?: string;
+}
+
+/** Las pesas guardadas antes de la Fase 4 no traen `tipo`: siguen siendo pesas. */
+export interface PesaPendiente extends Comun {
+  tipo?: 'pesa';
   zonaId: string;
   zonaNombre: string;
   fecha: string;
   lineas: LineaPesa[];
-  creada: string;
-  /** El servidor la rechazó (por ejemplo, un arete que no está en la zona): no se reintenta sola. */
-  error?: string;
   /** Los aretes que el servidor dijo que no están en la zona: se puede reenviar sin ellos. */
   desconocidos?: string[];
 }
 
+export type TipoRegistro = 'tratamiento' | 'movimiento' | 'muerte' | 'nota';
+
+/** Una foto tomada sin señal, ya reducida (1600 px) con su miniatura. */
+export interface FotoPendiente { archivo: Blob; miniatura: Blob }
+
+/** Un tratamiento, movimiento, muerte o nota anotado en el campo: `datos` es lo que recibe la herramienta del chat. */
+export interface RegistroPendiente extends Comun {
+  tipo: TipoRegistro;
+  /** Fecha y hora en que pasó, con la zona de Costa Rica (2026-12-02T06:40:00-06:00). */
+  ocurridoEn: string;
+  datos: Record<string, unknown>;
+  /** Lo que la persona vio en la pantalla de confirmación: es lo que se muestra si el servidor lo rechaza. */
+  resumen: string[];
+  /** Fotos que faltan por subir; se quitan de aquí una por una al subirse, para no subirlas dos veces. */
+  fotos?: FotoPendiente[];
+  /** Cuántas fotos ya se subieron. */
+  fotosSubidas?: number;
+}
+
+export type Pendiente = PesaPendiente | RegistroPendiente;
+
+export const esPesa = (p: Pendiente): p is PesaPendiente => p.tipo === undefined || p.tipo === 'pesa';
+
 export interface Cola {
-  guardar(p: PesaPendiente): Promise<void>;
-  pendientes(): Promise<PesaPendiente[]>;
+  guardar(p: Pendiente): Promise<void>;
+  pendientes(): Promise<Pendiente[]>;
   quitar(clave: string): Promise<void>;
 }
 
@@ -34,10 +63,10 @@ export class ErrorRechazo extends Error {
   }
 }
 
-const enOrden = (ps: PesaPendiente[]) => [...ps].sort((a, b) => a.creada.localeCompare(b.creada));
+const enOrden = (ps: Pendiente[]) => [...ps].sort((a, b) => a.creada.localeCompare(b.creada));
 
 export function colaEnMemoria(): Cola {
-  const m = new Map<string, PesaPendiente>();
+  const m = new Map<string, Pendiente>();
   return {
     async guardar(p) { m.set(p.clave, structuredClone(p)); },
     async pendientes() { return enOrden([...m.values()].map((p) => structuredClone(p))); },
@@ -45,6 +74,7 @@ export function colaEnMemoria(): Cola {
   };
 }
 
+/** Se sigue llamando 'pesas' para que las pesas que ya están en los teléfonos no se pierdan al actualizar la app. */
 const ALMACEN = 'pesas';
 
 function pedido<T>(r: IDBRequest<T>): Promise<T> {
@@ -62,18 +92,18 @@ export async function abrirCola(nombre = 'finca-manga'): Promise<Cola> {
   const tienda = (modo: IDBTransactionMode) => db.transaction(ALMACEN, modo).objectStore(ALMACEN);
   return {
     async guardar(p) { await pedido(tienda('readwrite').put(p)); },
-    async pendientes() { return enOrden(await pedido(tienda('readonly').getAll() as IDBRequest<PesaPendiente[]>)); },
+    async pendientes() { return enOrden(await pedido(tienda('readonly').getAll() as IDBRequest<Pendiente[]>)); },
     async quitar(clave) { await pedido(tienda('readwrite').delete(clave)); },
   };
 }
 
 /**
- * Manda las pesas pendientes en orden. Quita solo las que el servidor confirmó. Una rechazada (ErrorRechazo) queda
- * marcada con el motivo para que alguien la revise; cualquier otro error (sin señal, servidor caído) para el envío
- * y deja el resto para la próxima vez.
+ * Manda lo pendiente en el orden en que se anotó (un movimiento antes del tratamiento de esa zona). Quita solo lo que
+ * el servidor confirmó. Lo rechazado (ErrorRechazo) queda marcado con el motivo para que alguien lo revise; cualquier
+ * otro error (sin señal, servidor caído) para el envío y deja el resto para la próxima vez.
  */
 export async function sincronizar(
-  cola: Cola, mandar: (p: PesaPendiente) => Promise<void>, cuales: (p: PesaPendiente) => boolean = () => true,
+  cola: Cola, mandar: (p: Pendiente) => Promise<void>, cuales: (p: Pendiente) => boolean = () => true,
 ): Promise<{ mandadas: number; fallidas: number }> {
   const listas = (await cola.pendientes()).filter((p) => !p.error && cuales(p));
   let mandadas = 0;
@@ -84,7 +114,9 @@ export async function sincronizar(
       mandadas++;
     } catch (e) {
       if (e instanceof ErrorRechazo) {
-        await cola.guardar({ ...p, error: e.message, ...(e.desconocidos?.length ? { desconocidos: e.desconocidos } : {}) });
+        // Se marca la versión de la cola, no la que se leyó al empezar: mientras tanto pudo haber subido fotos.
+        const actual = (await cola.pendientes()).find((x) => x.clave === p.clave) ?? p;
+        await cola.guardar({ ...actual, error: e.message, ...(e.desconocidos?.length ? { desconocidos: e.desconocidos } : {}) });
         continue;
       }
       break;
@@ -99,7 +131,7 @@ export async function sincronizar(
  */
 export async function corregirRechazada(cola: Cola, clave: string): Promise<number> {
   const p = (await cola.pendientes()).find((x) => x.clave === clave);
-  if (!p) return 0;
+  if (!p || !esPesa(p)) return 0;
   const malos = new Set((p.desconocidos ?? []).map((a) => a.trim().toUpperCase()));
   const lineas = p.lineas.filter((l) => !malos.has(l.arete.trim().toUpperCase()));
   if (!lineas.length) {
@@ -111,8 +143,14 @@ export async function corregirRechazada(cola: Cola, clave: string): Promise<numb
   return lineas.length;
 }
 
+/** Guarda un registro rechazado ya corregido, con su misma clave, listo para mandarse otra vez. */
+export async function guardarCorregido(cola: Cola, p: RegistroPendiente): Promise<void> {
+  const { error: _e, ...resto } = p;
+  await cola.guardar(resto);
+}
+
 /**
- * Reintenta mandar las pesas pendientes cada `cadaMs`, al volver a la app y cuando el teléfono avisa que hay red
+ * Reintenta mandar lo pendiente cada `cadaMs`, al volver a la app y cuando el teléfono avisa que hay red
  * (con poca señal ese aviso casi nunca llega: por eso también el intervalo). Devuelve cómo pararlo.
  */
 export function programarReintentos(intentar: () => void, cadaMs = 60_000): () => void {

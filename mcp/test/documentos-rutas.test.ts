@@ -61,6 +61,14 @@ describe('subir', () => {
     expect(new Uint8Array(await (await get('peon', `/documentos/${d.id}/miniatura`)).arrayBuffer())).toEqual(MINI);
   });
 
+  it('con nota (la foto de algo anotado sin señal): se ve en el detalle y se encuentra buscando', async () => {
+    const r = await subir('dueno', JPEG, 'foto.jpg', { nota: 'Muerte del 5562, 02/12/2026 09:15, anotada sin señal' });
+    expect(r.status).toBe(201);
+    const d = await r.json();
+    expect((await (await get('dueno', `/documentos/${d.id}`)).json()).nota).toBe('Muerte del 5562, 02/12/2026 09:15, anotada sin señal');
+    expect(await lista('dueno', '?texto=anotada%20sin%20senal')).toEqual(['foto.jpg']);
+  });
+
   it('más de 20 MB: 413 y no queda nada', async () => {
     const grande = new Uint8Array(21 * 1024 * 1024);
     grande.set(JPEG);

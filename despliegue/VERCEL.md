@@ -27,6 +27,12 @@ La guía del servidor propio (Google Cloud) sigue en [LEAME.md](LEAME.md) como a
 En esta PC: `openssl rand -hex 32` dos veces. Uno es `AGENTE_MCP_SECRETO` y el otro `TAREAS_SECRETO`.
 Van **iguales** en los dos proyectos de Vercel. No los pegue en un chat ni en git.
 
+**Solo en Production, nunca en Preview.** El repositorio es público: cualquiera puede abrir un PR, y un despliegue
+Preview corre ese código. Por eso `DATABASE_URL`, `SUPABASE_SERVICE_KEY`, `ANTHROPIC_API_KEY`,
+`AGENTE_MCP_SECRETO` y `TAREAS_SECRETO` van marcadas solo en **Production**. Un Preview abre la app, pero el
+servidor contesta «Faltan en Vercel…» en vez de tocar la base de producción. Lo que no es secreto (`SUPABASE_URL`,
+`MCP_URL`, la llave `anon`…) puede ir en los dos.
+
 ## 3. Proyecto `finca-mcp` (carpeta `mcp/`)
 
 vercel.com → Add New → Project → `kaleboni/agente-finca` → **Root Directory: `mcp`** → nombre **finca-mcp**.
