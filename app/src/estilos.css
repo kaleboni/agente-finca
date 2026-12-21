@@ -236,6 +236,11 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 }
 .bienvenida-cielo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22); pointer-events: none; }
 .bienvenida-cielo .horizonte { width: 100%; display: block; }
+/* Velo suave arriba a la izquierda, donde va el saludo: el texto blanco se lee igual sobre el cielo claro del día. */
+.bienvenida-cielo::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(105% 110% at 0% 0%, rgb(0 0 0 / 0.34), rgb(0 0 0 / 0.14) 45%, transparent 80%);
+}
 .saludo {
   position: absolute; left: 0; right: 0; top: 0;
   padding: 1rem 1.1rem;
@@ -244,6 +249,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
   line-height: 1.12;
   color: #fff;
   text-shadow: 0 1px 12px rgb(0 0 0 / 0.25);
+  z-index: 1;
 }
 .saludo span:first-child { font-size: 1rem; font-weight: 600; opacity: 0.92; font-family: var(--letra); }
 .saludo span:last-child { font-size: 1.5rem; font-weight: 700; max-width: 16ch; }
