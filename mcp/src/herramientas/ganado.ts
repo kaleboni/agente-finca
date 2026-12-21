@@ -6,12 +6,14 @@ import type { Comprobante } from '../documentos/hacienda.js';
 import { z } from 'zod';
 import { veDinero } from '../auth/permisos.js';
 import { diasEntre, epoca, estadoZonas, ubicacionActual, type Region } from '../calculos/ganado.js';
+import { DIAS_PROMEDIO, listoParaEntrar, textoNdvi } from '../calculos/ndvi.js';
 import { redondear2 } from '../calculos/numeros.js';
-import { retiroDe, textoRetiro } from '../calculos/retiro.js';
+import { retiroDe, sumarDias, textoRetiro } from '../calculos/retiro.js';
 import { buscarPorSenas, sexoDe, type AnimalConSenas } from '../calculos/senas.js';
 import { cargarAnimales, cargarMovimientos, type AnimalCargado } from '../dominio/cargar.js';
 import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
 import { registrarPesa } from '../dominio/pesa.js';
+import { verdeDeEmpresa } from '../dominio/ndvi.js';
 import { retirosDeEmpresa } from '../dominio/retiro.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
@@ -421,7 +423,8 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
   });
 
   agregar(server, ctx, 'estado_zonas', {
-    description: 'Estado de cada zona hoy: cabezas, días ocupada o días de descanso, y el descanso que pide la época (seca o lluviosa) en la región de la finca.',
+    description: 'Estado de cada zona hoy: cabezas, días ocupada o días de descanso, el descanso que pide la época (seca o lluviosa) en la región de la finca, '
+      + 'el índice verde del satélite (NDVI) si la zona está dibujada en el mapa, y si el potrero está listo para entrar.',
     inputSchema: {},
     annotations: LECTURA,
   }, async (_args, tx) => {
@@ -430,19 +433,32 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
     const ep = epoca(region, hoy);
     const zonas = (await zonasDe(tx, empresaId)).filter((z) => z.activa);
     const estados = estadoZonas(await cargarMovimientos(tx, empresaId), zonas.map((z) => z.id), hoy);
-    const filas = zonas.map((z, i) => ({
-      zona: z.nombre,
-      tipo: z.tipo,
-      ...estados[i],
-      objetivoDescanso: ep === 'seca' ? z.descanso_seca_dias : z.descanso_lluviosa_dias,
-      ocupacionMaxDias: z.ocupacion_max_dias,
-      epoca: ep,
-    }));
+    const verdes = await verdeDeEmpresa(tx, empresaId, hoy, sumarDias(hoy, -(DIAS_PROMEDIO + 20)));
+    const filas = zonas.map((z, i) => {
+      const objetivoDescanso = ep === 'seca' ? z.descanso_seca_dias : z.descanso_lluviosa_dias;
+      const v = verdes.get(z.id) ?? null;
+      return {
+        zona: z.nombre,
+        tipo: z.tipo,
+        ...estados[i],
+        objetivoDescanso,
+        ocupacionMaxDias: z.ocupacion_max_dias,
+        epoca: ep,
+        // El índice verde del satélite (solo zonas dibujadas en el mapa y ya leídas).
+        verde: v?.ultimaImagen ? { ndvi: v.ultima?.ndvi ?? null, fecha: v.ultima?.fecha ?? null, promedio: v.promedio, comparado: v.comparado, ultimaImagen: v.ultimaImagen } : null,
+        ...(z.tipo === 'potrero' ? { paraEntrar: listoParaEntrar({ cabezas: estados[i].cabezas, diasDescanso: estados[i].diasDescanso, objetivoDescanso }, v) } : {}),
+      };
+    });
     const estadoTexto = (f: (typeof filas)[number]) =>
       f.cabezas > 0 ? `ocupada ${f.diasOcupada} días`
         : f.diasDescanso !== null ? `descanso ${f.diasDescanso} de ${f.objetivoDescanso} días` : 'sin uso registrado';
+    const verdeTexto = (f: (typeof filas)[number]) => (f.verde?.ndvi != null ? `${textoNdvi(f.verde.ndvi)} (${fecha(f.verde.fecha!)})` : f.verde ? 'sin dato (nubes)' : null);
+    const conVerde = filas.some((f) => f.verde);
+    const columnas = ['Zona', 'Tipo', 'Cabezas', 'Estado', ...(conVerde ? ['Verde'] : []), '¿Listo?'];
+    const listoTexto = (f: (typeof filas)[number]) => (!('paraEntrar' in f) || !f.paraEntrar || f.paraEntrar.listo === null ? null
+      : f.paraEntrar.listo ? `sí: ${f.paraEntrar.motivo}` : `no: ${f.paraEntrar.motivo}`);
     return {
-      texto: `Época ${ep} (${fecha(hoy)})\n\n${tabla(['Zona', 'Tipo', 'Cabezas', 'Estado'], filas.map((f) => [f.zona, f.tipo, f.cabezas, estadoTexto(f)]))}`,
+      texto: `Época ${ep} (${fecha(hoy)})\n\n${tabla(columnas, filas.map((f) => [f.zona, f.tipo, f.cabezas, estadoTexto(f), ...(conVerde ? [verdeTexto(f)] : []), listoTexto(f)]))}`,
       datos: { epoca: ep, zonas: filas.map(({ zonaId, ...f }) => ({ id: zonaId, ...f })) },
     };
   });

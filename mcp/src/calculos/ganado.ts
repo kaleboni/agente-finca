@@ -100,6 +100,47 @@ export function epoca(region: Region, fecha: string): 'seca' | 'lluviosa' {
   return mes === 12 || mes <= 4 ? 'seca' : 'lluviosa';
 }
 
+const NOMBRE_REGION: Record<Region, string> = {
+  pacifico_norte: 'Pacífico Norte', pacifico_central: 'Pacífico Central', pacifico_sur: 'Pacífico Sur',
+  valle_central: 'Valle Central', zona_norte: 'Zona Norte', caribe: 'Caribe',
+};
+
+/**
+ * La época de hoy explicada para la región de la finca: en qué parte del año va y qué esperar del pasto.
+ * Usa la misma `epoca` que los avisos (seca de diciembre a abril en el Pacífico y el Valle Central; lluvia todo el año
+ * en la Zona Norte y el Caribe), así el mapa, los avisos y el agente dicen lo mismo.
+ */
+export function explicarEpoca(region: Region, fecha: string): { epoca: 'seca' | 'lluviosa'; momento: string; texto: string } {
+  const ep = epoca(region, fecha);
+  const mes = Number(fecha.slice(5, 7));
+  const donde = NOMBRE_REGION[region];
+  if (region === 'caribe' || region === 'zona_norte') {
+    return {
+      epoca: ep,
+      momento: 'lluvia todo el año',
+      texto: `En ${donde} llueve casi todo el año: el pasto no tiene una seca larga. Si un potrero pierde verde, lo más probable `
+        + 'es sobrepastoreo, encharcamiento o falta de abono, no la época.',
+    };
+  }
+  const fuerte = region === 'pacifico_norte';
+  const momento = mes === 12 ? 'entrada de la seca' : mes <= 2 ? 'seca' : mes <= 4 ? 'final de la seca'
+    : mes === 5 ? 'entrada de las lluvias' : mes === 7 ? 'veranillo' : mes >= 9 && mes <= 10 ? 'lo más lluvioso' : 'lluvias';
+  const textos: Record<string, string> = {
+    'entrada de la seca': `En ${donde} está entrando la seca (diciembre a abril). El verde de todos los potreros va a ir bajando semana a semana; `
+      + 'es normal. Conviene alargar los descansos y no meter más ganado del que el pasto aguanta.',
+    seca: `En ${donde} es plena seca${fuerte ? ', la más fuerte del país' : ''}. El pasto crece poco y el verde baja en toda la finca: `
+      + 'compare cada potrero con los demás, no con su verde de lluvias. Un potrero que baja mucho más que el resto está sobrepastoreado o sin agua.',
+    'final de la seca': `En ${donde} va terminando la seca: es cuando el pasto está más bajo. El verde vuelve unas semanas después de las primeras lluvias de mayo.`,
+    'entrada de las lluvias': `En ${donde} están entrando las lluvias: el verde sube rápido. Dele al potrero el descanso completo antes de volver a entrar, `
+      + 'aunque se vea verde: la raíz todavía se está recuperando.',
+    veranillo: `En ${donde} suele venir el veranillo (unas semanas con menos lluvia a mitad de año). El verde puede bajar un poco en toda la finca y vuelve con las lluvias.`,
+    'lo más lluvioso': `En ${donde} son los meses más lluviosos: el pasto crece rápido. Las nubes tapan más seguido las fotos del satélite, `
+      + 'así que habrá más potreros "sin dato".',
+    lluvias: `En ${donde} es época de lluvias: el pasto crece bien y los potreros se recuperan con los días de descanso normales.`,
+  };
+  return { epoca: ep, momento, texto: textos[momento] };
+}
+
 export interface Pesada {
   fecha: string;
   pesoKg: number;

@@ -21,5 +21,5 @@ export async function opcionesDesdeEntorno(
   const verificar = crearVerificador({ jwksUrl: env.SUPABASE_JWKS_URL, secreto: env.JWT_SECRET, agenteSecreto: env.AGENTE_MCP_SECRETO });
   // La entrada de desarrollo (sin clave) solo existe con la base local, DEV_LOGIN=1 y el secreto de desarrollo.
   const devLogin = env.DEV_LOGIN === '1' && !env.DATABASE_URL && env.JWT_SECRET ? { secreto: env.JWT_SECRET } : undefined;
-  return { db, verificar, devLogin, tareasSecreto: env.TAREAS_SECRETO, almacen: crearAlmacen(env) };
+  return { db, verificar, devLogin, tareasSecreto: env.TAREAS_SECRETO, almacen: crearAlmacen(env), llaveMapa: env.ARCGIS_LLAVE?.trim() || undefined };
 }

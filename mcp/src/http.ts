@@ -5,6 +5,7 @@ import { hoyCR } from './fechas.js';
 import { atenderApp } from './rutas/app.js';
 import { atenderDocumentos } from './rutas/documentos.js';
 import { atenderManga } from './rutas/manga.js';
+import { atenderMapa } from './rutas/mapa.js';
 import { atenderSandbox } from './rutas/sandbox.js';
 import { atenderSinSenal } from './rutas/sin-senal.js';
 import { atenderServicio } from './rutas/servicio.js';
@@ -47,6 +48,7 @@ export function crearManejador(o: OpcionesApp): (req: IncomingMessage, res: Serv
       if (await atenderDocumentos(ruta, req, res, o)) return;
       if (await atenderManga(ruta, req, res, o)) return;
       if (await atenderSinSenal(ruta, req, res, o)) return;
+      if (await atenderMapa(ruta, req, res, o)) return;
       if (await atenderApp(ruta, req, res, o)) return;
       return responder(res, 404, { error: 'No existe.' });
     } catch (e) {

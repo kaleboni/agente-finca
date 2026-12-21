@@ -730,3 +730,54 @@ button.fila-aviso:active { background: var(--relleno); }
 .aviso-guardado { margin: 0 0 0.5rem; background: var(--brote); border-radius: 12px; padding: 0.55rem 0.8rem; }
 .confirmacion-campo ul { margin: 0.25rem 0 0.75rem; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.35rem; font-size: 1.1rem; }
 .confirmacion-campo p { margin: 0; }
+
+/* ── Mapa de potreros: el mapa arriba y, abajo, la leyenda, la tarjeta del potrero y la lista ── */
+.capa-mapa { position: fixed; inset: 0; z-index: 30; background: var(--fondo); animation: oscurecer 140ms ease-out; }
+.chat .capa-mapa { bottom: var(--alto-pestanas); }
+.mapa { height: 100%; display: flex; flex-direction: column; max-width: 980px; margin: 0 auto; }
+.mapa-cabeza { display: flex; justify-content: space-between; align-items: center; padding: calc(0.5rem + env(safe-area-inset-top)) 16px 0.5rem; }
+.mapa-cabeza h2 { margin: 0; font-size: 1.75rem; font-weight: 700; }
+.mapa-cuerpo { position: relative; flex: 1 1 55%; min-height: 260px; }
+.mapa-lienzo { position: absolute; inset: 0; background: #1d2a22; }
+.mapa-ubicarme {
+  position: absolute; z-index: 500; right: 12px; bottom: 28px; display: inline-flex; align-items: center; gap: 0.35rem;
+  font: inherit; font-size: 0.9375rem; min-height: 44px; padding: 0 0.9rem; border: 0; border-radius: 999px;
+  background: var(--papel); color: var(--pasto); box-shadow: var(--sombra); cursor: pointer;
+}
+.mapa-estado {
+  position: absolute; z-index: 500; left: 12px; right: 12px; top: 12px; margin: 0; padding: 0.55rem 0.8rem; border-radius: 12px;
+  background: rgb(0 0 0 / 0.65); color: #fff; font-size: 0.9375rem;
+}
+.mapa-estado.aviso { background: var(--sabana-suave); color: var(--tinta); }
+.mapa-panel { flex: 1 1 45%; overflow-y: auto; padding: 0.75rem 16px 1.25rem; display: flex; flex-direction: column; gap: 0.6rem; }
+/* En una columna con scroll, los hijos no se encogen: la lista se ve entera y el panel corre. */
+.mapa-panel > * { flex-shrink: 0; }
+.mapa-panel > p { margin: 0; }
+.mapa-leyenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem 0.8rem; font-size: 0.875rem; color: var(--suave); }
+.mapa-leyenda li { display: inline-flex; align-items: center; gap: 0.35rem; }
+.mapa-leyenda i, .mapa-color { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--linea); flex: none; }
+.mapa-epoca summary { cursor: pointer; color: var(--pasto); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.mapa-epoca p { margin: 0 0 0.25rem; color: var(--suave); line-height: 1.45; }
+.mapa-tarjeta { background: var(--papel); border-radius: var(--radio); box-shadow: var(--sombra), var(--relieve); padding: 0.8rem 0.9rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.mapa-tarjeta p { margin: 0; line-height: 1.4; }
+.mapa-tarjeta-cabeza { display: flex; align-items: center; gap: 0.5rem; }
+.mapa-tarjeta-cabeza h3 { margin: 0; font-size: 1.25rem; }
+.mapa-tarjeta-cabeza .boton-icono { margin-left: auto; }
+.mapa-tarjeta-cabeza .mapa-color { width: 18px; height: 18px; }
+.mapa-instruccion { background: var(--brote); color: var(--tinta); border-radius: 10px; padding: 0.5rem 0.65rem; }
+.mapa-listo { color: var(--pasto); font-weight: 600; }
+.mapa-acciones { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.35rem; }
+.mapa-acciones .boton { width: auto; margin-top: 0; flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; }
+.mapa-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; background: var(--papel); border-radius: var(--radio); overflow: hidden; }
+.mapa-lista li + li { border-top: 1px solid var(--linea); }
+.mapa-fila { width: 100%; display: flex; align-items: center; gap: 0.6rem; min-height: 48px; padding: 0 0.9rem; font: inherit; text-align: left; background: none; border: 0; color: var(--tinta); cursor: pointer; }
+.mapa-fila span:nth-of-type(2) { margin-left: auto; font-size: 0.875rem; }
+.mapa-fila[aria-current='true'] { background: var(--brote); }
+.mapa-fila:disabled { opacity: 0.5; }
+.mapa-fuente { font-size: 0.8125rem; margin: 0; }
+/* Más específico que el CSS de Leaflet, que se carga después con el mapa. */
+.leaflet-tooltip.mapa-etiqueta { background: rgb(0 0 0 / 0.55); color: #fff; border: 0; box-shadow: none; font-weight: 600; font-size: 0.8125rem; padding: 2px 6px; }
+.leaflet-tooltip.mapa-etiqueta::before { display: none; }
+@media (min-width: 760px) {
+  .mapa-cuerpo { flex-basis: 62%; }
+}

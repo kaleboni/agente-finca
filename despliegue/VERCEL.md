@@ -48,6 +48,7 @@ Environment Variables (Production):
 | `ALMACEN` | `supabase` |
 | `SUPABASE_BUCKET` | `documentos` |
 | `AGENTE_MCP_SECRETO`, `TAREAS_SECRETO` | Los del paso 2 |
+| `ARCGIS_LLAVE` | (opcional) Llave de ArcGIS Location Platform para el fondo del mapa de potreros: solo permiso de mapas base y limitada a `https://<su-app>.vercel.app`. Sin ella, el fondo es una foto de Sentinel-2 |
 
 Deploy. Revise: `curl https://finca-mcp.vercel.app/salud` → `{"ok":true}`. Si el nombre `finca-mcp` estaba tomado y
 Vercel le dio otro dominio, cámbielo en `app/vercel.json` (el rewrite de `/api`).

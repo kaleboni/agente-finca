@@ -6,6 +6,7 @@ import { registrarHerramientasDinero } from './herramientas/dinero.js';
 import { registrarHerramientasDocumentos } from './herramientas/documentos.js';
 import { registrarHerramientasFacturas } from './herramientas/facturas.js';
 import { registrarHerramientasPlanilla } from './herramientas/planilla.js';
+import { registrarHerramientasPotreros } from './herramientas/potreros.js';
 import { registrarHerramientasPrecios } from './herramientas/precios.js';
 import { registrarHerramientasPronosticos } from './herramientas/pronosticos.js';
 import { registrarHerramientasGanado } from './herramientas/ganado.js';
@@ -46,6 +47,7 @@ export function crearServidor(ctx: Contexto): McpServer {
   registrarHerramientasGanado(server, ctx);
   registrarHerramientasInsumos(server, ctx);
   registrarHerramientasPronosticos(server, ctx);
+  registrarHerramientasPotreros(server, ctx);
   registrarHerramientasCampo(server, ctx);
   registrarHerramientasDinero(server, ctx);
   registrarHerramientasPrecios(server, ctx);

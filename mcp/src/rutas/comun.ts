@@ -1,4 +1,5 @@
 import type { Pedir } from '../precios/fuentes.js';
+import type { Satelite } from '../satelite/sentinel.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Almacen } from '../documentos/almacen.js';
 import { resolverIdentidad } from '../auth/identidad.js';
@@ -22,6 +23,10 @@ export interface OpcionesApp {
   almacen?: Almacen;
   /** Cómo se piden las páginas de precios de subasta (en las pruebas, páginas guardadas). */
   pedirPagina?: Pedir;
+  /** Cómo se llega a las imágenes del satélite (en las pruebas, un catálogo y GeoTIFF guardados). */
+  satelite?: Satelite;
+  /** Llave de ArcGIS para el fondo satelital de Esri en el mapa (ARCGIS_LLAVE). Sin llave, el fondo es la foto de Sentinel-2. */
+  llaveMapa?: string;
 }
 
 export class ErrorPedido extends Error {
