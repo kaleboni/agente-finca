@@ -93,7 +93,7 @@ describe('factura electrónica (XML de Hacienda)', () => {
     const onUsarEnChat = vi.fn();
     render(<Catalogo empresaId="e-1" onCerrar={vi.fn()} onUsarEnChat={onUsarEnChat} />);
     const fila = await screen.findByRole('button', { name: /FE-123\.xml/ });
-    expect(fila.textContent).toContain('🧾');
+    expect(fila.querySelector('.icono-doc.naranja svg')).not.toBeNull();
     await userEvent.click(fila);
     expect(await screen.findByText('Bomba de mochila')).toBeTruthy();
     expect(screen.getByText(/00100001010000000123/).textContent).toContain('Agroveterinaria La Prueba S.A.');

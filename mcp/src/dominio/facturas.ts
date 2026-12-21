@@ -52,6 +52,7 @@ export interface FacturaRegistrada {
   tipo: string;
   consecutivo: string;
   emisor: string;
+  emisorCedula: string;
   fechaEmision: string;
   registradaEl: string;
   moneda: string;
@@ -68,7 +69,7 @@ export interface FacturaRegistrada {
 /** La factura ya registrada en esta finca con esa clave, o null. */
 export async function facturaPorClave(tx: Tx, empresaId: string, clave: string): Promise<FacturaRegistrada | null> {
   const f = (await tx.query<Omit<FacturaRegistrada, 'destinos'>>(
-    `select id, tipo, consecutivo, emisor_nombre as emisor, to_char(fecha_emision at time zone 'America/Costa_Rica', 'YYYY-MM-DD') as "fechaEmision",
+    `select id, tipo, consecutivo, emisor_nombre as emisor, emisor_cedula as "emisorCedula", to_char(fecha_emision at time zone 'America/Costa_Rica', 'YYYY-MM-DD') as "fechaEmision",
             to_char(creado_en at time zone 'America/Costa_Rica', 'YYYY-MM-DD') as "registradaEl", moneda, tipo_cambio::float8 as "tipoCambio",
             total::float8 as total, estado_hacienda as "estadoHacienda", detalle_hacienda as "detalleHacienda", documento_id as "documentoId",
             respuesta_documento_id as "respuestaDocumentoId", lineas
@@ -215,6 +216,11 @@ export async function aplicarNota(tx: Tx, identidad: Identidad, nota: Comprobant
     throw new ErrorFinca(`La nota corrige la factura ${clave.slice(21, 41)}, que no está registrada aquí: registre primero esa factura. No se guardó nada.`);
   }
   if (original.tipo === 'nota_credito' || original.tipo === 'nota_debito') throw new ErrorFinca('La nota corrige otra nota: anote el ajuste a mano. No se guardó nada.');
+  // Hacienda solo deja que una nota corrija facturas del mismo emisor: una nota de otro proveedor que cite esta clave
+  // no puede bajarle el costo a lo que se le compró a este.
+  if (original.emisorCedula !== nota.emisor.cedula) {
+    throw new ErrorFinca(`La nota es de ${nota.emisor.nombre} (cédula ${nota.emisor.cedula}) y la factura ${original.consecutivo} es de ${original.emisor} (cédula ${original.emisorCedula}): una nota solo corrige facturas del mismo proveedor. No se guardó nada.`);
+  }
   const signo = nota.tipo === 'nota_credito' ? -1 : 1;
   const originales: LineaRegistrada[] = original.destinos
     .filter((d) => d.registroId && d.tabla && d.destino !== 'ajuste' && d.destino !== 'omitida')

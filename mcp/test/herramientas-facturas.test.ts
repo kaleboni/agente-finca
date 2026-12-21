@@ -285,6 +285,21 @@ describe('notas de crédito y de débito', () => {
     expect((await llamar('dueno', 'registrar_factura_electronica', { documentoId: nc2, proveedor: 'Agro', totalCrc: 24860 })).texto).toContain('ya se registró');
   });
 
+  it('una nota de otro proveedor que cita esta factura no le toca nada', async () => {
+    await llamar('admin', 'registrar_factura_electronica', registroDeSiempre(await subir(factura(), 'admin')));
+    const ajena = await subir(factura({
+      tipo: 'nota_credito', numero: 7, cedula: '3101777777', emisor: 'Otra Agro S.A.', referencia: original(),
+      lineas: [{ detalle: 'Concentrado para ganado 46 kg', cabys: '2399100000100', cantidad: 10, precio: 15000, iva: 1 }],
+    }), 'dueno', 'nc-ajena.xml');
+    expect((await llamar('dueno', 'leer_factura_electronica', { documentoId: ajena })).texto).toContain('es de otro proveedor (Agroveterinaria La Prueba S.A.)');
+    const r = await llamar('dueno', 'registrar_factura_electronica', { documentoId: ajena, proveedor: 'Otra Agro S.A.', totalCrc: 151500 });
+    expect(r.error).toBe(true);
+    expect(r.texto).toBe('La nota es de Otra Agro S.A. (cédula 3101777777) y la factura 00100001010000000123 es de Agroveterinaria La Prueba S.A. '
+      + '(cédula 3101999999): una nota solo corrige facturas del mismo proveedor. No se guardó nada.');
+    expect(await consulta(`select costo_unitario::float8 as costo from insumo_compras`)).toEqual([{ costo: 15150 }]);
+    expect(await consulta(`select count(*)::int as n from facturas_electronicas`)).toEqual([{ n: 1 }]);
+  });
+
   it('una nota de débito suma al gasto y a su reparto', async () => {
     await llamar('dueno', 'registrar_compra', {
       fecha: '2026-11-01', subasta: 'Cañas', zona: 'Bajo 1', animales: [{ arete: 'A1', tipo: 'Novillo', pesoKg: 300, precioKg: 1000 }, { arete: 'A2', tipo: 'Novillo', pesoKg: 300, precioKg: 1000 }],

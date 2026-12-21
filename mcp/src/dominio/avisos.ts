@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { avisosPara, calcularAvisos, type Aviso, type EntradaAvisos } from '../calculos/avisos.js';
 import { precioActualizado, rentabilidad } from '../calculos/dinero.js';
 import { epoca, estadoZonas } from '../calculos/ganado.js';
@@ -76,7 +77,14 @@ export async function avisosDeEmpresa(tx: Tx, empresaId: string, hoy: string, co
   // Tiempo de retiro: quiénes quedan libres esta semana y, para quien ve plata, lotes que el dueño mandó con animales en retiro.
   const retiro = await retirosDeEmpresa(tx, empresaId, hoy);
   const saleDeRetiro = avisosSaleDeRetiro(enFinca.map((a) => ({ id: a.id, arete: a.arete, retiro: retiroDe(retiro, a.id) })), hoy);
-  for (const a of saleDeRetiro) episodios.set(`sale_de_retiro:${a.refId}`, a.refId);
+  // Un aviso por fecha, pero el episodio lleva la finca y quiénes salen ese día: si después se suma otro animal a una fecha ya
+  // avisada, sale un aviso nuevo con todos (antes el nuevo nunca se avisaba), y quien está en dos fincas recibe el de cada una.
+  for (const a of saleDeRetiro) {
+    const ids = enFinca.filter((x) => retiroDe(retiro, x.id).estado === 'en_retiro' && retiroDe(retiro, x.id).libreDesde === a.refId)
+      .map((x) => x.id).sort();
+    const huella = createHash('sha256').update([empresaId, ...ids].join(',')).digest('hex').slice(0, 12);
+    episodios.set(`sale_de_retiro:${a.refId}`, `${a.refId}:${huella}`);
+  }
   const loteEnRetiro = conDinero ? avisosLoteEnRetiro(await lotesForzados(tx, empresaId, retiro)) : [];
   // Animales que llegan al peso de venta (si la finca lo configuró): uno por zona, una vez por semana.
   const venta = await avisosVentaDeEmpresa(tx, empresaId, hoy);

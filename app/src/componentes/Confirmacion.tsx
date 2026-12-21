@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Icono } from './Iconos.js';
 
 /** `registrar_compra` → "registrar compra"; quita el prefijo de la conexión (`finca__`). */
 export function nombreLegible(nombre: string): string {
@@ -6,12 +7,33 @@ export function nombreLegible(nombre: string): string {
   return sinPrefijo.replace(/_/g, ' ').trim();
 }
 
+/** Las tablas que se pueden editar o borrar, dichas como en la finca. */
+const TABLAS: Record<string, string> = {
+  animales: 'un animal', compra_lineas: 'una línea de compra', compras: 'una compra', movimientos: 'un movimiento',
+  pesaje_lineas: 'una pesa de un animal', pesajes: 'una pesa', insumo_movimientos: 'un movimiento de insumo',
+  insumo_compras: 'una compra de insumo', gastos: 'un gasto', precios_mercado: 'un precio de mercado', ventas: 'una venta',
+  ventas_lotes: 'un lote de venta', zonas: 'una zona', defunciones: 'una muerte', tratamientos: 'un tratamiento',
+  plan_sanitario: 'un plan sanitario',
+};
+
+/** Borrar no es guardar: la tarjeta lo dice en rojo y avisa que no se deshace. */
+export const esBorrado = (nombre: string) => /^(eliminar|borrar|anular)_/.test(nombreLegible(nombre).replace(/ /g, '_'));
+
+const fechaDia = new Intl.DateTimeFormat('es-CR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const hoyCR = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' });
+/** "2026-12-19" → "hoy, sáb 19 dic." o "jue 17 dic.": la fecha como se dice, no como se guarda. */
+export function fechaLegible(iso: string): string {
+  const dia = fechaDia.format(new Date(`${iso}T12:00:00Z`));
+  return iso === hoyCR() ? `hoy, ${dia}` : dia;
+}
+
 const ETIQUETAS: Record<string, string> = {
   pesoKg: 'peso (kg)', precioKg: 'precio por kg', fleteCrc: 'flete (₡)', montoCrc: 'monto (₡)', costoCrc: 'costo (₡)',
   zonaId: 'zona', zonaDestino: 'zona de destino', insumoId: 'insumo', animalId: 'animal', cd: 'condición (CD)', iv: 'ivermectina (IV)',
   retiroDias: 'retiro carne (días)', motivoRetiro: 'vender en retiro: motivo', documentoId: 'factura o foto',
-  avisoDias: 'avisar con (días de anticipación)', respuestaId: 'respuesta de Hacienda', linea: 'línea', descripcion: 'descripción',
-  categoria: 'categoría', asignacion: 'asignación',
+  avisoDias: 'avisar con (días de anticipación)',
+  tabla: 'qué', id: 'código', ids: 'códigos',
+  respuestaId: 'respuesta de Hacienda', linea: 'línea', descripcion: 'descripción', categoria: 'categoría', asignacion: 'asignación',
 };
 
 /** `pesoKg` → "peso (kg)"; `numeroFactura` → "numero factura". */
@@ -26,8 +48,13 @@ function valor(v: unknown, clave?: string): string {
   if (v === null || v === undefined || v === '') return '—';
   // El documento va por su código, que no le dice nada a nadie: basta con saber que queda adjunto (el servidor revisa que sea de la finca).
   if ((clave === 'documentoId' || clave === 'respuestaId') && typeof v === 'string') return 'queda adjunta';
+  // Lo que se borra o edita, dicho en palabras; el código largo solo en corto, para comparar si hace falta.
+  if (clave === 'tabla' && typeof v === 'string') return TABLAS[v] ?? v.replace(/_/g, ' ');
+  if ((clave === 'id' || clave === 'ids') && typeof v === 'string') return v.length > 12 ? `${v.slice(0, 8)}…` : v;
   if (typeof v === 'boolean') return v ? 'sí' : 'no';
-  if (typeof v === 'number' || typeof v === 'string') return String(v);
+  if (typeof v === 'number') return v.toLocaleString('es-CR', { maximumFractionDigits: 2 });
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return fechaLegible(v);
+  if (typeof v === 'string') return v;
   if (Array.isArray(v)) return v.map((x) => valor(x, clave)).join(', ');
   // Un producto aplicado ({ producto, cantidad, unidad }) se lee como en la libreta: "Vitamina 10 cc".
   // Si trae días de retiro se muestran siempre: es lo que decide desde cuándo se puede vender.
@@ -40,6 +67,24 @@ function valor(v: unknown, clave?: string): string {
   if (typeof v === 'object') return Object.entries(v as Record<string, unknown>).map(([k, x]) => `${etiqueta(k)}: ${valor(x, k)}`).join(' · ');
   return String(v);
 }
+
+/** El retiro más largo entre los productos que se van a guardar (en cualquier nivel de los datos). */
+export function retiroMasLargo(v: unknown): number {
+  if (Array.isArray(v)) return Math.max(0, ...v.map(retiroMasLargo));
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    const propio = typeof o.retiroDias === 'number' ? o.retiroDias : 0;
+    return Math.max(propio, ...Object.values(o).map(retiroMasLargo));
+  }
+  return 0;
+}
+
+const masDias = (iso: string, dias: number) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+};
+const fechaLarga = new Intl.DateTimeFormat('es-CR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 const esFilaDeTabla = (v: unknown): v is Record<string, unknown>[] =>
   Array.isArray(v) && v.length > 0 && v.every((x) => x !== null && typeof x === 'object' && !Array.isArray(x));
@@ -76,18 +121,36 @@ function Tabla({ filas }: { filas: Record<string, unknown>[] }) {
   );
 }
 
-export function Confirmacion(p: { titulo: string; datos: unknown; onConfirmar(): void; onCorregir(texto: string): void; deshabilitado?: boolean }) {
+export function Confirmacion(p: {
+  titulo: string; datos: unknown; onConfirmar(): void; onCorregir(texto: string): void;
+  /** «No guardar»: rechaza sin pedir texto. */
+  onRechazar?(): void;
+  /** El nombre de la herramienta: decide si la tarjeta es de guardar o de borrar. */
+  herramienta?: string;
+  deshabilitado?: boolean;
+}) {
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [texto, setTexto] = useState('');
-  const [enviado, setEnviado] = useState<'' | 'confirmado' | 'corregido'>('');
+  const [enviado, setEnviado] = useState<'' | 'confirmado' | 'corregido' | 'rechazado'>('');
   const bloqueado = Boolean(p.deshabilitado || enviado);
   const datos = p.datos && typeof p.datos === 'object' && !Array.isArray(p.datos) ? (p.datos as Record<string, unknown>) : { dato: p.datos };
   const simples = Object.entries(datos).filter(([, v]) => !esFilaDeTabla(v));
   const tablas = Object.entries(datos).filter(([, v]) => esFilaDeTabla(v)) as [string, Record<string, unknown>[]][];
+  const borra = esBorrado(p.herramienta ?? p.titulo);
+  const retiro = borra ? 0 : retiroMasLargo(datos);
+  const fecha = typeof datos.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(datos.fecha) ? datos.fecha : null;
+  const titulo = p.titulo.charAt(0).toUpperCase() + p.titulo.slice(1);
+  const verbo = borra ? 'Borrar' : 'Guardar';
 
   return (
-    <section className="confirmacion" aria-label={`Confirmar: ${p.titulo}`}>
-      <p className="confirmacion-titulo"><span className="suave">¿Lo guardo?</span> <strong>{p.titulo}</strong></p>
+    <section className={borra ? 'confirmacion borra' : 'confirmacion'} aria-label={`${borra ? 'Confirmar borrado' : 'Confirmar'}: ${p.titulo}`}>
+      <div className="confirmacion-cabeza">
+        <span className={`icono-doc ${borra ? 'rojo' : 'verde'}`} aria-hidden="true"><Icono nombre={borra ? 'cerrar' : 'listo'} tam={18} /></span>
+        <div>
+          <p className="confirmacion-titulo"><strong>{titulo}</strong></p>
+          <p className="suave confirmacion-sub">{borra ? 'Se borra para siempre: revise que sea este.' : 'Revise antes de guardar.'}</p>
+        </div>
+      </div>
       {simples.length > 0 && (
         <dl className="filas">
           {simples.map(([k, v]) => (
@@ -104,6 +167,17 @@ export function Confirmacion(p: { titulo: string; datos: unknown; onConfirmar():
           <Tabla filas={filas} />
         </div>
       ))}
+      {retiro > 0 && (
+        <p className="aviso-retiro" role="note">
+          <Icono nombre="alerta" tam={18} />
+          <span>{fecha
+            ? <>Con retiro: <strong>no se puede vender hasta el {fechaLarga.format(new Date(`${masDias(fecha, retiro)}T12:00:00Z`))}</strong>.</>
+            : <>Con retiro: <strong>no se puede vender por {retiro} {retiro === 1 ? 'día' : 'días'}</strong>.</>}</span>
+        </p>
+      )}
+      {borra && datos.tabla === 'animales' && (
+        <p className="aviso-retiro peligro" role="note"><Icono nombre="alerta" tam={18} /><span>Borrar un animal borra también sus pesas, movimientos, compra, costos y venta.</span></p>
+      )}
       {corrigiendo && !enviado && (
         <form
           className="corregir"
@@ -116,16 +190,26 @@ export function Confirmacion(p: { titulo: string; datos: unknown; onConfirmar():
         >
           <label htmlFor="correccion">¿Qué hay que corregir?</label>
           <textarea id="correccion" rows={2} value={texto} onChange={(e) => setTexto(e.target.value)} autoFocus />
-          <button type="submit" className="boton" disabled={!texto.trim()}>Mandar corrección</button>
+          <div className="acciones">
+            <button type="button" className="boton secundario" onClick={() => { setCorrigiendo(false); setTexto(''); }}>Cancelar</button>
+            <button type="submit" className="boton" disabled={!texto.trim()}>Mandar corrección</button>
+          </div>
         </form>
       )}
       {!corrigiendo && !enviado && (
-        <div className="acciones">
-          <button type="button" className="boton" disabled={bloqueado} onClick={() => { setEnviado('confirmado'); p.onConfirmar(); }}>Confirmar</button>
-          <button type="button" className="boton secundario" disabled={bloqueado} onClick={() => setCorrigiendo(true)}>Corregir</button>
+        <div className="acciones-confirmar">
+          <button type="button" className={borra ? 'boton peligro-lleno' : 'boton'} disabled={bloqueado} onClick={() => { setEnviado('confirmado'); p.onConfirmar(); }}>{verbo}</button>
+          <div className="acciones">
+            <button type="button" className="boton secundario" disabled={bloqueado} onClick={() => setCorrigiendo(true)}>Corregir</button>
+            {p.onRechazar && (
+              <button type="button" className="boton secundario peligro" disabled={bloqueado} onClick={() => { setEnviado('rechazado'); p.onRechazar?.(); }}>{borra ? 'No borrar' : 'No guardar'}</button>
+            )}
+          </div>
         </div>
       )}
-      {enviado && <p className="suave">{enviado === 'confirmado' ? 'Confirmado. Guardando…' : 'Corrección enviada.'}</p>}
+      {enviado && (
+        <p className="suave">{enviado === 'confirmado' ? (borra ? 'Borrando…' : 'Guardando…') : enviado === 'rechazado' ? (borra ? 'No se borró.' : 'No se guardó.') : 'Corrección enviada.'}</p>
+      )}
     </section>
   );
 }

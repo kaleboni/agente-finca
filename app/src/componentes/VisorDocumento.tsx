@@ -48,6 +48,7 @@ export function VisorDocumento({ empresaId, documento, onVolver, onBorrado, onUs
 }) {
   const [detalle, setDetalle] = useState<DetalleDocumento | null>(null);
   const [archivo, setArchivo] = useState<{ url: string; blob: Blob } | null>(null);
+  const [preguntarBorrar, setPreguntarBorrar] = useState(false);
   const [aviso, setAviso] = useState('');
   const [error, setError] = useState('');
   const [lista, setLista] = useState<{ usuarioId: string; email: string; rol: string }[] | null>(null);
@@ -154,8 +155,17 @@ export function VisorDocumento({ empresaId, documento, onVolver, onBorrado, onUs
         {documento.conversacion && onIrA && puedeIrA?.(documento.conversacion) && (
           <button type="button" className="boton secundario" onClick={() => onIrA(documento.conversacion!)}>Ir a la conversación</button>
         )}
-        {documento.propio && !detalle?.vinculos.length && <button type="button" className="boton secundario peligro" onClick={() => void borrar()}>Borrar</button>}
+        {documento.propio && !detalle?.vinculos.length && <button type="button" className="boton secundario peligro" onClick={() => setPreguntarBorrar(true)}>Borrar</button>}
       </div>
+      {preguntarBorrar && (
+        <div className="hoja-acciones" role="alertdialog" aria-label="Borrar documento">
+          <div className="grupo">
+            <p className="suave">Se borra del catálogo de la finca para todos. No se puede deshacer.</p>
+            <button type="button" className="accion-peligro" onClick={() => { setPreguntarBorrar(false); void borrar(); }}>Borrar {documento.nombre}</button>
+          </div>
+          <button type="button" className="accion-cancelar" onClick={() => setPreguntarBorrar(false)}>Cancelar</button>
+        </div>
+      )}
       {lista && (
         <div className="lista-miembros" role="dialog" aria-label="Mandar a">
           {lista.length === 0 && <p className="suave">No hay otros miembros en la finca.</p>}

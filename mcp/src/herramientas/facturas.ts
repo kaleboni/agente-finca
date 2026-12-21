@@ -75,7 +75,9 @@ export function registrarHerramientasFacturas(server: McpServer, ctx: Contexto):
       '',
       `Impuesto: ${montoDe(c.totales.impuesto, c)}. Total: ${montoDe(c.totales.comprobante, c)}.`,
       ...c.referencias.map((r) => `Corrige: ${r.numero ?? 'documento sin número'}${r.razon ? ` (${r.razon})` : ''}.`),
-      original ? (registradaOriginal ? `La factura que corrige está registrada (${resumenDestinos(registradaOriginal.destinos)}): al registrar la nota se ajustan esos registros.`
+      original ? (registradaOriginal && registradaOriginal.emisorCedula !== c.emisor.cedula
+        ? `OJO: la factura que dice corregir (${registradaOriginal.consecutivo}) es de otro proveedor (${registradaOriginal.emisor}): esta nota no se puede registrar sobre ella.`
+        : registradaOriginal ? `La factura que corrige está registrada (${resumenDestinos(registradaOriginal.destinos)}): al registrar la nota se ajustan esos registros.`
         : 'La factura que corrige NO está registrada aquí: hay que registrarla primero.') : '',
       ...c.avisos.map((a) => `Ojo: ${a}`),
       ...duplicados.map((d) => `Ojo: ya hay una ${d}; puede ser esta misma factura anotada a mano.`),

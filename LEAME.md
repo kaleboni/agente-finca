@@ -114,6 +114,12 @@ Algunos productos (ivermectina, antibióticos, algunos baños) obligan a esperar
   le ponga al lote una fecha de antes del tratamiento. Solo el
   dueño puede venderlo igual, escribiendo el motivo, que queda en el lote y en la auditoría. La base tampoco deja que
   otro puesto ponga ese motivo.
+- **Sin atajos:** aunque se escriba directo en la base, alguien que no es el dueño no puede vender un animal en retiro, correr
+  la fecha de un lote para que caiga en el retiro, cambiarle el arete o borrar un animal en retiro, borrar un producto del
+  catálogo ni quitar el motivo del dueño. Subir los días de un producto vuelve a poner en retiro a los animales que con los
+  días nuevos todavía lo estarían.
+- **Aretes cortos:** «el 9413» sirve si solo un animal en finca termina así. Si puede ser más de uno (otro en finca, o uno
+  vendido con ese mismo arete), el agente pide el arete completo en vez de escoger.
 - **Avisos de las 6 a. m.:**
   - Quiénes salen de retiro en los próximos 7 días.
   - Lotes que el dueño mandó con animales en retiro (solo para quien ve plata).

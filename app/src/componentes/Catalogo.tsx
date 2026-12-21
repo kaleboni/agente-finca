@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { bajarArchivo, detalleDocumento, listarDocumentos, type DocumentoResumen, type Pestana } from '../documentos/api.js';
 import { tokenVigente } from '../sesion.js';
+import { Icono } from './Iconos.js';
 import { VisorDocumento } from './VisorDocumento.js';
 
 const PESTANAS: { clave: Pestana; nombre: string }[] = [
@@ -39,12 +40,12 @@ function Miniatura({ empresaId, d, onAbrir }: { empresaId: string; d: DocumentoR
   }, [empresaId, d.id, d.conMiniatura]);
   return (
     <button type="button" className="miniatura" onClick={onAbrir} aria-label={`Abrir ${d.nombre}`}>
-      {url ? <img src={url} alt={d.nombre} /> : <span>🖼</span>}
+      {url ? <img src={url} alt={d.nombre} /> : <Icono nombre="foto" tam={28} />}
     </button>
   );
 }
 
-/** El catálogo 📁: lo que la persona subió o generó, lo que le mandaron y lo vinculado que su puesto puede ver. */
+/** El catálogo de documentos: lo que la persona subió o generó, lo que le mandaron y lo vinculado que su puesto puede ver. */
 export function Catalogo({ empresaId, abrirId, onCerrar, onUsarEnChat, puedeIrA, onIrA }: {
   empresaId: string; abrirId?: string; onCerrar(): void; onUsarEnChat(d: { id: string; nombre: string; xml?: boolean }): void;
   puedeIrA?: (conversacion: string) => boolean; onIrA?: (conversacion: string) => void;
@@ -95,7 +96,7 @@ export function Catalogo({ empresaId, abrirId, onCerrar, onUsarEnChat, puedeIrA,
   return (
     <section className="catalogo" aria-label="Catálogo de documentos">
       <header className="catalogo-cabeza">
-        <h2>📁 Documentos</h2>
+        <h2>Documentos</h2>
         <button type="button" className="enlace" onClick={onCerrar}>Volver al chat</button>
       </header>
       <div role="tablist" className="pestanas">
@@ -125,7 +126,10 @@ export function Catalogo({ empresaId, abrirId, onCerrar, onUsarEnChat, puedeIrA,
           {docs?.map((d) => (
             <li key={d.id}>
               <button type="button" className="fila-doc" onClick={() => setAbierto(d)}>
-                <span className="icono-doc" aria-hidden="true">{d.mime.startsWith('image/') ? '🖼' : d.mime === 'application/pdf' ? '📄' : d.mime === 'application/xml' ? '🧾' : '📊'}</span>
+                {d.mime.startsWith('image/') ? <span className="icono-doc azul" aria-hidden="true"><Icono nombre="foto" tam={18} /></span>
+                  : d.mime === 'application/pdf' ? <span className="icono-doc rojo" aria-hidden="true"><Icono nombre="pdf" tam={18} /></span>
+                    : d.mime === 'application/xml' ? <span className="icono-doc naranja" aria-hidden="true"><Icono nombre="factura" tam={18} /></span>
+                      : <span className="icono-doc verde" aria-hidden="true"><Icono nombre="tabla" tam={18} /></span>}
                 <span className="nombre-doc">{d.nombre}</span>
                 <span className="suave meta-doc">{TIPOS[d.tipo] ?? d.tipo} · {fechaCorta(d.creadoEn)} · {tamano(d.tamano)}{d.recibido ? ' · recibido' : ''}</span>
               </button>
