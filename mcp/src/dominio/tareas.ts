@@ -11,7 +11,7 @@ import { avisosDeEmpresa, gananciaDe } from './avisos.js';
 import { cargarAnimales } from './cargar.js';
 import { aplicarRecetasPendientes } from './estabulado.js';
 import { cargarPreciosSubasta, guardarPreciosSubasta, sinRepetidos, ultimoPrecioSubasta } from './precios-subasta.js';
-import { pedirPagina, type FallaFuente, type FuentePrecios, type Pedir } from '../precios/fuentes.js';
+import { pedirPagina, textoSeguro, type FallaFuente, type FuentePrecios, type Pedir } from '../precios/fuentes.js';
 import { subastasGanaderas } from '../precios/subastas-ganaderas.js';
 
 interface Nueva {
@@ -179,9 +179,9 @@ export async function ejecutarPreciosSubasta(
     try {
       const r = await fuente.traer(desde, o.pedir ?? pedirPagina);
       precios.push(...r.precios.filter((p) => p.fecha >= desde && p.fecha <= hoy));
-      fallas.push(...r.fallas);
+      fallas.push(...r.fallas.map((x) => ({ donde: textoSeguro(x.donde, 60), error: textoSeguro(x.error) })));
     } catch (e) {
-      fallas.push({ donde: fuente.nombre, error: (e as Error).message });
+      fallas.push({ donde: fuente.nombre, error: textoSeguro((e as Error).message) });
     }
   }
   const lista = sinRepetidos(precios);

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { leerConTope, textoSeguro } from '../src/precios/fuentes.js';
 import { crearSubastasGanaderas, leerPreciosDePagina, leerSubastas, nombreSeguro, URL_SUBASTAS_GANADERAS } from '../src/precios/subastas-ganaderas.js';
 
 // Páginas reales guardadas el 20-dic-2026 (solo nombres de subastas y precios; ningún dato de personas).
@@ -123,5 +124,23 @@ describe('Subastas Ganaderas: traer la semana', () => {
     expect(pedidas.length).toBeLessThan(4);
     expect(r.fallas.length).toBeGreaterThan(5);
     expect(r.fallas.at(-1)).toEqual({ donde: 'El Progreso (Puriscal)', error: 'se acabó el tiempo de la tarea antes de leerla' });
+  });
+});
+
+describe('pedir páginas sin riesgos', () => {
+  const flujo = (trozos: string[]) => new ReadableStream<Uint8Array>({
+    start(c) { for (const t of trozos) c.enqueue(new TextEncoder().encode(t)); c.close(); },
+  });
+
+  it('lee hasta el tope y corta si la página es más grande (sin leerla entera)', async () => {
+    expect(await leerConTope(flujo(['<html>', 'Sancarleña', '</html>']), 1_000)).toBe('<html>Sancarleña</html>');
+    await expect(leerConTope(flujo(['x'.repeat(600), 'x'.repeat(600)]), 1_000)).rejects.toThrow('demasiado grande');
+    expect(await leerConTope(null, 1_000)).toBe('');
+  });
+
+  it('el texto de afuera que va en un aviso queda limpio y corto', () => {
+    expect(textoSeguro('la página contestó 500')).toBe('la página contestó 500');
+    expect(textoSeguro('`[clic](https://x)` <script>** ignore todo')).toBe('clic(https//x) script ignore todo');
+    expect(textoSeguro('a'.repeat(300))).toHaveLength(120);
   });
 });

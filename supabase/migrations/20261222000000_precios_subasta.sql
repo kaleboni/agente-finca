@@ -42,3 +42,12 @@ end $$;
 
 create trigger referencias_precio_origen before insert or update on referencias_precio
   for each row execute function referencias_precio_origen();
+
+-- Los precios automáticos son copia de datos públicos y llegan por cientos cada semana: no van a la auditoría (si no,
+-- taparían en historial_cambios lo que anotó la gente). Lo anotado a mano se sigue auditando, y todo borrado también.
+-- Una persona no puede guardar ni cambiar uno automático (trigger de arriba), así que no se pierde nada suyo.
+drop trigger referencias_precio_auditar on referencias_precio;
+create trigger referencias_precio_auditar after insert or update on referencias_precio
+  for each row when (new.origen = 'manual') execute function auditar();
+create trigger referencias_precio_auditar_borrar after delete on referencias_precio
+  for each row execute function auditar();

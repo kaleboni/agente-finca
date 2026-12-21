@@ -133,7 +133,11 @@ y los guarda en cada finca. Así el valor del ganado y el resumen del lunes no d
   semana y cuánto se movió en las últimas 4.
 - **Tabla:** los precios van en `referencias_precio` (la misma de las anotadas a mano), con `origen` = `automatico`, su
   categoría, rango y ₡/kg mínimo y máximo. Solo la tarea los escribe: la base no deja que una persona guarde o cambie uno
-  automático. `referencias_precio` (la herramienta) sigue mostrando solo las anotadas a mano.
+  automático. Los automáticos no van a la auditoría (son copia de datos públicos y taparían en `historial_cambios` lo que
+  anotó la gente); lo anotado a mano y los borrados sí. `referencias_precio` (la herramienta) sigue mostrando solo las
+  anotadas a mano.
+- **Cuidados con el sitio:** cada página se lee con tope de 3 MB y 15 s, sin seguir redirecciones. Los nombres de subasta
+  y los errores se limpian (solo letras, números y signos comunes) antes de llegar a un aviso o al agente.
 - **Prueba de punta a punta:** con el MCP corriendo, `cd agente; node scripts/probar-precios-subasta.mjs`. Corre la
   tarea contra las páginas reales (unas 10–20 consultas), revisa que no duplique, consulta la herramienta y revisa los
   puestos. No gasta IA.

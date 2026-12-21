@@ -1,6 +1,6 @@
 import { categoriaDeTexto, type PrecioSubasta } from '../calculos/precios-subasta.js';
 import { esFecha } from '../fechas.js';
-import type { FallaFuente, FuentePrecios, Pedir } from './fuentes.js';
+import { textoSeguro, type FallaFuente, type FuentePrecios, type Pedir } from './fuentes.js';
 
 /**
  * Adaptador de "Subastas Ganaderas. Publicación de Precios" (aurora-applnx.com): la página donde publican sus precios
@@ -41,7 +41,7 @@ const sinTildes = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '
  * comunes, y corto. Así un texto raro en el sitio no llega como instrucción.
  */
 export function nombreSeguro(texto: string): string {
-  return texto.replace(/[^\p{L}\p{N} .,()&'/-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+  return textoSeguro(texto, 60);
 }
 
 export function leerSubastas(html: string): { codigo: number; nombre: string }[] {
@@ -95,7 +95,7 @@ export function leerPreciosDePagina(html: string, subasta: string): { precios: P
   const finEncabezado = html.indexOf('</thead>', th);
   if (inicio < 0 || finEncabezado < 0) throw new Error('la tabla de precios cambió de forma');
   const columnas = [...html.slice(inicio, finEncabezado).matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map((m) => sinTildes(textoPlano(m[1])));
-  if (columnas.join('|') !== COLUMNAS.join('|')) throw new Error(`las columnas de la tabla cambiaron (${columnas.join(', ')})`);
+  if (columnas.join('|') !== COLUMNAS.join('|')) throw new Error('las columnas de la tabla cambiaron');
   const finTabla = html.indexOf('</table>', finEncabezado);
   const cuerpo = html.slice(finEncabezado, finTabla < 0 ? undefined : finTabla);
   const precios: PrecioSubasta[] = [];

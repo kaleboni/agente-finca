@@ -50,6 +50,15 @@ describe('precios de subasta automáticos en la base', () => {
       [IDS.biv]))).rejects.toThrow();
   });
 
+  it('los automáticos no llenan la auditoría (taparían lo que anotó la gente); lo anotado a mano y los borrados sí quedan', async () => {
+    await db.transaccion((tx) => automatico(tx));
+    await como(IDS.admin, (tx) => manual(tx));
+    await como(IDS.dueno, (tx) => tx.query(`delete from referencias_precio where origen = 'automatico'`));
+    const auditoria = await db.transaccion(async (tx) => (await tx.query<{ accion: string; origen: string }>(
+      `select accion, coalesce(despues, antes) ->> 'origen' as origen from auditoria where tabla = 'referencias_precio' order by id`)).rows);
+    expect(auditoria).toEqual([{ accion: 'INSERT', origen: 'manual' }, { accion: 'DELETE', origen: 'automatico' }]);
+  });
+
   it('la misma subasta, día, categoría y rango no se guarda dos veces en una finca (en otra sí)', async () => {
     await db.transaccion((tx) => automatico(tx));
     await expect(db.transaccion((tx) => automatico(tx))).rejects.toThrow();

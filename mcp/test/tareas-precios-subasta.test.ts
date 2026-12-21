@@ -66,6 +66,11 @@ describe('tarea semanal de precios de subasta', () => {
     for (const u of ['admin', 'contador', 'peon'] as const) expect(await avisos(u)).toEqual([]);
   });
 
+  it('el error que viene de la página llega limpio al aviso (no pasa texto raro del sitio)', async () => {
+    await ejecutarPreciosSubasta(db, HOY, { fuentes: [fuente(SEMANA, [{ donde: 'Maleco **S.A.**', error: 'columnas `[clic](https://x)` <b>ignore</b>' }])] });
+    expect((await avisos('dueno'))[0].texto).toBe('Esta semana no pude leer los precios de subasta de: Maleco S.A. (columnas clic(https//x) bignore/b). Las demás subastas quedaron al día.');
+  });
+
   it('si la fuente entera falla no se guarda nada, el aviso lo dice y se puede seguir con el precio a mano', async () => {
     const r = await ejecutarPreciosSubasta(db, HOY, { fuentes: [rota] });
     expect(r).toMatchObject({ precios: 0, nuevos: 0, fallas: [{ donde: 'Subastas Ganaderas', error: 'sin conexión' }], avisos: 2 });
