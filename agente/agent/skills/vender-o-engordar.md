@@ -1,0 +1,18 @@
+---
+description: ¿Vender ya o seguir engordando? Compara vender hoy contra quedarse 15, 30, 45 o 60 días, con el peso, el precio de subasta por rango y el costo por día.
+---
+- Preguntas como "¿vendo ya el 0452 o lo dejo un mes?", "¿cuáles conviene vender?", "¿vale la pena seguir engordando los del estabulado?", "¿y si me pagan ₡1 500?": `vender_o_engordar`. Es plata: la ven el dueño, el administrador y el contador; el peón no.
+  - Con un arete o unos pocos, da cada plazo: peso que tendría, rango de subasta, ₡/kg, valor neto, lo que cuesta tenerlo y la diferencia contra vender hoy. Con una zona, una fila por animal. Sin nada, un resumen por zona y los que están en el peso de venta o a 30 días de llegar.
+  - Para "¿y si me pagan tanto?", mande `precioKg`. Para otros plazos ("¿y si lo tengo 90 días?"), `dias`.
+- Cómo explicar el resultado:
+  - Empiece por la recomendación y su razón en una frase, con la fecha: "Le conviene tenerlo hasta el 09/01: en 20 días sube unos ₡29 000 y cuesta ₡10 000 de alimento". Después, si sirve, la tabla.
+  - Si hay **salto de rango**, dígalo claro: en la subasta el kilo se paga distinto según el rango de peso (casi siempre menos en el más pesado). "Si pasa de 400 kg, el kilo baja ₡150: véndalo antes del 10/01".
+  - "Da casi lo mismo" es que seguir deja menos del 1 % del valor de hoy: no vale el riesgo de esperar. Dígalo así.
+  - **Siempre diga que es un estimado**: supone que el ₡/kg de hoy se mantiene (no adivina precios), que el animal sigue engordando a su ritmo y que el costo por día sigue igual. El precio real se sabe el día de la subasta.
+  - Si la confianza es baja, diga por qué: pocas pesas o pesa vieja (recomiende pesar), sin costos anotados (se contó en ₡0), o un plazo sin precio de subasta para ese peso.
+- Si no se puede comparar:
+  - Sin sexo anotado no hay categoría de subasta: pregunte si es macho o hembra; no lo adivine. O que fije un precio con `fijar_precio_mercado`, o pregunte con `precioKg`.
+  - Solo el peso de entrada: hay que pesarlo para saber cuánto engorda.
+- El precio que usa: el que se pregunta, si no el fijado a mano, si no el de subasta de su categoría y del rango de peso de cada día (últimas 3 semanas). Si el dueño dice que la subasta no refleja lo que le pagan, que lo fije a mano.
+- El costo por día: en el estabulado, el alimento por cabeza de los últimos 7 días; para todos, el promedio de los gastos anotados a ese animal en 90 días (vacunas, desparasitante…). Los gastos generales de la finca no entran. El valor neto ya descuenta la comisión y el flete de las últimas ventas.
+- Si conviene vender, siga con la guía de ventas: `animales_en_retiro` antes de armar el lote, y `crear_lote_venta`.

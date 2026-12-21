@@ -239,6 +239,39 @@ Solo para el dueño. Sale de la auditoría que la base ya guardaba, sin IA y sin
   pregunta como dueño y como administrador, y corre el resumen del lunes con la fecha de mañana. El secreto de tareas
   lo toma de `mcp/.env`.
 
+## Vender o seguir engordando
+
+¿Vender hoy o dejarlo unos días más? Junta el ritmo de engorde, el precio de subasta por rango de peso y lo que cuesta
+tener al animal, sin IA. Como el simulador de venta de JetBov, pero con los datos que la finca ya tiene.
+
+- **Consultar:** `vender_o_engordar` (LECTURA; la ven el dueño, el administrador y el contador; el peón no). Con aretes
+  (hasta 3 sale cada plazo de cada uno; más, una fila por animal) o una zona. Sin nada, un resumen por zona (cuántos
+  conviene vender ya, seguir, da casi lo mismo y sin datos) y los que están en el peso de venta o a 30 días de llegar; si
+  la finca no tiene peso de venta, los que conviene vender ya.
+- **Plazos:** 15, 30, 45 y 60 días (o los que se pidan con `dias`), más el día en que llega al peso de venta (si es en
+  90 días o menos) y, si el rango siguiente se paga menos, el último día en su rango.
+- **La cuenta, para cada plazo:** peso = peso de hoy (estimado, como en Pronósticos) + kg/día × días. Valor neto = kilos ×
+  ₡/kg × (1 − comisión) − flete. Diferencia = valor neto del plazo − costo por día × días − valor neto de hoy. Gana el
+  plazo con la mayor diferencia.
+- **El ₡/kg:** el que se pregunta con `precioKg` («¿y si me pagan ₡1 500?»); si no, el fijado a mano
+  (`fijar_precio_mercado`, la misma regla que el valor del ganado); si no, el promedio de subasta de su categoría y del
+  **rango de peso que tendría ese día** (últimas 3 semanas). El ₡/kg cambia de un rango al siguiente (casi siempre baja
+  en el más pesado): la herramienta dice en cuántos días pasa de rango y cuánto cambia el kilo. Se supone que el precio de
+  hoy se mantiene: no adivina precios. Un plazo cuyo peso no tiene precio de subasta queda sin valor y se avisa.
+- **Costo por día:** en el estabulado, el alimento por cabeza de los últimos 7 días (el de `pronostico_venta`); para
+  todos, los gastos anotados al animal (`costos_animal`, concepto gasto) de los últimos 90 días entre los días que lleva
+  en finca (al menos 30, a lo sumo 90). Los gastos generales de la finca no entran. Sin ninguno, se cuenta ₡0 y se avisa.
+- **Comisión y flete:** los de las últimas ventas liquidadas (3,5 % y ₡0 si no hay), como el precio mínimo.
+- **Recomendación:** «Conviene vender ya» (ningún plazo deja más, no engorda o baja de peso), «Le conviene seguir N días
+  más (hasta el …)» o «Da casi lo mismo» (seguir deja menos del 1 % del valor de hoy), con la razón principal: el salto
+  de rango, que el engorde no paga el costo, o cuánto sube y cuánto cuesta.
+- **Confianza baja:** con 2 pesas o la última de hace más de 45 días, sin costos anotados, o un plazo sin precio. Sin
+  sexo anotado no hay categoría de subasta y no se compara (se puede fijar el precio a mano o preguntar con `precioKg`);
+  con solo el peso de entrada tampoco: hay que pesarlo.
+- **Tipo de cambio:** no se usa. Los precios de subasta, los costos y las ventas están en colones; nada de la cuenta está
+  en dólares.
+- **Sin tablas nuevas** ni migración: lee pesas, precios de subasta, precios fijados, mezclas, `costos_animal` y ventas.
+
 ## Pronósticos
 
 Cuándo llega cada animal al peso de venta y cuándo se acaba cada insumo. Sale de las pesas y de la bodega, sin IA.

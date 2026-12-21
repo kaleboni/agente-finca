@@ -24,6 +24,8 @@ export const PERMISOS: Record<string, readonly Rol[]> = {
     'anular_mezcla', 'registrar_gasto', 'fijar_precio_mercado', 'registrar_referencia_precio', 'crear_lote_venta',
     'registrar_liquidacion_venta', 'editar_registro', 'eliminar_registro', 'configurar_plan_sanitario', 'anotar_nota', 'buscar_notas',
     'registrar_factura_electronica']),
+  // Vender o seguir engordando: es plata, el peón no la ve.
+  ...de(VEN_DINERO, ['vender_o_engordar']),
   // El perfil de la finca lo cambia solo el dueño: la base (empresas_editar) no deja a nadie más.
   ...de(DUENO, ['actualizar_perfil_empresa', 'historial_cambios', 'actividad_usuarios', 'consumo_ia', 'configurar_planilla']),
 };
