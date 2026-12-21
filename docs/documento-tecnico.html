@@ -92,7 +92,7 @@
     <dt>Conocimiento</dt><dd>Un prompt base, 13 guías que se cargan según el tema y el perfil de la finca</dd>
     <dt>Datos</dt><dd>Postgres en Supabase: 48 tablas con seguridad por fila y auditoría de cada cambio</dd>
     <dt>Interfaz</dt><dd>App web instalable en el teléfono (React 19 + Vite), con modo sin señal para pesar y anotar en el campo</dd>
-    <dt>Pruebas</dt><dd>855 automáticas (MCP 629, agente 62, app 164) más scripts de conversación de punta a punta</dd>
+    <dt>Pruebas</dt><dd>856 automáticas (MCP 630, agente 62, app 164) más scripts de conversación de punta a punta</dd>
   </dl>
   <div class="pie">
     <svg viewBox="0 0 700 120" width="100%" aria-hidden="true">
@@ -458,7 +458,7 @@ server.registerTool(nombre, def, <span class="k">async</span> (args) =&gt; {
   <table>
     <thead><tr><th style="width:22mm">Parte</th><th style="width:20mm">Pruebas</th><th>Cómo</th></tr></thead>
     <tbody>
-      <tr><td><strong>MCP</strong></td><td>629</td><td>Vitest contra Postgres embebido (PGlite) con las mismas migraciones que Supabase: permisos por puesto, RLS, cálculos, cada herramienta y las rutas. Las facturas electrónicas se prueban con XML de cada tipo armados con la regla de la clave de Hacienda y datos inventados: dólares, duplicados, notas, alterados y maliciosos. Los precios de subasta, con páginas reales guardadas como fixtures (y otras cambiadas a propósito), y la tarea cuando la fuente falla.</td></tr>
+      <tr><td><strong>MCP</strong></td><td>630</td><td>Vitest contra Postgres embebido (PGlite) con las mismas migraciones que Supabase: permisos por puesto, RLS, cálculos, cada herramienta y las rutas. Las facturas electrónicas se prueban con XML de cada tipo armados con la regla de la clave de Hacienda y datos inventados: dólares, duplicados, notas, alterados y maliciosos. Los precios de subasta, con páginas reales guardadas como fixtures (y otras cambiadas a propósito), y la tarea cuando la fuente falla.</td></tr>
       <tr><td><strong>Agente</strong></td><td>62</td><td>Instrucciones (que no traigan nada que cambie con el día), autenticación, dueño de sesión, consumo, adjuntos y opciones del modelo. No llama a Claude.</td></tr>
       <tr><td><strong>App</strong></td><td>164</td><td>Testing Library sobre jsdom: chat, recuperación de sesiones muertas, tarjetas, compositor (incluido el XML), catálogo y visor de facturas electrónicas, manga, anotar en el campo, la cola (varios tipos, orden, reintentos, fotos) y los rechazados.</td></tr>
     </tbody>
