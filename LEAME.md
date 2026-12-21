@@ -271,6 +271,44 @@ Cuándo llega cada animal al peso de venta y cuándo se acaba cada insumo. Sale 
   configura como administrador y corre la tarea de las 6 a. m. Después pregunta como peón (sin montos) y como dueño
   (con el costo), y cambia el aviso de la miel.
 
+## Lectura de comedero
+
+Cada mañana, antes de servir el mixer, se mira cómo quedó el comedero del estabulado. Con eso el agente sugiere subir o
+bajar la receta: lo que sobra en el comedero es alimento que se bota, y el alimento es lo que más cuesta en el estabulado.
+
+- **Tres palabras:** **vacío** (no quedó nada), **justo** (migajas o una capa delgada) y **sobra** (un cuarto o más de lo
+  servido; si se quiere, con cuánto sobró a ojo, en %). Son la escala de 0 a 4 de South Dakota State University llevada a
+  palabras de la finca: vacío = 0, justo = ½ a 1, sobra = 2 a 4.
+- **Anotar:** `anotar_lectura_comedero` (REGISTRO, con tarjeta). Una lectura por zona del estabulado y por día; si hay
+  varias zonas, van todas en la misma tarjeta, y si hay una sola no hace falta decirla. **Una segunda lectura del mismo
+  día reemplaza a la primera** (se corrigió lo que se vio) y lo dice; la de antes queda en la auditoría. No acepta fechas
+  futuras, zonas que no son del estabulado ni «vacío» con sobra. Para corregir o borrar otro día: `editar_registro` y
+  `eliminar_registro` en `lecturas_comedero`.
+- **Quién:** la anotan el dueño y el administrador (los que operan). El peón y el contador la ven, sin montos (no lleva
+  plata). El peón no anota, como en todo lo demás (decisión de Kalid, 2026-11-26).
+- **Consultar:** `lecturas_comedero` (LECTURA, todos los puestos): los últimos 10 días (o los que se pidan, hasta 60), una
+  columna por zona si hay varias, y la sugerencia.
+- **La sugerencia:**
+  - Vacío **3 días seguidos**, sin un día justo → **subir 5 %**. SDSU: lo ideal es 0 casi todos los días y ½ unos 3 o 4
+    de cada 10, y no subir más seguido que cada 3 a 5 días. Nebraska: después de subir 4 a 6 %, esperar tres días.
+  - Sobra **2 días seguidos** → **bajar lo que sobró, entre 5 y 10 %** (5 % si no se dijo cuánto). Ohio State: no más de
+    10 % de una vez; un solo día con sobra puede ser el calor o la lluvia.
+  - Cualquier otra cosa → mantener. Si una zona quedó vacía y otra con sobra, es el reparto del mixer, no la receta.
+  - Solo cuentan las lecturas de **después** del día en que empezó la receta actual (la de la mañana dice cómo comieron
+    el día anterior), un día sin lectura corta la racha y la última tiene que ser de hoy o de ayer.
+  - Trae la cantidad sugerida de cada insumo de la receta vigente. **Nunca la cambia sola:** para aplicarla se usa
+    `cambiar_receta_mixer`, con su tarjeta. Sin receta o sin animales en el estabulado, lo dice en vez de sugerir.
+- **Sin señal:** en Anotar en el campo (📋) está «Lectura de comedero», con una fila por zona del estabulado. Entra por
+  `/sin-senal/registro` como lo demás y corre la misma herramienta.
+- **Sin aviso de las 6 a. m.:** la sugerencia sale en la misma respuesta al anotar la lectura, que la ven quienes la
+  anotan (dueño y administrador): un aviso aparte repetiría lo mismo.
+- **Tabla:** `lecturas_comedero` (una por zona y día, con `canal` y `ocurrido_en`), con RLS (la ve la finca, la escriben
+  quienes operan), auditoría y una regla en la base que solo deja zonas del estabulado. Cuenta en `actividad_usuarios`
+  («1 lectura de comedero»).
+- **Fuentes:** https://extension.sdstate.edu/feed-bunk-management ·
+  https://beef.unl.edu/beefwatch/consistency-key-proper-feed-bunk-management ·
+  https://u.osu.edu/henryag/2019/09/23/feedbunk-management-key-to-animal-health-and-performance
+
 ## Planilla y liquidación
 
 Solo para el dueño, el contador y el administrador al que el dueño le active la planilla. Se registran los empleados,

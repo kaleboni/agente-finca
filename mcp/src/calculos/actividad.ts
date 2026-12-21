@@ -66,6 +66,7 @@ const NOMBRES: Record<string, [string, string]> = {
   plan_sanitario: ['tarea del calendario sanitario', 'tareas del calendario sanitario'],
   revisiones: ['ronda de potrero', 'rondas de potrero'],
   hallazgos: ['hallazgo', 'hallazgos'],
+  lecturas_comedero: ['lectura de comedero', 'lecturas de comedero'],
   notas: ['nota', 'notas'],
   gastos: ['gasto', 'gastos'],
   costos_animal: ['costo por animal', 'costos por animal'],

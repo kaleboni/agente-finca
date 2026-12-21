@@ -35,11 +35,11 @@ export const textoMandada = (m: PesaMandada): string =>
 /** Números con coma decimal, como se escriben en Costa Rica: 10,5 (no 10.5). */
 export const fmt = (n: number): string => n.toLocaleString('es-CR', { maximumFractionDigits: 2 });
 
-export const NOMBRE_TIPO: Record<TipoRegistro, string> = { tratamiento: 'Tratamiento', movimiento: 'Movimiento', muerte: 'Muerte', nota: 'Nota' };
+export const NOMBRE_TIPO: Record<TipoRegistro, string> = { tratamiento: 'Tratamiento', movimiento: 'Movimiento', muerte: 'Muerte', nota: 'Nota', comedero: 'Lectura de comedero' };
 
-/** "guardado" o "guardada" según el tipo: la muerte y la nota son femeninas. */
+/** "guardado" o "guardada" según el tipo: la muerte, la nota y la lectura de comedero son femeninas. */
 export const conGenero = (tipo: TipoRegistro, palabra: string): string =>
-  tipo === 'muerte' || tipo === 'nota' ? palabra.replace(/o$/, 'a') : palabra;
+  tipo === 'muerte' || tipo === 'nota' || tipo === 'comedero' ? palabra.replace(/o$/, 'a') : palabra;
 
 /** "02/12/2026 6:40 a. m.", en la hora de Costa Rica. */
 export function fechaHora(iso: string): string {

@@ -7,6 +7,15 @@ export type Unidad = (typeof UNIDADES)[number];
 
 export interface ProductoForm { producto: string; cantidad: string; unidad: Unidad; retiroDias: string }
 
+/** Cómo quedó el comedero (las palabras de la finca; la escala de SDSU está en el servidor). */
+export const LECTURAS_COMEDERO = [
+  { valor: 'vacio', nombre: 'Vacío', ayuda: 'No quedó nada' },
+  { valor: 'justo', nombre: 'Justo', ayuda: 'Migajas o una capa delgada' },
+  { valor: 'sobra', nombre: 'Sobró', ayuda: 'Un cuarto o más de lo servido' },
+] as const;
+export type LecturaComedero = (typeof LECTURAS_COMEDERO)[number]['valor'];
+export interface ComederoForm { lectura: LecturaComedero | ''; sobra: string }
+
 /** Lo que la persona escribe en cada formulario (todo como texto, tal como sale de los campos). */
 export interface Formulario {
   fecha: string;
@@ -22,12 +31,14 @@ export interface Formulario {
   obs: string;
   texto: string;
   tema: string;
+  /** Lectura de comedero, por zona del estabulado ('' = la única, si el teléfono no sabe cuáles son). */
+  comedero: Record<string, ComederoForm>;
 }
 
 export const productoVacio = (): ProductoForm => ({ producto: '', cantidad: '', unidad: 'cc', retiroDias: '' });
 
 export function formularioVacio(fecha: string, hora: string): Formulario {
-  return { fecha, hora, modo: 'aretes', aretes: '', arete: '', zona: '', productos: [productoVacio()], motivo: '', lugar: '', obs: '', texto: '', tema: '' };
+  return { fecha, hora, modo: 'aretes', aretes: '', arete: '', zona: '', productos: [productoVacio()], motivo: '', lugar: '', obs: '', texto: '', tema: '', comedero: {} };
 }
 
 export interface Armado {
@@ -62,6 +73,15 @@ export function listaCorta(aretes: string[]): string {
 export const ocurridoDe = (fecha: string, hora: string): string => `${fecha}T${hora}:00-06:00`;
 const numero = (s: string) => Number(s.trim().replace(',', '.'));
 const TOLERANCIA_MS = 10 * 60_000;
+
+/**
+ * Las zonas del estabulado según la lista del teléfono. Si no la tiene (o es de antes y no trae el tipo), una sola sin
+ * nombre: la finca la toma si hay un solo estabulado, y si hay varios la rechaza pidiendo cuál.
+ */
+export function zonasComedero(datos: DatosCampo | null): string[] {
+  const estabulado = (datos?.zonas ?? []).filter((z) => z.tipo === 'estabulado').map((z) => z.nombre);
+  return estabulado.length ? estabulado : [''];
+}
 
 /** Arma el registro de un formulario: los datos para la herramienta, el resumen y lo que falta o conviene revisar. */
 export function armar(tipo: TipoRegistro, f: Formulario, datos: DatosCampo | null, ahora: Date): Armado {
@@ -103,6 +123,27 @@ export function armar(tipo: TipoRegistro, f: Formulario, datos: DatosCampo | nul
       datos: { arete, fecha: f.fecha, ...(f.lugar.trim() ? { lugar: f.lugar.trim() } : {}), ...(f.motivo.trim() ? { motivo: f.motivo.trim() } : {}), ...(f.obs.trim() ? { obs: f.obs.trim() } : {}) },
       ocurridoEn, resumen, falta: null, avisos,
     };
+  }
+
+  if (tipo === 'comedero') {
+    const lecturas: Record<string, unknown>[] = [];
+    const partes: string[] = [];
+    for (const zona of zonasComedero(datos)) {
+      const l = f.comedero[zona];
+      if (!l?.lectura) continue;
+      const nombre = zona || 'Estabulado';
+      let sobraPct: number | undefined;
+      if (l.lectura === 'sobra' && l.sobra.trim()) {
+        sobraPct = numero(l.sobra.replace('%', ''));
+        if (!Number.isInteger(sobraPct) || sobraPct < 0 || sobraPct > 100) return fallar(`Lo que sobró en ${nombre} va de 0 a 100 %.`);
+      }
+      lecturas.push({ ...(zona ? { zona } : {}), lectura: l.lectura, ...(sobraPct !== undefined ? { sobraPct } : {}) });
+      const palabra = LECTURAS_COMEDERO.find((x) => x.valor === l.lectura)!.nombre.toLowerCase();
+      partes.push(`${nombre} ${l.lectura === 'sobra' ? `con sobra${sobraPct !== undefined ? ` (${sobraPct} %)` : ''}` : palabra}`);
+    }
+    if (!lecturas.length) return fallar('Falta cómo quedó el comedero.');
+    resumen.push(`Comedero: ${partes.join(', ')}.`);
+    return { datos: { fecha: f.fecha, lecturas }, ocurridoEn, resumen, falta: null, avisos };
   }
 
   if (tipo === 'nota') {
@@ -166,6 +207,10 @@ export function formularioDe(tipo: TipoRegistro, datos: Record<string, unknown>,
     aretes?: string[]; zona?: string; arete?: string; lugar?: string; motivo?: string; obs?: string; texto?: string; tema?: string;
     aplicaciones?: { aretes?: string[]; zona?: string; productos: { producto: string; cantidad?: number; unidad?: Unidad; retiroDias?: number }[]; motivo?: string; obs?: string }[];
   };
+  if (tipo === 'comedero') {
+    const lecturas = (datos as { lecturas?: { zona?: string; lectura: LecturaComedero; sobraPct?: number }[] }).lecturas ?? [];
+    return { ...f, comedero: Object.fromEntries(lecturas.map((l) => [l.zona ?? '', { lectura: l.lectura, sobra: l.sobraPct === undefined ? '' : String(l.sobraPct) }])) };
+  }
   if (tipo === 'tratamiento') {
     const ap = d.aplicaciones?.[0];
     return {

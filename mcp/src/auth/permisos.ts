@@ -20,6 +20,9 @@ export const PERMISOS: Record<string, readonly Rol[]> = {
   ...de(VEN_DINERO, ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial_ventas', 'referencias_precio', 'leer_factura_electronica', 'precios_subasta']),
   ...de(OPERAN, ['mover_animales', 'registrar_pesa', 'registrar_muerte', 'registrar_salida_insumo', 'registrar_conteo_insumo',
     'registrar_tratamiento', 'configurar_medicamento', 'registrar_revision', 'atender_hallazgo']),
+  // Lectura de comedero del estabulado: la ve toda la finca (sin plata); la anotan quienes operan.
+  ...de(TODOS, ['lecturas_comedero']),
+  ...de(OPERAN, ['anotar_lectura_comedero']),
   ...de(ADMINISTRAN, ['crear_zona', 'configurar_peso_venta', 'configurar_aviso_insumo', 'cargar_inventario', 'registrar_compra', 'registrar_entrada_insumo', 'registrar_costo_insumo', 'cambiar_receta_mixer', 'aplicar_recetas_pendientes',
     'anular_mezcla', 'registrar_gasto', 'fijar_precio_mercado', 'registrar_referencia_precio', 'crear_lote_venta',
     'registrar_liquidacion_venta', 'editar_registro', 'eliminar_registro', 'configurar_plan_sanitario', 'anotar_nota', 'buscar_notas',

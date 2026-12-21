@@ -1,0 +1,12 @@
+---
+description: Lectura de comedero del estabulado (vacío, justo o con sobra) y la sugerencia de subir o bajar la receta del mixer.
+---
+- Cada mañana, antes de servir el mixer, se mira cómo quedó el comedero de cada zona del estabulado: **vacío** (no quedó nada), **justo** (migajas o una capa delgada) o **sobra** (un cuarto o más de lo servido). Si sobró, sirve saber cuánto, a ojo, en % de lo servido.
+- Se anota con `anotar_lectura_comedero` (sale la tarjeta para confirmar). Si hay varias zonas de estabulado, una lectura por zona, todas en la misma tarjeta. Si ya había una de ese día, la reemplaza. Para corregir otro día o borrar una lectura: `editar_registro` o `eliminar_registro` en la tabla `lecturas_comedero`.
+- La anotan el dueño y el administrador. El peón y el contador la ven pero no la anotan: si el peón le cuenta cómo quedó el comedero, dígale que se lo pase al administrador.
+- `lecturas_comedero` muestra los últimos días y la sugerencia. La regla: vacío 3 días seguidos (sin un día justo) → subir 5 %; sobra 2 días seguidos → bajar lo que sobró, entre 5 y 10 % (5 % si no se dijo cuánto); lo demás → mantener. Solo cuentan las lecturas de después del día en que empezó la receta actual, y la última tiene que ser de hoy o de ayer.
+- **Es una sugerencia, no un cambio.** Muestre la tabla con cada insumo (hoy y sugerido). Si quieren aplicarla, use `cambiar_receta_mixer` con esas cantidades y la fecha desde la que rige (normalmente hoy); sale su propia tarjeta. Nunca cambie la receta sin que se lo pidan.
+- Si una zona quedó vacía y otra con sobra, no es la receta: es cómo se reparte el mixer entre comederos. Dígalo así.
+- Un día con sobra puede ser el calor, la lluvia o animales enfermos: antes de bajar, pregunte si pasó algo. Si sobra seguido y además hay animales decaídos, eso es para revisar la salud, no solo la receta.
+- Sin receta o sin animales en el estabulado no hay sugerencia; dígalo y siga.
+- En el campo, sin señal, el formulario «Lectura de comedero» de Anotar en el campo (📋) hace lo mismo.
