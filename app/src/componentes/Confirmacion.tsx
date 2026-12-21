@@ -33,6 +33,7 @@ const ETIQUETAS: Record<string, string> = {
   retiroDias: 'retiro carne (días)', motivoRetiro: 'vender en retiro: motivo', documentoId: 'factura o foto',
   avisoDias: 'avisar con (días de anticipación)',
   tabla: 'qué', id: 'código', ids: 'códigos',
+  respuestaId: 'respuesta de Hacienda', linea: 'línea', descripcion: 'descripción', categoria: 'categoría', asignacion: 'asignación',
 };
 
 /** `pesoKg` → "peso (kg)"; `numeroFactura` → "numero factura". */
@@ -46,7 +47,7 @@ export function etiqueta(clave: string): string {
 function valor(v: unknown, clave?: string): string {
   if (v === null || v === undefined || v === '') return '—';
   // El documento va por su código, que no le dice nada a nadie: basta con saber que queda adjunto (el servidor revisa que sea de la finca).
-  if (clave === 'documentoId' && typeof v === 'string') return 'queda adjunta';
+  if ((clave === 'documentoId' || clave === 'respuestaId') && typeof v === 'string') return 'queda adjunta';
   // Lo que se borra o edita, dicho en palabras; el código largo solo en corto, para comparar si hace falta.
   if (clave === 'tabla' && typeof v === 'string') return TABLAS[v] ?? v.replace(/_/g, ' ');
   if ((clave === 'id' || clave === 'ids') && typeof v === 'string') return v.length > 12 ? `${v.slice(0, 8)}…` : v;

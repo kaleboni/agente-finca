@@ -9,7 +9,7 @@ export type ParteMensaje = { type: 'text'; text: string } | { type: 'file'; data
 
 export interface Envio {
   partes: ParteMensaje[];
-  documentos: { id: string; nombre: string; sinArchivo?: boolean }[];
+  documentos: { id: string; nombre: string; sinArchivo?: boolean; xml?: boolean }[];
 }
 
 interface Adjunto {
@@ -17,7 +17,7 @@ interface Adjunto {
   archivo: File;
   estado: 'listo' | 'subiendo' | 'error';
   error?: string;
-  subido?: { id: string; nombre: string; cuerpo: Blob; mediaType: string };
+  subido?: { id: string; nombre: string; cuerpo: Blob; mediaType: string; xml: boolean };
 }
 
 /** Tope de lo que se le manda al modelo: por archivo y por mensaje (los archivos del catálogo llegan a 20 MB). */
@@ -25,18 +25,19 @@ interface Adjunto {
 // base64 (un tercio más grandes): 3 MB de archivos son unos 4 MB de mensaje. Lo que no cabe queda solo en el catálogo.
 const MAX_POR_ARCHIVO = 3 * 1024 * 1024;
 const MAX_POR_MENSAJE = 3 * 1024 * 1024;
-const ACEPTA = 'image/jpeg,image/png,image/webp,application/pdf';
+// El XML es la factura electrónica de Hacienda (el MCP revisa que lo sea); en el celular suele venir sin tipo, por eso va también .xml.
+const ACEPTA = 'image/jpeg,image/png,image/webp,application/pdf,.xml,application/xml,text/xml';
 let siguiente = 0;
 
 /**
- * El campo de escribir del chat, con 📎 para adjuntar (cámara, o foto o PDF). Al mandar, primero sube cada adjunto
+ * El campo de escribir del chat, con 📎 para adjuntar (cámara, o foto, PDF o XML de Hacienda). Al mandar, primero sube cada adjunto
  * al catálogo (las fotos reducidas) y después entrega al chat el texto, los archivos para el agente y los ids de documento.
  * Si una subida falla, no se manda nada y la ficha lo dice.
  */
 export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, yaSubidos = [], onQuitarYaSubido }: {
   empresaId: string; conversacion?: string; deshabilitado: boolean; onMandar: (e: Envio) => Promise<void> | void;
   /** Documentos del catálogo que se mandan por su id (el agente los puede vincular; no se vuelven a subir). */
-  yaSubidos?: { id: string; nombre: string }[]; onQuitarYaSubido?(id: string): void;
+  yaSubidos?: { id: string; nombre: string; xml?: boolean }[]; onQuitarYaSubido?(id: string): void;
 }) {
   const [texto, setTexto] = useState('');
   const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]);
@@ -90,9 +91,15 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
               token: await tokenVigente(), empresaId, conversacion, archivo: cuerpo, nombre, miniatura: reducido?.miniatura,
               tipo: esFoto ? 'foto' : undefined,
             });
-            listo = { id: d.id, nombre: d.nombre, cuerpo, mediaType: esFoto ? 'image/jpeg' : a.archivo.type || 'application/pdf' };
+            // El tipo lo decide el MCP por los bytes: un XML de Hacienda vuelve como application/xml.
+            listo = { id: d.id, nombre: d.nombre, cuerpo, mediaType: esFoto ? 'image/jpeg' : d.mime || a.archivo.type || 'application/pdf', xml: d.mime === 'application/xml' };
             a.subido = listo;
             cambiar(a.clave, { estado: 'listo', subido: listo });
+          }
+          // La factura electrónica no se le manda al modelo: la lee leer_factura_electronica con los datos exactos.
+          if (listo.xml) {
+            documentos.push({ id: listo.id, nombre: listo.nombre, xml: true });
+            continue;
           }
           // Lo que ve el modelo tiene tope (eve lo reenvía en cada llamada): lo más grande queda solo en el catálogo.
           const cabe = listo.cuerpo.size <= MAX_POR_ARCHIVO && paraElModelo + listo.cuerpo.size <= MAX_POR_MENSAJE;
@@ -165,11 +172,11 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
           {menu && (
             <div className="menu-adjuntar">
               <button type="button" onClick={() => camara.current?.click()}>Cámara</button>
-              <button type="button" onClick={() => archivo.current?.click()}>Foto o PDF</button>
+              <button type="button" onClick={() => archivo.current?.click()}>Foto, PDF o XML</button>
             </div>
           )}
           <input ref={camara} className="oculto" type="file" accept="image/*" capture="environment" aria-label="Cámara" onChange={(e) => { agregar(e.target.files); e.target.value = ''; }} />
-          <input ref={archivo} className="oculto" type="file" accept={ACEPTA} multiple aria-label="Foto o PDF" onChange={(e) => { agregar(e.target.files); e.target.value = ''; }} />
+          <input ref={archivo} className="oculto" type="file" accept={ACEPTA} multiple aria-label="Foto, PDF o XML" onChange={(e) => { agregar(e.target.files); e.target.value = ''; }} />
         </div>
         <label htmlFor="mensaje" className="oculto">Mensaje</label>
         <textarea

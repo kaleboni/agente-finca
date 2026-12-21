@@ -33,7 +33,7 @@ afterEach(() => {
 describe('escribir y adjuntar', () => {
   it('elegir un PDF muestra la ficha y ✕ la quita', async () => {
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={vi.fn()} />);
-    await userEvent.upload(screen.getByLabelText('Foto o PDF'), PDF());
+    await userEvent.upload(screen.getByLabelText('Foto, PDF o XML'), PDF());
     expect(screen.getByText('factura.pdf')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Quitar factura.pdf' }));
     expect(screen.queryByText('factura.pdf')).toBeNull();
@@ -42,14 +42,14 @@ describe('escribir y adjuntar', () => {
   it('escribir primero y adjuntar después: la ficha aparece (antes se perdía sin avisar)', async () => {
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={vi.fn()} />);
     await userEvent.type(screen.getByLabelText('Mensaje'), 'Esta es la factura de la subasta');
-    elegir(screen.getByLabelText('Foto o PDF'), [PDF()]);
+    elegir(screen.getByLabelText('Foto, PDF o XML'), [PDF()]);
     expect(screen.getByText('factura.pdf')).toBeTruthy();
   });
 
   it('un segundo archivo también entra, y la cámara igual', async () => {
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={vi.fn()} />);
-    elegir(screen.getByLabelText('Foto o PDF'), [PDF()]);
-    elegir(screen.getByLabelText('Foto o PDF'), [new File(['%PDF-1.4'], 'guia.pdf', { type: 'application/pdf' })]);
+    elegir(screen.getByLabelText('Foto, PDF o XML'), [PDF()]);
+    elegir(screen.getByLabelText('Foto, PDF o XML'), [new File(['%PDF-1.4'], 'guia.pdf', { type: 'application/pdf' })]);
     elegir(screen.getByLabelText('Cámara'), [new File([new Uint8Array(10)], 'foto.jpg', { type: 'image/jpeg' })]);
     expect(screen.getByText('factura.pdf')).toBeTruthy();
     expect(screen.getByText('guia.pdf')).toBeTruthy();
@@ -60,7 +60,7 @@ describe('escribir y adjuntar', () => {
     vi.stubGlobal('fetch', vi.fn(async () => respuesta(413, { error: 'El archivo pasa de 20 MB.' })));
     const onMandar = vi.fn();
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
-    await userEvent.upload(screen.getByLabelText('Foto o PDF'), PDF());
+    await userEvent.upload(screen.getByLabelText('Foto, PDF o XML'), PDF());
     await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
     expect(await screen.findByText('El archivo pasa de 20 MB.')).toBeTruthy();
     expect(onMandar).not.toHaveBeenCalled();
@@ -70,7 +70,7 @@ describe('escribir y adjuntar', () => {
     vi.stubGlobal('fetch', vi.fn(async () => respuesta(201, { id: 'd1', nombre: 'factura.pdf', mime: 'application/pdf' })));
     const onMandar = vi.fn(async () => undefined);
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
-    await userEvent.upload(screen.getByLabelText('Foto o PDF'), PDF());
+    await userEvent.upload(screen.getByLabelText('Foto, PDF o XML'), PDF());
     await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
     await waitFor(() => expect(onMandar).toHaveBeenCalled());
     const [m] = onMandar.mock.calls[0] as unknown as [{ partes: { type: string; text?: string; mediaType?: string; filename?: string; data?: string }[]; documentos: { id: string; nombre: string }[] }];
@@ -96,7 +96,7 @@ describe('archivos grandes y reintentos', () => {
     const onMandar = vi.fn(async () => undefined);
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
     const grande = new File([new Uint8Array(5 * 1024 * 1024)], 'escaneo.pdf', { type: 'application/pdf' });
-    await userEvent.upload(screen.getByLabelText('Foto o PDF'), grande);
+    await userEvent.upload(screen.getByLabelText('Foto, PDF o XML'), grande);
     await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
     await waitFor(() => expect(onMandar).toHaveBeenCalled());
     const [m] = onMandar.mock.calls[0] as unknown as [{ partes: { type: string }[]; documentos: { id: string; sinArchivo?: boolean }[] }];
@@ -109,7 +109,7 @@ describe('archivos grandes y reintentos', () => {
     vi.stubGlobal('fetch', vi.fn(async () => respuesta(201, { id: 'd8', nombre: 'escaneo.pdf', mime: 'application/pdf' })));
     const onMandar = vi.fn(async () => undefined);
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
-    await userEvent.upload(screen.getByLabelText('Foto o PDF'), new File([new Uint8Array(3.5 * 1024 * 1024)], 'escaneo.pdf', { type: 'application/pdf' }));
+    await userEvent.upload(screen.getByLabelText('Foto, PDF o XML'), new File([new Uint8Array(3.5 * 1024 * 1024)], 'escaneo.pdf', { type: 'application/pdf' }));
     await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
     await waitFor(() => expect(onMandar).toHaveBeenCalled());
     const [m] = onMandar.mock.calls[0] as unknown as [{ partes: { type: string }[]; documentos: { id: string; sinArchivo?: boolean }[] }];
@@ -123,7 +123,7 @@ describe('archivos grandes y reintentos', () => {
     const onMandar = vi.fn(async () => undefined);
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
     const dosMb = (nombre: string) => new File([new Uint8Array(2 * 1024 * 1024)], nombre, { type: 'application/pdf' });
-    await userEvent.upload(screen.getByLabelText('Foto o PDF'), [dosMb('p1.pdf'), dosMb('p2.pdf')]);
+    await userEvent.upload(screen.getByLabelText('Foto, PDF o XML'), [dosMb('p1.pdf'), dosMb('p2.pdf')]);
     await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
     await waitFor(() => expect(onMandar).toHaveBeenCalled());
     const [m] = onMandar.mock.calls[0] as unknown as [{ partes: { type: string }[]; documentos: { id: string; sinArchivo?: boolean }[] }];
@@ -136,12 +136,35 @@ describe('archivos grandes y reintentos', () => {
     vi.stubGlobal('fetch', f);
     const onMandar = vi.fn().mockRejectedValueOnce(new Error('sin señal')).mockResolvedValueOnce(undefined);
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
-    await userEvent.upload(screen.getByLabelText('Foto o PDF'), PDF());
+    await userEvent.upload(screen.getByLabelText('Foto, PDF o XML'), PDF());
     await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
     await waitFor(() => expect(onMandar).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(/subiendo/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
     await waitFor(() => expect(onMandar).toHaveBeenCalledTimes(2));
     expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('factura electrónica (XML de Hacienda)', () => {
+  it('se sube al catálogo pero no se le manda al modelo como archivo: va marcada para que la lea la herramienta', async () => {
+    const fetchMock = vi.fn(async () => respuesta(201, { id: 'x1', nombre: 'FE-123.xml', mime: 'application/xml' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const onMandar = vi.fn(async () => undefined);
+    render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
+    // En el celular el XML suele llegar sin tipo: igual se acepta y el MCP decide por los bytes.
+    elegir(screen.getByLabelText('Foto, PDF o XML'), [new File(['<?xml version="1.0"?><FacturaElectronica/>'], 'FE-123.xml', { type: '' })]);
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
+    await waitFor(() => expect(onMandar).toHaveBeenCalled());
+    const [m] = onMandar.mock.calls[0] as unknown as [{ partes: { type: string }[]; documentos: unknown[] }];
+    expect(m.partes).toEqual([{ type: 'text', text: 'Le mando este documento.' }]);
+    expect(m.documentos).toEqual([{ id: 'x1', nombre: 'FE-123.xml', xml: true }]);
+    const fd = (fetchMock.mock.calls[0] as unknown as [string, { body: FormData }])[1].body;
+    expect(fd.get('tipo')).toBeNull();
+  });
+
+  it('el campo de archivo acepta .xml', () => {
+    render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={vi.fn()} />);
+    expect(screen.getByLabelText('Foto, PDF o XML').getAttribute('accept')).toMatch(/\.xml/);
   });
 });

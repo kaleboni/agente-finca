@@ -17,12 +17,13 @@ export const PERMISOS: Record<string, readonly Rol[]> = {
   ...de(TODOS, ['ver_perfil_empresa', 'buscar_documentos', 'clasificar_documento', 'generar_documento', 'resumen_finca', 'buscar_animales', 'identificar_animal', 'ganado_por_zona', 'historial_animal', 'estado_zonas', 'resumen_pesas',
     'existencias_insumos', 'receta_mixer', 'avisos', 'lista_defunciones', 'tratamientos', 'plan_sanitario', 'revisiones', 'hallazgos',
     'medicamentos', 'animales_en_retiro', 'pronostico_venta']),
-  ...de(VEN_DINERO, ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial_ventas', 'referencias_precio']),
+  ...de(VEN_DINERO, ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial_ventas', 'referencias_precio', 'leer_factura_electronica']),
   ...de(OPERAN, ['mover_animales', 'registrar_pesa', 'registrar_muerte', 'registrar_salida_insumo', 'registrar_conteo_insumo',
     'registrar_tratamiento', 'configurar_medicamento', 'registrar_revision', 'atender_hallazgo']),
   ...de(ADMINISTRAN, ['crear_zona', 'configurar_peso_venta', 'configurar_aviso_insumo', 'cargar_inventario', 'registrar_compra', 'registrar_entrada_insumo', 'registrar_costo_insumo', 'cambiar_receta_mixer', 'aplicar_recetas_pendientes',
     'anular_mezcla', 'registrar_gasto', 'fijar_precio_mercado', 'registrar_referencia_precio', 'crear_lote_venta',
-    'registrar_liquidacion_venta', 'editar_registro', 'eliminar_registro', 'configurar_plan_sanitario', 'anotar_nota', 'buscar_notas']),
+    'registrar_liquidacion_venta', 'editar_registro', 'eliminar_registro', 'configurar_plan_sanitario', 'anotar_nota', 'buscar_notas',
+    'registrar_factura_electronica']),
   // El perfil de la finca lo cambia solo el dueño: la base (empresas_editar) no deja a nadie más.
   ...de(DUENO, ['actualizar_perfil_empresa', 'historial_cambios', 'actividad_usuarios', 'consumo_ia', 'configurar_planilla']),
 };

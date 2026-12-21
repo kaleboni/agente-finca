@@ -9,7 +9,9 @@ import { crearVerificador } from '../src/auth/token.js';
 import { almacenDisco, type Almacen } from '../src/documentos/almacen.js';
 import { crearApp } from '../src/http.js';
 import type { Db } from '../src/tipos.js';
+import { comoUsuario } from '../src/db/sesion.js';
 import { crearDbPrueba, IDS, sembrar } from './ayuda/db.js';
+import { claveDe, xmlFactura, xmlRespuesta } from './ayuda/hacienda.js';
 
 const SECRETO = 'secreto-documentos-de-prueba-bien-largo';
 let db: Db;
@@ -81,7 +83,7 @@ describe('subir', () => {
   it('un .exe con nombre de foto: 415', async () => {
     const r = await subir('dueno', new TextEncoder().encode('MZ\x90\0\x03\0\0\0\x04\0'), 'factura.jpg');
     expect(r.status).toBe(415);
-    expect((await r.json()).error).toBe('Solo se aceptan fotos (JPG, PNG, WebP) y PDF.');
+    expect((await r.json()).error).toBe('Solo se aceptan fotos (JPG, PNG, WebP), PDF y facturas electrónicas de Hacienda (XML).');
     expect(await lista('dueno')).toEqual([]);
   });
 
@@ -158,5 +160,67 @@ describe('la extensión la decide el servidor', () => {
     expect(d.nombre).toBe('factura.pdf');
     const sinExt = await (await subir('dueno', JPEG, 'potrero')).json();
     expect(sinExt.nombre).toBe('potrero.jpg');
+  });
+});
+
+describe('facturas electrónicas (XML de Hacienda)', () => {
+  const xml = (s: string) => new TextEncoder().encode(s) as Uint8Array<ArrayBuffer>;
+
+  it('se aceptan: quedan como factura de plata, con nota para buscarlas y el resumen de lo que dicen', async () => {
+    const r = await subir('dueno', xml(xmlFactura()), 'FE-123.XML');
+    expect(r.status).toBe(201);
+    const d = await r.json();
+    expect(d).toMatchObject({ nombre: 'FE-123.xml', tipo: 'factura_gasto', mime: 'application/xml' });
+    expect(d.hacienda).toMatchObject({
+      clase: 'comprobante', tipo: 'Factura electrónica', consecutivo: '00100001010000000123', emisor: 'Agroveterinaria La Prueba S.A.',
+      moneda: 'CRC', total: 176360, totalCrc: 176360, registrada: null,
+    });
+    expect(await lista('dueno', '?texto=la%20prueba')).toEqual(['FE-123.xml']);
+    const detalle = await (await get('dueno', `/documentos/${d.id}`)).json();
+    expect(detalle.nota).toBe('Factura electrónica 00100001010000000123 de Agroveterinaria La Prueba S.A.');
+    expect(detalle.hacienda.lineas).toEqual([
+      { numero: 1, descripcion: 'Concentrado para ganado 46 kg', cantidad: 10, unidad: 'Unid', total: 151500 },
+      { numero: 2, descripcion: 'Desparasitante inyectable 500 ml', cantidad: 1, unidad: 'Unid', total: 24860 },
+    ]);
+  });
+
+  it('el archivo se descarga y no puede correr nada en el navegador', async () => {
+    const d = await (await subir('dueno', xml(xmlFactura()), 'f.xml')).json();
+    const a = await get('dueno', `/documentos/${d.id}/archivo`);
+    expect(a.headers.get('content-type')).toBe('application/xml');
+    expect(a.headers.get('content-disposition')).toMatch(/^attachment;/);
+    expect(a.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'");
+    expect(await a.text()).toBe(xmlFactura());
+  });
+
+  it('otros XML no: ni de otra cosa, ni con DOCTYPE, ni alterados; y el peón no sube facturas', async () => {
+    const otro = await subir('dueno', xml('<?xml version="1.0"?><Pedido/>'), 'pedido.xml');
+    expect(otro.status).toBe(415);
+    expect((await otro.json()).error).toBe('Ese XML no es una factura electrónica de Hacienda.');
+    const bomba = await subir('dueno', xml('<?xml version="1.0"?><!DOCTYPE a [<!ENTITY b "c">]><FacturaElectronica>&b;</FacturaElectronica>'), 'b.xml');
+    expect(bomba.status).toBe(415);
+    expect((await bomba.json()).error).toMatch(/DOCTYPE/);
+    const alterada = await subir('dueno', xml(xmlFactura({ clave: claveDe({ numero: 999 }) })), 'a.xml');
+    expect(alterada.status).toBe(415);
+    expect((await alterada.json()).error).toMatch(/no cuadra con el consecutivo/);
+    const peon = await subir('peon', xml(xmlFactura()), 'f.xml');
+    expect(peon.status).toBe(403);
+    expect((await peon.json()).error).toBe('Las facturas electrónicas las suben el dueño, el administrador o el contador.');
+    expect(await lista('dueno')).toEqual([]);
+  });
+
+  it('la respuesta de Hacienda de una factura ya registrada queda guardada con ella', async () => {
+    const clave = claveDe({});
+    await comoUsuario(db, { usuarioId: IDS.dueno, canal: 'prueba' }, (tx) => tx.query(
+      `insert into facturas_electronicas (empresa_id, clave, tipo, version, consecutivo, fecha_emision, emisor_nombre, emisor_cedula, moneda, tipo_cambio, total, lineas, documento_id)
+       values ($1, $2, 'factura', '4.4', '00100001010000000123', now(), 'Agro', '3101999999', 'CRC', 1, 176360, '[]', gen_random_uuid())`, [IDS.biv, clave]));
+    const r = await subir('dueno', xml(xmlRespuesta(clave, 'rechazado')), 'respuesta.xml');
+    expect(r.status).toBe(201);
+    const d = await r.json();
+    expect(d.hacienda).toMatchObject({ clase: 'respuesta', estadoHacienda: 'rechazado', registrada: { el: expect.stringMatching(/^\d{2}\/\d{2}\/\d{4}$/), como: 'sin registros' } });
+    const [f] = (await db.transaccion((tx) => tx.query<{ estado: string; doc: string; detalle: string }>(
+      `select estado_hacienda as estado, respuesta_documento_id::text as doc, detalle_hacienda as detalle from facturas_electronicas`))).rows;
+    expect(f).toMatchObject({ estado: 'rechazado', doc: d.id });
+    expect(f.detalle).toMatch(/errores en el total/);
   });
 });

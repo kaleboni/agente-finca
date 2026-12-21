@@ -47,7 +47,7 @@ function Miniatura({ empresaId, d, onAbrir }: { empresaId: string; d: DocumentoR
 
 /** El catálogo de documentos: lo que la persona subió o generó, lo que le mandaron y lo vinculado que su puesto puede ver. */
 export function Catalogo({ empresaId, abrirId, onCerrar, onUsarEnChat, puedeIrA, onIrA }: {
-  empresaId: string; abrirId?: string; onCerrar(): void; onUsarEnChat(d: { id: string; nombre: string }): void;
+  empresaId: string; abrirId?: string; onCerrar(): void; onUsarEnChat(d: { id: string; nombre: string; xml?: boolean }): void;
   puedeIrA?: (conversacion: string) => boolean; onIrA?: (conversacion: string) => void;
 }) {
   const [pestana, setPestana] = useState<Pestana>('documentos');
@@ -128,7 +128,8 @@ export function Catalogo({ empresaId, abrirId, onCerrar, onUsarEnChat, puedeIrA,
               <button type="button" className="fila-doc" onClick={() => setAbierto(d)}>
                 {d.mime.startsWith('image/') ? <span className="icono-doc azul" aria-hidden="true"><Icono nombre="foto" tam={18} /></span>
                   : d.mime === 'application/pdf' ? <span className="icono-doc rojo" aria-hidden="true"><Icono nombre="pdf" tam={18} /></span>
-                    : <span className="icono-doc verde" aria-hidden="true"><Icono nombre="tabla" tam={18} /></span>}
+                    : d.mime === 'application/xml' ? <span className="icono-doc naranja" aria-hidden="true"><Icono nombre="factura" tam={18} /></span>
+                      : <span className="icono-doc verde" aria-hidden="true"><Icono nombre="tabla" tam={18} /></span>}
                 <span className="nombre-doc">{d.nombre}</span>
                 <span className="suave meta-doc">{TIPOS[d.tipo] ?? d.tipo} · {fechaCorta(d.creadoEn)} · {tamano(d.tamano)}{d.recibido ? ' · recibido' : ''}</span>
               </button>

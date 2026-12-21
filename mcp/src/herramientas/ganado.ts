@@ -1,5 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { vincularDocumento } from '../dominio/documentos.js';
+import { documentoVisible, MIME_XML, vincularDocumento } from '../dominio/documentos.js';
+import { exigirNoRegistrada, facturaPorClave, guardarDestinos, guardarFactura, leerComprobante } from '../dominio/facturas.js';
+import { aColones } from '../calculos/facturas.js';
+import type { Comprobante } from '../documentos/hacienda.js';
 import { z } from 'zod';
 import { veDinero } from '../auth/permisos.js';
 import { diasEntre, epoca, estadoZonas, ubicacionActual, type Region } from '../calculos/ganado.js';
@@ -102,10 +105,21 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     const repetidos = aretes.filter((a) => enFinca.has(a.toUpperCase()));
     if (repetidos.length) throw new ErrorFinca(`No se guardó nada: ${repetidos.map((a) => `${a} ya está en finca`).join('; ')}.`);
 
-    if (args.documentoId) await vincularDocumento(tx, empresaId, args.documentoId, 'factura_compra');
+    // Con la factura electrónica (XML) de la subasta: se revisa que no esté registrada y queda guardada con la compra.
+    let factura: Comprobante | null = null;
+    if (args.documentoId) {
+      if ((await documentoVisible(tx, empresaId, args.documentoId))?.mime === MIME_XML) {
+        factura = (await leerComprobante(tx, ctx.almacen, empresaId, args.documentoId)).xml;
+        if (factura.tipo === 'nota_credito' || factura.tipo === 'nota_debito') {
+          throw new ErrorFinca('Ese XML es una nota de crédito o débito: regístrela con registrar_factura_electronica. No se guardó nada.');
+        }
+        exigirNoRegistrada(await facturaPorClave(tx, empresaId, factura.clave), factura);
+      }
+      await vincularDocumento(tx, empresaId, args.documentoId, 'factura_compra', { xml: factura !== null });
+    }
     const compraId = (await tx.query<{ id: string }>(
       `insert into compras (empresa_id, fecha, subasta, numero_factura, camionero, documento_id) values ($1, $2, $3, $4, $5, $6) returning id`,
-      [empresaId, args.fecha, args.subasta, args.numeroFactura ?? null, args.camionero ?? null, args.documentoId ?? null])).rows[0].id;
+      [empresaId, args.fecha, args.subasta, args.numeroFactura ?? factura?.consecutivo ?? null, args.camionero ?? null, args.documentoId ?? null])).rows[0].id;
     const creados: { id: string; arete: string }[] = [];
     const filas: (string | number | null)[][] = [];
     let total = 0;
@@ -128,10 +142,22 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
       filas.push([a.arete.trim() || '—', a.tipo, kg(a.pesoKg), colones(a.precioKg), colones(monto), colones(flete), colones(monto + flete)]);
     }
     total = redondear2(total);
+    let ojo = '';
+    if (factura) {
+      const c = factura;
+      const facturaId = await guardarFactura(tx, empresaId, c, args.documentoId!);
+      await guardarDestinos(tx, empresaId, facturaId, c.lineas.map((l) => ({
+        linea: l.numero, destino: 'compra' as const, tabla: 'compras', registroId: compraId, monto: aColones(l.total, c.tipoCambio),
+      })));
+      const totalXml = aColones(c.totales.comprobante, c.tipoCambio);
+      if (Math.abs(totalXml - total) > Math.max(1, totalXml * 0.01)) {
+        ojo = `\nOjo: la factura electrónica dice ${colones(totalXml)} y lo anotado suma ${colones(total)} (la diferencia puede ser la comisión o el impuesto de la subasta).`;
+      }
+    }
     const recalculo = notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.fecha), args.fecha);
     return {
       texto: `Compra del ${fecha(args.fecha)} en ${args.subasta}: ${creados.length} animales a ${zona.nombre}.\n\n`
-        + `${tabla(['Arete', 'Tipo', 'Kilos', '₡/kg', 'Monto', 'Flete', 'Total'], filas)}\n\nTotal de la compra: ${colones(total)}${recalculo}`,
+        + `${tabla(['Arete', 'Tipo', 'Kilos', '₡/kg', 'Monto', 'Flete', 'Total'], filas)}\n\nTotal de la compra: ${colones(total)}${ojo}${recalculo}`,
       datos: { compraId, animales: creados, total },
     };
   });

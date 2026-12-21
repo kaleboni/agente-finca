@@ -21,6 +21,8 @@ export interface DocumentoResumen {
 
 export type Pestana = 'documentos' | 'fotos' | 'generados' | 'recibidos';
 
+export const MIME_XML = 'application/xml';
+
 export const TIPOS_SUBIDA = ['foto', 'otro', 'guia', 'factura_compra', 'factura_insumo', 'factura_gasto', 'liquidacion_venta'] as const;
 
 // Todas las consultas corren como el usuario: la RLS decide qué documentos ve. Además se limita a la finca activa.
@@ -153,9 +155,13 @@ export type TipoVinculo = 'factura_compra' | 'factura_insumo' | 'factura_gasto' 
  * Deja el documento como la factura (o liquidación) de un registro: tipo y vinculado (la base deduce la plata del tipo).
  * Tiene que ser de esta finca y visible para quien registra; si no, no se guarda nada.
  */
-export async function vincularDocumento(tx: Tx, empresaId: string, documentoId: string, tipo: TipoVinculo): Promise<void> {
+export async function vincularDocumento(tx: Tx, empresaId: string, documentoId: string, tipo: TipoVinculo, opciones: { xml?: boolean } = {}): Promise<void> {
   const d = await documentoVisible(tx, empresaId, documentoId);
   if (!d) throw new ErrorFinca('No encontré ese documento.');
+  // Una factura electrónica (XML) entra solo por registrar_factura_electronica o registrar_compra: así se revisa que no esté ya registrada.
+  if (d.mime === MIME_XML && !opciones.xml) {
+    throw new ErrorFinca('Ese documento es una factura electrónica (XML): regístrela con registrar_factura_electronica (o registrar_compra si es de una subasta), así no se registra dos veces. No se guardó nada.');
+  }
   const n = (await tx.query(`update documentos set tipo = $3, vinculado = true where empresa_id = $1 and id = $2 returning id`,
     [empresaId, documentoId, tipo])).rows.length;
   if (!n) throw new ErrorFinca('No puede vincular ese documento: no es suyo.');

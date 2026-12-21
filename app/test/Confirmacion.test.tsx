@@ -55,6 +55,27 @@ describe('tarjeta de confirmación', () => {
     expect(screen.getAllByText('queda adjunta')).toHaveLength(2);
   });
 
+  it('la factura electrónica: una tarjeta con todas sus líneas; la factura y la respuesta de Hacienda quedan adjuntas sin código', () => {
+    const DOC = '0f3c9a2e-5b1d-4c7e-9a10-2b6f8d4e1c33';
+    const RESP = '1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d';
+    const { container } = render(<Confirmacion titulo="registrar factura electronica" datos={{
+      documentoId: DOC, respuestaId: RESP, proveedor: 'Agroveterinaria La Prueba S.A.', totalCrc: 176360,
+      lineas: [
+        { linea: 1, descripcion: 'Concentrado 46 kg', montoCrc: 151500, destino: 'insumo', insumo: 'Concentrado', unidad: 'saco' },
+        { linea: 2, descripcion: 'Desparasitante', montoCrc: 24860, destino: 'gasto', categoria: 'veterinario' },
+      ],
+    }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    expect(container.textContent).not.toContain(DOC);
+    expect(container.textContent).not.toContain(RESP);
+    expect(screen.getByText('respuesta de Hacienda')).toBeTruthy();
+    expect(screen.getAllByText('queda adjunta')).toHaveLength(2);
+    expect(screen.getByText('total (₡)')).toBeTruthy();
+    const tabla = screen.getByRole('table');
+    expect(tabla.querySelectorAll('tbody tr')).toHaveLength(2);
+    const cabeza = tabla.querySelector('thead')?.textContent ?? '';
+    for (const c of ['línea', 'descripción', 'monto (₡)', 'destino', 'categoría']) expect(cabeza).toContain(c);
+  });
+
   it('un arreglo de objetos va como tabla', () => {
     render(<Confirmacion titulo="registrar pesa" datos={{ fecha: '2026-11-24', pesos: [{ arete: 'T1', kg: 300 }, { arete: 'T2', kg: 315 }] }}
       onConfirmar={vi.fn()} onCorregir={vi.fn()} />);

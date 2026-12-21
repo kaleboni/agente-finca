@@ -30,6 +30,8 @@ const TRAZOS = {
   pdf: <><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /><path d="M14 3v5h5" /></>,
   foto: <><rect x="3" y="5" width="18" height="15" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></>,
   tabla: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M12 4v16" /></>,
+  // Factura electrónica (XML de Hacienda): un recibo con el borde cortado.
+  factura: <><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
   vaca: <><path d="M5 8c0-2 1-3 2-4M19 8c0-2-1-3-2-4" /><rect x="6" y="7" width="12" height="11" rx="5" /><path d="M9 15h.01M15 15h.01" /></>,
   ojo: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
 } as const;

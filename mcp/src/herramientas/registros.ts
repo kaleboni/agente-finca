@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
+import { soltarDeFactura } from '../dominio/facturas.js';
 import { normalizarTexto } from '../calculos/salud.js';
 import { quienEs, textoHechos, type ActividadPersona } from '../calculos/actividad.js';
 import { diasEntre } from '../calculos/ganado.js';
@@ -211,8 +212,11 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
       await devolverAFinca(tx, empresaId, d.animal_id as string, 'muerte');
     }
     await tx.query(`delete from "${args.tabla}" where empresa_id = $1 and id = $2`, [empresaId, args.id]);
+    // Si salió de una factura electrónica y era lo último que quedaba de ella, la factura queda libre para registrarla de nuevo.
+    const libres = ['gastos', 'insumo_movimientos', 'compras'].includes(args.tabla) ? await soltarDeFactura(tx, empresaId, args.id) : [];
+    const nota = libres.length ? ` La factura electrónica ${libres.join(', ')} quedó sin registros: se puede registrar de nuevo.` : '';
     const recalculo = recalcula ? notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, desde), desde) : '';
-    return { texto: `Eliminé el registro de ${args.tabla}.${recalculo}`, datos: { tabla: args.tabla, id: args.id } };
+    return { texto: `Eliminé el registro de ${args.tabla}.${nota}${recalculo}`, datos: { tabla: args.tabla, id: args.id, facturasLibres: libres } };
   });
 
   agregar(server, ctx, 'historial_cambios', {

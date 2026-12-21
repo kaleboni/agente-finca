@@ -128,7 +128,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const [errorEnvio, setErrorEnvio] = useState('');
   const [avisoCaida, setAvisoCaida] = useState('');
   const [catalogo, setCatalogo] = useState<{ abrirId?: string } | null>(null);
-  const [yaSubidos, setYaSubidos] = useState<{ id: string; nombre: string }[]>([]);
+  const [yaSubidos, setYaSubidos] = useState<{ id: string; nombre: string; xml?: boolean }[]>([]);
   const [verConversaciones, setVerConversaciones] = useState(false);
   const [manga, setManga] = useState(false);
   // Anotar en el campo (tratamientos, movimientos, muertes y notas); con `editar`, para corregir un rechazado.

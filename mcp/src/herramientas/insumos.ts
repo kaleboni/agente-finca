@@ -13,9 +13,9 @@ import type { Tx } from '../tipos.js';
 import { agregar, BORRADO, buscarZona, LECTURA, normalizar, REGISTRO, zFecha } from './comun.js';
 import { colones, fecha, numero, tabla } from './formato.js';
 
-const UNIDADES = ['paca', 'kg', 'saco', 'litro', 'unidad'] as const;
+export const UNIDADES = ['paca', 'kg', 'saco', 'litro', 'unidad'] as const;
 
-interface Insumo {
+export interface Insumo {
   id: string;
   nombre: string;
   unidad: string;
@@ -37,6 +37,32 @@ async function exigirInsumo(tx: Tx, empresaId: string, nombre: string): Promise<
     throw new ErrorFinca(`No encontré el insumo ${nombre}.${todos.length ? ` Insumos: ${todos.join(', ')}.` : ''}`);
   }
   return i;
+}
+
+export interface DatosEntradaInsumo {
+  insumo: string; unidad?: string; fecha: string; cantidad: number; costoUnitario?: number; proveedor?: string; numeroFactura?: string; documentoId?: string;
+}
+
+/**
+ * Anota la entrada de un insumo (lo que hace registrar_entrada_insumo, sin vincular el documento ni rehacer el estabulado:
+ * eso lo hace quien llama). Si el insumo no existe lo crea, y para eso hace falta la unidad.
+ */
+export async function anotarEntradaInsumo(tx: Tx, empresaId: string, args: DatosEntradaInsumo): Promise<{ mov: string; insumo: Insumo; existencia: number }> {
+  let insumo = await buscarInsumo(tx, empresaId, args.insumo);
+  if (!insumo) {
+    if (!args.unidad) throw new ErrorFinca(`No existe el insumo ${args.insumo}; diga la unidad (${UNIDADES.join(', ')}) para crearlo.`);
+    insumo = (await tx.query<Insumo>(
+      `insert into insumos (empresa_id, nombre, unidad) values ($1, $2, $3) returning id, nombre, unidad, aviso_dias`,
+      [empresaId, args.insumo.trim(), args.unidad])).rows[0];
+  }
+  const mov = (await tx.query<{ id: string }>(
+    `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad) values ($1, $2, $3, 'entrada', $4) returning id`,
+    [empresaId, insumo.id, args.fecha, args.cantidad])).rows[0].id;
+  if (args.costoUnitario !== undefined) {
+    await tx.query(`insert into insumo_compras (empresa_id, movimiento_id, costo_unitario, proveedor, numero_factura, documento_id) values ($1, $2, $3, $4, $5, $6)`,
+      [empresaId, mov, args.costoUnitario, args.proveedor ?? null, args.numeroFactura ?? null, args.documentoId ?? null]);
+  }
+  return { mov, insumo, existencia: existencias(await movimientosInsumo(tx, empresaId, insumo.id)) };
 }
 
 export async function movimientosInsumo(tx: Tx, empresaId: string, insumoId: string): Promise<(MovInsumo & { deMezcla: boolean })[]> {
@@ -141,23 +167,9 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
       documentoId: z.string().optional().describe('Id del documento adjunto (la factura), si lo hay'),
     },
     annotations: REGISTRO,
-  }, async (args: { insumo: string; unidad?: string; fecha: string; cantidad: number; costoUnitario?: number; proveedor?: string; numeroFactura?: string; documentoId?: string }, tx) => {
+  }, async (args: DatosEntradaInsumo, tx) => {
     if (args.documentoId) await vincularDocumento(tx, empresaId, args.documentoId, 'factura_insumo');
-    let insumo = await buscarInsumo(tx, empresaId, args.insumo);
-    if (!insumo) {
-      if (!args.unidad) throw new ErrorFinca(`No existe el insumo ${args.insumo}; diga la unidad (${UNIDADES.join(', ')}) para crearlo.`);
-      insumo = (await tx.query<Insumo>(
-        `insert into insumos (empresa_id, nombre, unidad) values ($1, $2, $3) returning id, nombre, unidad, aviso_dias`,
-        [empresaId, args.insumo.trim(), args.unidad])).rows[0];
-    }
-    const mov = (await tx.query<{ id: string }>(
-      `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad) values ($1, $2, $3, 'entrada', $4) returning id`,
-      [empresaId, insumo.id, args.fecha, args.cantidad])).rows[0].id;
-    if (args.costoUnitario !== undefined) {
-      await tx.query(`insert into insumo_compras (empresa_id, movimiento_id, costo_unitario, proveedor, numero_factura, documento_id) values ($1, $2, $3, $4, $5, $6)`,
-        [empresaId, mov, args.costoUnitario, args.proveedor ?? null, args.numeroFactura ?? null, args.documentoId ?? null]);
-    }
-    const existencia = existencias(await movimientosInsumo(tx, empresaId, insumo.id));
+    const { mov, insumo, existencia } = await anotarEntradaInsumo(tx, empresaId, args);
     // Con costo, cambia el costo promedio de ese día en adelante: rehace las mezclas ya aplicadas.
     const recalculo = args.costoUnitario === undefined ? ''
       : notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.fecha), args.fecha);

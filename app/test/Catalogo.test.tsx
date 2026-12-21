@@ -75,6 +75,49 @@ describe('catálogo', () => {
   });
 });
 
+describe('factura electrónica (XML de Hacienda)', () => {
+  const xml = doc('x1', 'FE-123.xml', { tipo: 'factura_gasto', mime: 'application/xml', conMiniatura: false });
+  const hacienda = {
+    clase: 'comprobante', tipo: 'Factura electrónica', consecutivo: '00100001010000000123', fecha: '2026-11-20', emisor: 'Agroveterinaria La Prueba S.A.',
+    moneda: 'USD', total: 113, totalCrc: 57206.25, lineas: [{ numero: 1, descripcion: 'Bomba de mochila', cantidad: 1, unidad: 'Unid', total: 113 }],
+    estadoHacienda: 'aceptado', detalleHacienda: null, registrada: null,
+  };
+
+  it('se ve como factura (líneas, total en colones, Hacienda) y al chat pasa marcada como XML', async () => {
+    servidor((url) => {
+      if (url.startsWith('/api/documentos?')) return json(200, { documentos: [xml] });
+      if (url === '/api/documentos/x1') return json(200, { ...xml, vinculos: [], envios: [], nota: null, hacienda });
+      if (url === '/api/documentos/x1/archivo') return new Response(new Blob(['<x/>'], { type: 'application/xml' }));
+      return undefined;
+    });
+    const onUsarEnChat = vi.fn();
+    render(<Catalogo empresaId="e-1" onCerrar={vi.fn()} onUsarEnChat={onUsarEnChat} />);
+    const fila = await screen.findByRole('button', { name: /FE-123\.xml/ });
+    expect(fila.querySelector('.icono-doc.naranja svg')).not.toBeNull();
+    await userEvent.click(fila);
+    expect(await screen.findByText('Bomba de mochila')).toBeTruthy();
+    expect(screen.getByText(/00100001010000000123/).textContent).toContain('Agroveterinaria La Prueba S.A.');
+    expect(screen.getByText(/^Total:/).textContent).toMatch(/113.*57\s?206,25/);
+    expect(screen.getByText('Aceptada por Hacienda.')).toBeTruthy();
+    expect(screen.getByText(/Todavía no está registrada/)).toBeTruthy();
+    expect(screen.queryByText('Este archivo se abre al descargarlo.')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Usar en el chat' }));
+    expect(onUsarEnChat).toHaveBeenCalledWith({ id: 'x1', nombre: 'FE-123.xml', xml: true });
+  });
+
+  it('ya registrada: lo dice con la fecha y qué se registró', async () => {
+    servidor((url) => {
+      if (url.startsWith('/api/documentos?')) return json(200, { documentos: [xml] });
+      if (url === '/api/documentos/x1') return json(200, { ...xml, vinculos: [], envios: [], nota: null, hacienda: { ...hacienda, moneda: 'CRC', registrada: { el: '20/12/2026', como: '1 gasto' } } });
+      if (url === '/api/documentos/x1/archivo') return new Response(new Blob(['<x/>'], { type: 'application/xml' }));
+      return undefined;
+    });
+    abrir();
+    await userEvent.click(await screen.findByRole('button', { name: /FE-123\.xml/ }));
+    expect(await screen.findByText('Registrada el 20/12/2026 (1 gasto).')).toBeTruthy();
+  });
+});
+
 describe('documento en la salida de una herramienta', () => {
   it('encuentra documentoId hasta tres niveles', () => {
     expect(documentoDeSalida({ structuredContent: { documentoId: 'd1', nombre: 'x.xlsx' } })).toEqual({ documentoId: 'd1', nombre: 'x.xlsx' });
