@@ -13,4 +13,4 @@ description: Cuándo llegan al peso de venta, vender un lote en subasta, precio 
 La comisión de subasta suele rondar el 3,5 % si no se conoce otra.
 
 - Al vender, anote el tiquete de la subasta de venta de cada animal en `idVenta` (el arete de SENASA es el que manda).
-- Después de una venta o una muerte, recuérdele a la persona **dar de baja el arete en Trazar Agro** (la plataforma de SENASA para las guías), si no lo ha hecho.
+- Antes de que salga el lote, ofrezca armar los datos de la guía de movilización con `guia_movilizacion` (guía de trazabilidad); si `crear_lote_venta` avisa «Sin arete de SENASA», dígalo. Después de una venta o una muerte, recuérdele a la persona **dar de baja el arete en Trazar Agro** (la plataforma de SENASA para las guías), si no lo ha hecho.

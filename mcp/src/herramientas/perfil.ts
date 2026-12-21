@@ -20,6 +20,7 @@ const NOMBRE_REGION: Record<string, string> = {
   pacifico_norte: 'Pacífico Norte', pacifico_central: 'Pacífico Central', pacifico_sur: 'Pacífico Sur',
   valle_central: 'Valle Central', zona_norte: 'Zona Norte', caribe: 'Caribe',
 };
+const NOMBRE_DATO: Record<string, string> = { cue: 'el CUE', cvo: 'el CVO', marca_ganado: 'la marca de ganado' };
 const TIPOS_ZONA = ['potrero', 'corral', 'estabulado', 'otro'] as const;
 
 /** Perfil de la finca y alta de zonas: lo que el agente usa en la guía de arranque. */
@@ -32,8 +33,8 @@ export function registrarHerramientasPerfil(server: McpServer, ctx: Contexto): v
     inputSchema: {},
     annotations: LECTURA,
   }, async (_args, tx) => {
-    const e = (await tx.query<{ nombre: string; region: string; canton: string | null; perfil: string }>(
-      `select nombre, region, canton, perfil from empresas where id = $1`, [empresaId])).rows[0];
+    const e = (await tx.query<{ nombre: string; region: string; canton: string | null; perfil: string; cue: string | null; cvo: string | null; marca_ganado: string | null }>(
+      `select nombre, region, canton, perfil, cue, cvo, marca_ganado from empresas where id = $1`, [empresaId])).rows[0];
     const zonas = (await tx.query<{ nombre: string; tipo: string; hectareas: number | null; pasto: string | null }>(
       `select nombre, tipo, hectareas, pasto from zonas where empresa_id = $1 and activa order by tipo, nombre`, [empresaId])).rows;
     const filasInsumo = (await tx.query<{ nombre: string; aviso_dias: number }>(
@@ -45,6 +46,8 @@ export function registrarHerramientasPerfil(server: McpServer, ctx: Contexto): v
       texto: [
         `${e.nombre} · ${NOMBRE_REGION[e.region] ?? e.region}${e.canton ? ` · ${e.canton}` : ''}`,
         e.perfil ? `Perfil: ${e.perfil}` : 'Perfil: (sin escribir todavía)',
+        // Lo que pide la guía de movilización de SENASA sobre la finca (ver calculos/trazabilidad.ts).
+        `SENASA: CUE ${e.cue ?? '(sin anotar)'} · CVO ${e.cvo ?? '(sin anotar)'} · marca ${e.marca_ganado ?? '(sin anotar)'}`,
         '',
         tabla(['Zona', 'Tipo', 'Hectáreas', 'Pasto'], zonas.map((z) => [z.nombre, z.tipo, z.hectareas, z.pasto])),
         '',
@@ -57,23 +60,28 @@ export function registrarHerramientasPerfil(server: McpServer, ctx: Contexto): v
   });
 
   agregar(server, ctx, 'actualizar_perfil_empresa', {
-    description: 'Cambia los datos de la finca: nombre, región climática, cantón o el perfil (texto libre con lo que el agente debe saber: '
-      + 'qué hace la finca, dónde compra, cómo trabaja). Solo el dueño.',
+    description: 'Cambia los datos de la finca: nombre, región climática, cantón, el perfil (texto libre con lo que el agente debe saber: '
+      + 'qué hace la finca, dónde compra, cómo trabaja) y los datos de SENASA para la guía de movilización: el código del establecimiento (CUE), '
+      + 'el número de CVO y la marca de ganado (fierro). Solo el dueño.',
     inputSchema: {
       nombre: z.string().min(1).optional(),
       region: z.enum(REGIONES).optional(),
       canton: z.string().min(1).optional(),
       perfil: z.string().max(4000).optional(),
+      cue: z.string().trim().min(1).max(40).optional().describe('Código único del establecimiento en SENASA / Trazar-Agro'),
+      cvo: z.string().trim().min(1).max(40).optional().describe('Número del Certificado Veterinario de Operación (CVO)'),
+      marcaGanado: z.string().trim().min(1).max(120).optional().describe('Marca de ganado (fierro) registrada, como la escriben en la guía'),
     },
     annotations: REGISTRO,
-  }, async (args: { nombre?: string; region?: string; canton?: string; perfil?: string }, tx) => {
-    const cambios = Object.entries(args).filter(([, v]) => v !== undefined) as [string, string][];
+  }, async (args: { nombre?: string; region?: string; canton?: string; perfil?: string; cue?: string; cvo?: string; marcaGanado?: string }, tx) => {
+    const COLUMNA: Record<string, string> = { marcaGanado: 'marca_ganado' };
+    const cambios = Object.entries(args).filter(([, v]) => v !== undefined).map(([c, v]) => [COLUMNA[c] ?? c, v]) as [string, string][];
     if (!cambios.length) throw new ErrorFinca('Diga qué dato de la finca cambiar.');
     const r = await tx.query(`update empresas set ${cambios.map(([c], i) => `${c} = $${i + 2}`).join(', ')} where id = $1 returning id`,
       [empresaId, ...cambios.map(([, v]) => v.trim())]);
     if (!r.rows.length) throw new ErrorFinca('Los datos de la finca los cambia solo el dueño, así que no guardé nada.');
     return {
-      texto: `Listo, actualicé ${cambios.map(([c]) => c).join(', ')} de la finca.`,
+      texto: `Listo, actualicé ${cambios.map(([c]) => NOMBRE_DATO[c] ?? c).join(', ')} de la finca.`,
       datos: Object.fromEntries(cambios),
     };
   });

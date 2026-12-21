@@ -8,6 +8,7 @@ import { categoriaDeAnimal, DIAS_VIGENCIA_SUBASTA, referenciaSubasta } from '../
 import { cargarPreciosSubasta } from '../dominio/precios-subasta.js';
 import { textoReferencia } from './precios.js';
 import { retiroDe, sumarDias, textoRetiro } from '../calculos/retiro.js';
+import { avisoSinArete, esAreteSenasa } from '../calculos/trazabilidad.js';
 import { cargarAnimales, cargarMovimientos } from '../dominio/cargar.js';
 import { comoSistema } from '../db/sesion.js';
 import { notaRecalculo, recalcularSiHaceFalta } from '../dominio/estabulado.js';
@@ -191,7 +192,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
 
   agregar(server, ctx, 'crear_lote_venta', {
     description: 'Registra un lote de animales que salen a vender (por ejemplo, a subasta): los saca de la finca y calcula la liquidación estimada. '
-      + 'Avisa cuáles van por debajo de su precio mínimo y a cuáles les falta CD o IV, y arma el texto para mandar por WhatsApp. '
+      + 'Avisa cuáles van por debajo de su precio mínimo, a cuáles les falta CD o IV y cuáles no tienen arete de SENASA (no frena el lote), y arma el texto para mandar por WhatsApp. '
       + 'No deja vender animales en tiempo de retiro de un medicamento ni con productos sin dato de retiro (revise antes animales_en_retiro con la fecha de la venta). '
       + 'Solo el dueño puede venderlos igual, con el motivo que él mismo escriba en motivoRetiro.',
     inputSchema: {
@@ -286,6 +287,8 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
     const sinDocumentos = lote.ventas
       .map((v) => ({ arete: v.arete, falta: [...(v.cd !== true ? ['CD'] : []), ...(v.iv !== true ? ['IV'] : [])] }))
       .filter((x) => x.falta.length);
+    // Trazabilidad de SENASA: un animal sin arete oficial no debería salir (Decreto 44336, art. 7). Solo se avisa: no frena el lote.
+    const sinAreteSenasa = elegidos.filter((a) => !esAreteSenasa(a.arete)).map((a) => a.arete);
     const kgTotal = redondear2(lote.ventas.reduce((s, v) => s + v.pesoVentaKg, 0));
     const textoWhatsApp = [
       `Lote ${fecha(args.fecha)} · ${args.subasta}`,
@@ -298,11 +301,12 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       ...(bajoSubasta.length ? [`Por debajo del promedio de subasta: ${bajoSubasta.slice(0, 8).map((r) => `${r.arete} va a ${colones(r.precioKg)} y en subasta ${textoReferencia(r.referencia!)}`).join('; ')}`
         + `${bajoSubasta.length > 8 ? ` (y ${bajoSubasta.length - 8} más)` : ''}.`] : []),
       ...(sinDocumentos.length ? [`Sin documentos: ${sinDocumentos.map((s) => `${s.arete} (${s.falta.join(' y ')})`).join(', ')}.`] : []),
+      ...(sinAreteSenasa.length ? [avisoSinArete(sinAreteSenasa)!] : []),
     ];
     return {
       texto: [`Lote del ${fecha(args.fecha)} en ${args.subasta}: ${lote.ventas.length} animales (estimado).`, '', textoLiquidacion(lote),
         ...(avisos.length ? ['', ...avisos] : []), '', 'Para WhatsApp:', textoWhatsApp].join('\n') + recalculo,
-      datos: { loteId, liquidacion: lote.liquidacion, bajoMinimo, bajoSubasta: bajoSubasta.map((r) => r.arete), referencias, sinDocumentos, enRetiro, textoWhatsApp },
+      datos: { loteId, liquidacion: lote.liquidacion, bajoMinimo, bajoSubasta: bajoSubasta.map((r) => r.arete), referencias, sinDocumentos, sinAreteSenasa, enRetiro, textoWhatsApp },
     };
   });
 

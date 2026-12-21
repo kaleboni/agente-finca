@@ -17,6 +17,8 @@ export const PERMISOS: Record<string, readonly Rol[]> = {
   ...de(TODOS, ['ver_perfil_empresa', 'buscar_documentos', 'clasificar_documento', 'generar_documento', 'resumen_finca', 'buscar_animales', 'identificar_animal', 'ganado_por_zona', 'historial_animal', 'estado_zonas', 'resumen_pesas',
     'existencias_insumos', 'receta_mixer', 'avisos', 'lista_defunciones', 'tratamientos', 'plan_sanitario', 'revisiones', 'hallazgos',
     'medicamentos', 'animales_en_retiro', 'pronostico_venta', 'ndvi_potreros']),
+  // La guía de SENASA la arma quien mueve el ganado; no lleva montos, así que sirve igual al peón (el lote de venta solo para quien ve plata).
+  ...de(TODOS, ['guia_movilizacion']),
   ...de(VEN_DINERO, ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial_ventas', 'referencias_precio', 'leer_factura_electronica', 'precios_subasta']),
   ...de(OPERAN, ['mover_animales', 'registrar_pesa', 'registrar_muerte', 'registrar_salida_insumo', 'registrar_conteo_insumo',
     'registrar_tratamiento', 'configurar_medicamento', 'registrar_revision', 'atender_hallazgo']),

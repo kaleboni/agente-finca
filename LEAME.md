@@ -193,6 +193,62 @@ región. El **dueño y el administrador** dibujan y corrigen las orillas tocando
   Dibuja un potrero de prueba en Cañas, revisa los dibujos malos y los puestos, corre la tarea con fotos reales, consulta
   las herramientas y baja la foto de fondo. Se puede correr las veces que sea. No gasta IA.
 
+## Trazabilidad de SENASA (guía de movilización)
+
+Desde el 27 de octubre de 2026 solo se mueven animales con arete oficial y guía (el plazo para registrar el hato venció el
+26). SENASA no tiene API pública: la finca **no manda nada**, avisa antes de que un animal salga sin arete y arma los datos
+para llenar la guía en Trazar-Agro (app, web u oficina de SENASA). La autoridad es SENASA; aquí solo se avisa.
+
+- **Qué cuenta como arete de SENASA:** el de 9 dígitos guardado como 00-158-9413. Son los últimos nueve dígitos del
+  código oficial del animal (CIIO), que es lo que trae el arete visual (Decreto 44336, art. 4 b y art. 12 a). Un arete
+  vacío, un número de finca («D09») o un tiquete no lo son.
+- **Al vender:** `crear_lote_venta` suma la línea «Sin arete de SENASA: …» con los que no lo tienen. **No frena el lote.**
+  Sin identificación oficial no se pueden mover por vía pública, vender, exhibir ni sacrificar, salvo los terneros de
+  descarte que van al matadero (Decreto 44336, art. 7). La venta es la única salida de la finca que la app anota. Mover
+  entre zonas no avisa: la app no sabe si se cruza un camino público. El reglamento permite una guía permanente de un año
+  entre terrenos del mismo establecimiento a no más de 5 km (art. 14 del reglamento).
+- **`guia_movilizacion`** (LECTURA; todos los puestos): para unos aretes (sirve el final, «el 9413»), una zona o un lote
+  de venta ya creado (id, número de liquidación o fecha). Trae:
+  - **Origen:** la finca con su CUE, CVO y marca (fierro), o «(falta)».
+  - **Destino:** el que se diga; con un lote, su subasta.
+  - **Cada animal:** arete, sexo, tipo, raza, ingreso, peso de la última pesa y retiro.
+  - **Lo que le falta a cada uno:** arete de SENASA, sexo o retiro de medicamentos. Pedido por arete, también dice si ya
+    no está en finca.
+  - **Lo que la persona llena en Trazar-Agro:** dueño y su cédula, hora, transportista, vehículo, destino, cambio de dueño
+    y si es puro registrado.
+  - **Recordatorios con su fuente.**
+
+  El retiro se revisa el día de salida (por defecto hoy; con un lote, su fecha). No lleva montos. El lote solo lo pide
+  quien ve plata: el peón no ve las ventas, pero sí arma la guía por aretes o por zona.
+- **Lo que pide la guía** (Decreto 44336, art. 9 del reglamento, reformado por el art. 26): número de guía y de
+  autorización, código del establecimiento de origen y de destino, dueño y su cédula, el CIIO y el sexo de cada animal, la
+  marca de ganado, totales por sexo, fecha y hora de salida, transportista y vehículo, cambio de dueño, si es puro
+  registrado y el **cumplimiento del retiro de medicamentos**.
+- **Recordatorios:**
+  - La guía se tramita antes de mover y se le entrega al transportista al cargar (reglamento, arts. 7 y 22).
+  - La salida se notifica en Trazar-Agro hasta 5 días antes, y la guía digital vence en 24 horas (protocolo).
+  - Sin CVO al día no se dan guías (Decreto 37918, art. 17), y todo establecimiento con ganado debe tener CVO (Decreto
+    44336, art. 6).
+- **Perfil de la finca:** el dueño anota con `actualizar_perfil_empresa` el **CUE** (código único del establecimiento), el
+  número de **CVO** y la **marca de ganado**. Los tres salen en `ver_perfil_empresa` y los ven todos. La cédula del dueño
+  y la del transportista **no se guardan** a propósito: son datos personales que van solo en la guía.
+- **Por confirmar con SENASA:**
+  - El formato del CUE y si coincide con el número de CVO. El protocolo los nombra por separado y no da formato.
+  - El número completo del chip (con el 188 de Costa Rica): no se guarda, solo los 9 dígitos del arete visual.
+  - La excepción de «machos de engorde que se sacrifican antes de los 18 meses» de las preguntas frecuentes del MAG: el
+    decreto no la trae, así que no se usa.
+- **Tabla:** `empresas` suma `cue`, `cvo` y `marca_ganado` (migración `20261224000000_trazabilidad.sql`). Las ven todos los
+  miembros y las cambia solo el dueño (`empresas_editar`).
+- **Fuentes** (consultadas el 21/12/2026):
+  - [Decreto Ejecutivo 44336-MAG-S-SP-MOPT](https://mag.go.cr/download/65/sistema-nacional-de-trazabilidad-bovina-y-bufalina-en-costa-rica/3513/decreto-ejecutivo-no-44336-mag-s-sp-mopt.pdf)
+  - [Protocolo de identificación individual](https://mag.go.cr/download/65/sistema-nacional-de-trazabilidad-bovina-y-bufalina-en-costa-rica/3518/protocolo-identificacion-individual-rastreabilidad-del-ganado-bovino.pdf)
+  - [Preguntas frecuentes de trazabilidad (MAG)](https://www.mag.go.cr/trazabilidad-bovina-y-bufalina/Preguntas-frecuentes-TRAZABILIDAD.pdf)
+  - [Decreto 37918-MAG-S-SP-MOPT, La Gaceta 186 (FAOLEX)](https://faolex.fao.org/docs/pdf/cos135967.pdf)
+  - [Sistema Nacional de Trazabilidad (MAG)](https://mag.go.cr/sistema-nacional-de-trazabilidad-bovina-y-bufalina-en-costa-rica/)
+  - [Medida excepcional de SENASA desde el 27/10/2026](https://mag.go.cr/senasa-emite-medida-excepcional-para-regularizar-animales-que-no-hayan-sido-identificados-en-el-sistema-nacional-de-trazabilidad/)
+  - Respaldo: [La Nación, 22/10/2026](https://www.nacion.com/economia/ganado-sin-arete-no-podra-salir-de-las-fincas-a/HEEPV4N2BZFRTLPZ3ES4MHVILU/story/)
+    y [24/10/2026 (módulo bovino de Trazar-Agro móvil, 23/10)](https://www.nacion.com/economia/ganaderos-tienen-a-disposicion-un-app-para-la/WHE57NG5OBFXBALMNE5YB3F53I/story/)
+
 ## Tiempo de retiro
 
 Algunos productos (ivermectina, antibióticos, algunos baños) obligan a esperar días antes de vender el animal para carne.
