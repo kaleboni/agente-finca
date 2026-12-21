@@ -1,0 +1,1495 @@
+	
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+    <meta http-equiv="Content-Type"
+          content="text/html; charset=UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Subastas Ganaderas. Publicacion de Precios</title>
+
+    <link rel="stylesheet" href="admin/css/bootstrap.css">
+
+    <link rel="stylesheet" href="admin/css/Chart.min.css">
+
+    <link rel="stylesheet" href="admin/css/perfect-scrollbar.css">
+
+    <link rel="stylesheet" href="admin/css/app.css">
+
+    <link rel="shortcut icon"
+          href="admin/images/favicon.svg"
+          type="image/x-icon">
+
+    <link href="https://use.fontawesome.com/releases/v5.0.6/css/all.css"
+          rel="stylesheet">
+
+</head>
+
+<body>
+
+    <div align="center">
+
+        <img src="admin/images/logo.png"
+             alt="Subastas Ganaderas">
+
+        <h1>Subastas Ganaderas de Costa Rica</h1>
+
+    </div>
+
+<div align="center">
+
+    <a href="index.php" class="sidebar-link">
+
+        <span>RESUMEN</span>
+
+    </a>
+
+    
+        |
+
+        <a href="subastaGanaderaList.php?c=1"
+           class="sidebar-link">
+
+            <span>Subasta Sancarleña</span>
+
+        </a>
+
+    
+        |
+
+        <a href="subastaGanaderaList.php?c=2"
+           class="sidebar-link">
+
+            <span>El Progreso (Barranca)</span>
+
+        </a>
+
+    
+        |
+
+        <a href="subastaGanaderaList.php?c=3"
+           class="sidebar-link">
+
+            <span>El Progreso (Nicoya)</span>
+
+        </a>
+
+    
+        |
+
+        <a href="subastaGanaderaList.php?c=4"
+           class="sidebar-link">
+
+            <span>Maleco S.A.</span>
+
+        </a>
+
+    
+        |
+
+        <a href="subastaGanaderaList.php?c=5"
+           class="sidebar-link">
+
+            <span>Montecillos (Upala)</span>
+
+        </a>
+
+    
+        |
+
+        <a href="subastaGanaderaList.php?c=6"
+           class="sidebar-link">
+
+            <span>El Progreso (Parrita)</span>
+
+        </a>
+
+    
+        |
+
+        <a href="subastaGanaderaList.php?c=7"
+           class="sidebar-link">
+
+            <span>El Progreso (Limonal)</span>
+
+        </a>
+
+    
+        |
+
+        <a href="subastaGanaderaList.php?c=8"
+           class="sidebar-link">
+
+            <span>El Progreso (Puriscal)</span>
+
+        </a>
+
+    
+</div>
+
+<div class="main-content container-fluid">
+
+    <div class="page-title">
+
+        <h3>Resumen Gráfico</h3>
+
+        <p class="text-subtitle text-muted">
+
+            Principales indicadores de gestión
+
+        </p>
+
+    </div>
+
+    <section class="section">
+
+        <div class="row mb-2">
+
+            
+                <div class="col-12 col-md-3">
+
+                    <div class="card card-statistic">
+
+                        <div class="card-body p-0">
+
+                            <div class="d-flex flex-column">
+
+                                <div class="px-3 py-3 d-flex justify-content-between">
+
+                                    <h3 class="card-title">
+
+                                        UBICACIONES FISICAS DE SUBASTAS
+                                    </h3>
+
+                                    <div class="card-right d-flex align-items-center">
+
+                                        <p>
+
+                                            8
+                                        </p>
+
+                                    </div>
+
+                                </div>
+
+                                <div class="chart-wrapper">
+
+                                    <canvas
+                                        id="canvas1"
+                                        style="height:100px;display:block;width:100%;"
+                                        height="100">
+
+                                    </canvas>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            
+                <div class="col-12 col-md-3">
+
+                    <div class="card card-statistic">
+
+                        <div class="card-body p-0">
+
+                            <div class="d-flex flex-column">
+
+                                <div class="px-3 py-3 d-flex justify-content-between">
+
+                                    <h3 class="card-title">
+
+                                        CANTIDAD DE PRECIOS REGISTRADOS
+                                    </h3>
+
+                                    <div class="card-right d-flex align-items-center">
+
+                                        <p>
+
+                                            67151
+                                        </p>
+
+                                    </div>
+
+                                </div>
+
+                                <div class="chart-wrapper">
+
+                                    <canvas
+                                        id="canvas2"
+                                        style="height:100px;display:block;width:100%;"
+                                        height="100">
+
+                                    </canvas>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            
+                <div class="col-12 col-md-3">
+
+                    <div class="card card-statistic">
+
+                        <div class="card-body p-0">
+
+                            <div class="d-flex flex-column">
+
+                                <div class="px-3 py-3 d-flex justify-content-between">
+
+                                    <h3 class="card-title">
+
+                                        CANTIDAD DE SUBASTAS REALIZADAS
+                                    </h3>
+
+                                    <div class="card-right d-flex align-items-center">
+
+                                        <p>
+
+                                            2230
+                                        </p>
+
+                                    </div>
+
+                                </div>
+
+                                <div class="chart-wrapper">
+
+                                    <canvas
+                                        id="canvas3"
+                                        style="height:100px;display:block;width:100%;"
+                                        height="100">
+
+                                    </canvas>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            
+                <div class="col-12 col-md-3">
+
+                    <div class="card card-statistic">
+
+                        <div class="card-body p-0">
+
+                            <div class="d-flex flex-column">
+
+                                <div class="px-3 py-3 d-flex justify-content-between">
+
+                                    <h3 class="card-title">
+
+                                        CANTIDAD DE TIPOS DE ANIMALES
+                                    </h3>
+
+                                    <div class="card-right d-flex align-items-center">
+
+                                        <p>
+
+                                            10
+                                        </p>
+
+                                    </div>
+
+                                </div>
+
+                                <div class="chart-wrapper">
+
+                                    <canvas
+                                        id="canvas4"
+                                        style="height:100px;display:block;width:100%;"
+                                        height="100">
+
+                                    </canvas>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            
+        </div>
+
+        <div class="row mb-4">
+
+            <div class="col-md-8">
+
+                <div class="card">
+
+                    <div class="card-header">
+
+                        <h3 class="card-heading p-1 pl-3">
+
+                            HISTORICO ACUMULADO DE PRECIOS
+                            EN EL AÑO POR TIPO DE ANIMAL
+
+                        </h3>
+
+                    </div>
+
+                    <div class="card-body">
+
+                        <div class="row">
+
+                            <div class="col-md-4 col-12">
+
+                                <div class="pl-3">
+
+                                    <h1 class="mt-5">--</h1>
+
+                                    <p class="text-xs">
+
+                                        <span class="text-green">
+
+                                            5%
+
+                                        </span>
+
+                                        de cambio
+
+                                    </p>
+
+                                    <div class="legends">
+
+                                        <div class="legend d-flex flex-row align-items-center">
+
+                                            <div class="w-3 h-3 rounded-full bg-info mr-2"></div>
+
+                                            <span class="text-xs">
+
+                                                Primero más representativo
+
+                                            </span>
+
+                                        </div>
+
+                                        <div class="legend d-flex flex-row align-items-center">
+
+                                            <div class="w-3 h-3 rounded-full bg-blue mr-2"></div>
+
+                                            <span class="text-xs">
+
+                                                Segundo Más Representativo
+
+                                            </span>
+
+                                        </div>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                            <div class="col-md-8 col-12">
+
+                                <canvas
+                                    id="bar"
+                                    style="display:block;width:100%;"
+                                    height="329">
+
+                                </canvas>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="card">
+
+                    <div class="card-header d-flex justify-content-between align-items-center">
+
+                        <h4 class="card-title">
+
+                            RESUMEN
+
+                        </h4>
+
+                        <div class="d-flex">
+
+                            <i class="fas fa-download"></i>
+
+                        </div>
+
+                    </div>
+
+                    <div class="card-body px-0 pb-0">
+
+                        <div class="table-responsive">
+
+                            <table class="table mb-0" id="table1">
+
+                                <thead>
+
+                                    <tr>
+
+                                        <th>Subasta</th>
+
+                                        <th>Tipo Animal</th>
+
+                                        <th>Rango de Peso</th>
+
+                                        <th>Precio Promedio</th>
+
+                                        <th>Fecha</th>
+
+                                    </tr>
+
+                                </thead>
+
+                                <tbody>
+
+                                    
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    1. Macho Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    0-100
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1450.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    1. Macho Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    101-200
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1510.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    1. Macho Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    201-300
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1430.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    1. Macho Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    301-400
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1415.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    1. Macho Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    401-600
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1460.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    1. Macho Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    601-800
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1495.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    3. Macho Lechero
+                                                </td>
+
+                                                <td>
+
+                                                    101-200
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        610.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    3. Macho Lechero
+                                                </td>
+
+                                                <td>
+
+                                                    201-300
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        520.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    2. Hembra Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    0-100
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1340.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    2. Hembra Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    101-200
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1275.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    2. Hembra Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    201-300
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1230.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    2. Hembra Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    301-400
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1270.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    2. Hembra Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    401-600
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1250.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    2. Hembra Cebu
+                                                </td>
+
+                                                <td>
+
+                                                    601-800
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        1260.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    4. Hembra Lechera
+                                                </td>
+
+                                                <td>
+
+                                                    201-300
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        740.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    4. Hembra Lechera
+                                                </td>
+
+                                                <td>
+
+                                                    301-400
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        780.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                            <tr>
+
+                                                <td>
+
+                                                    El Progreso (Limonal)
+                                                </td>
+
+                                                <td>
+
+                                                    4. Hembra Lechera
+                                                </td>
+
+                                                <td>
+
+                                                    401-600
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-danger">
+
+                                                        885.00
+                                                    </span>
+
+                                                </td>
+
+                                                <td>
+
+                                                    <span class="badge bg-success">
+
+                                                        2026/12/14
+                                                    </span>
+
+                                                </td>
+
+                                            </tr>
+
+                                        
+                                    
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div class="col-md-4">
+
+                <div class="card">
+
+                    <div class="card-header">
+
+                        <h4>
+
+                            SUBASTAS MAS REPRESENTATIVAS
+
+                        </h4>
+
+                    </div>
+
+                    <div class="card-body">
+
+                        <div id="radialBars"
+                             style="min-height:350px;">
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="card widget-todo">
+
+                    <div class="card-header border-bottom d-flex justify-content-between align-items-center">
+
+                        <h4 class="card-title d-flex">
+
+                            <i class="bx bx-check font-medium-5 pl-25 pr-75"></i>
+
+                            Subastas
+
+                        </h4>
+
+                    </div>
+
+                    <div class="card-body px-0 py-1">
+
+                        <table class="table table-borderless">
+
+                            <tbody>
+
+                                
+                                    <tr>
+
+                                        <td class="col-3">
+
+                                            Sancarleña
+                                        </td>
+
+                                        <td class="col-6">
+
+                                            <div class="progress progress-info">
+
+                                                <div
+                                                    class="progress-bar"
+                                                    role="progressbar"
+                                                    style="width:80%"
+                                                    aria-valuenow="80"
+                                                    aria-valuemin="0"
+                                                    aria-valuemax="100">
+
+                                                </div>
+
+                                            </div>
+
+                                        </td>
+
+                                        <td class="col-3 text-center">
+
+                                            80%
+
+                                        </td>
+
+                                    </tr>
+
+                                
+                                    <tr>
+
+                                        <td class="col-3">
+
+                                            Barranca
+                                        </td>
+
+                                        <td class="col-6">
+
+                                            <div class="progress progress-success">
+
+                                                <div
+                                                    class="progress-bar"
+                                                    role="progressbar"
+                                                    style="width:50%"
+                                                    aria-valuenow="50"
+                                                    aria-valuemin="0"
+                                                    aria-valuemax="100">
+
+                                                </div>
+
+                                            </div>
+
+                                        </td>
+
+                                        <td class="col-3 text-center">
+
+                                            50%
+
+                                        </td>
+
+                                    </tr>
+
+                                
+                                    <tr>
+
+                                        <td class="col-3">
+
+                                            Nicoya
+                                        </td>
+
+                                        <td class="col-6">
+
+                                            <div class="progress progress-danger">
+
+                                                <div
+                                                    class="progress-bar"
+                                                    role="progressbar"
+                                                    style="width:75%"
+                                                    aria-valuenow="75"
+                                                    aria-valuemin="0"
+                                                    aria-valuemax="100">
+
+                                                </div>
+
+                                            </div>
+
+                                        </td>
+
+                                        <td class="col-3 text-center">
+
+                                            75%
+
+                                        </td>
+
+                                    </tr>
+
+                                
+                                    <tr>
+
+                                        <td class="col-3">
+
+                                            Maleco
+                                        </td>
+
+                                        <td class="col-6">
+
+                                            <div class="progress progress-primary">
+
+                                                <div
+                                                    class="progress-bar"
+                                                    role="progressbar"
+                                                    style="width:80%"
+                                                    aria-valuenow="80"
+                                                    aria-valuemin="0"
+                                                    aria-valuemax="100">
+
+                                                </div>
+
+                                            </div>
+
+                                        </td>
+
+                                        <td class="col-3 text-center">
+
+                                            80%
+
+                                        </td>
+
+                                    </tr>
+
+                                
+                                    <tr>
+
+                                        <td class="col-3">
+
+                                            Upala
+                                        </td>
+
+                                        <td class="col-6">
+
+                                            <div class="progress progress-secondary">
+
+                                                <div
+                                                    class="progress-bar"
+                                                    role="progressbar"
+                                                    style="width:65%"
+                                                    aria-valuenow="65"
+                                                    aria-valuemin="0"
+                                                    aria-valuemax="100">
+
+                                                </div>
+
+                                            </div>
+
+                                        </td>
+
+                                        <td class="col-3 text-center">
+
+                                            65%
+
+                                        </td>
+
+                                    </tr>
+
+                                
+                                    <tr>
+
+                                        <td class="col-3">
+
+                                            Parrita
+                                        </td>
+
+                                        <td class="col-6">
+
+                                            <div class="progress progress-info">
+
+                                                <div
+                                                    class="progress-bar"
+                                                    role="progressbar"
+                                                    style="width:60%"
+                                                    aria-valuenow="60"
+                                                    aria-valuemin="0"
+                                                    aria-valuemax="100">
+
+                                                </div>
+
+                                            </div>
+
+                                        </td>
+
+                                        <td class="col-3 text-center">
+
+                                            60%
+
+                                        </td>
+
+                                    </tr>
+
+                                
+                                    <tr>
+
+                                        <td class="col-3">
+
+                                            Limonal
+                                        </td>
+
+                                        <td class="col-6">
+
+                                            <div class="progress progress-success">
+
+                                                <div
+                                                    class="progress-bar"
+                                                    role="progressbar"
+                                                    style="width:75%"
+                                                    aria-valuenow="75"
+                                                    aria-valuemin="0"
+                                                    aria-valuemax="100">
+
+                                                </div>
+
+                                            </div>
+
+                                        </td>
+
+                                        <td class="col-3 text-center">
+
+                                            75%
+
+                                        </td>
+
+                                    </tr>
+
+                                
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </section>
+
+</div>
+
+<footer>
+
+    <div class="footer clearfix mb-0 text-muted">
+
+        <div class="float-left">
+
+            <p>2020 - 2026 © Aurora</p>
+
+        </div>
+
+        <div class="float-right">
+
+            <p>
+
+                Creado por
+
+                <a href="https://aurora-web.com/">
+                    Aurora AI Technologies
+                </a>
+
+            </p>
+
+        </div>
+
+    </div>
+
+</footer>
+
+<script src="admin/js/feather.min.js"></script>
+
+<script src="admin/js/perfect-scrollbar.min.js"></script>
+
+<script src="admin/js/app.js"></script>
+
+<script src="admin/js/Chart.min.js"></script>
+
+<script src="admin/js/apexcharts.min.js"></script>
+
+<script src="admin/js/dashboard.js"></script>
+
+<script src="admin/js/main.js"></script>
+
+<svg id="SvgjsSvg1029"
+     width="2"
+     height="0"
+     xmlns="http://www.w3.org/2000/svg"
+     version="1.1"
+     style="overflow:hidden;top:-100%;left:-100%;position:absolute;opacity:0;">
+
+    <defs id="SvgjsDefs1030"></defs>
+
+    <polyline id="SvgjsPolyline1031"
+              points="0,0">
+    </polyline>
+
+    <path id="SvgjsPath1032"
+          d="M0 0">
+    </path>
+
+</svg>
+
+</body>
+
+</html>

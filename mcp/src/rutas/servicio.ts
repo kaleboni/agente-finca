@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Uso } from '../calculos/consumo.js';
 import { estadoConsumo, registrarConsumo, resumenConsumo } from '../dominio/consumo.js';
-import { ejecutarResumenSemanal, ejecutarTareasDiarias } from '../dominio/tareas.js';
+import { ejecutarPreciosSubasta, ejecutarResumenSemanal, ejecutarTareasDiarias } from '../dominio/tareas.js';
 import { ErrorToken } from '../errores.js';
 import { esFecha, hoyCR } from '../fechas.js';
 import { encabezado, ErrorPedido, leerJson, responder, type OpcionesApp } from './comun.js';
@@ -38,6 +38,12 @@ export async function atenderServicio(ruta: string, req: IncomingMessage, res: S
   if (ruta === '/tareas/resumen-semanal' && metodo === 'POST') {
     exigirSecreto(req, o.tareasSecreto);
     responder(res, 200, await ejecutarResumenSemanal(o.db, await fechaDelPedido(req, o)));
+    return true;
+  }
+
+  if (ruta === '/tareas/precios-subasta' && metodo === 'POST') {
+    exigirSecreto(req, o.tareasSecreto);
+    responder(res, 200, await ejecutarPreciosSubasta(o.db, await fechaDelPedido(req, o), { pedir: o.pedirPagina }));
     return true;
   }
 

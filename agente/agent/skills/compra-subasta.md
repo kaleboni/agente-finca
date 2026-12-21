@@ -14,4 +14,6 @@ La factura de subasta trae una fila por animal: arete, tiquete de la subasta, ti
    - Copie de la factura **todo** lo que trae cada animal: tipo, sexo, raza, color, peso y las **observaciones** (renco, preñada, cacho quebrado...) en `obs`, tal como vienen. No pregunte esos datos: la factura ya los trae, y con ellos se encuentra después al animal cuando alguien lo describe sin saber el arete.
 5. Registre todo junto con `registrar_compra`. La app le muestra la tarjeta para confirmar.
 
+Si preguntan si un precio de compra está caro o barato, compárelo con `precios_subasta` (categoría por sexo y tipo racial, y el peso del animal). Son precios publicados por las subastas: dígalo como referencia, no como precio seguro. Un precio que la persona vio y no está ahí se anota con `registrar_referencia_precio`.
+
 Después de registrar, diga cuántos animales quedaron en qué zona y el total de la compra (si la persona ve montos).

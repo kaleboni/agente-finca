@@ -28,6 +28,14 @@ describe('tareas programadas', () => {
     expect(pedidos.at(-1)).toEqual({ metodo: 'POST', url: '/tareas/diarias', auth: 'Bearer secreto-tareas-de-prueba' });
   });
 
+  it('los domingos trae los precios de subasta por la misma ruta de servicio', async () => {
+    const r = await correrTarea('/tareas/precios-subasta');
+    expect(r.ok).toBe(true);
+    expect(pedidos.at(-1)).toEqual({ metodo: 'POST', url: '/tareas/precios-subasta', auth: 'Bearer secreto-tareas-de-prueba' });
+    const programa = (await import('../agent/schedules/precios-subasta.js')).default as unknown as { cron: string; timezone: string };
+    expect(programa).toMatchObject({ cron: '0 20 * * 0', timezone: 'America/Costa_Rica' });
+  });
+
   it('con el MCP caído, no lanza', async () => {
     const antes = process.env.MCP_URL;
     process.env.MCP_URL = 'http://127.0.0.1:9';

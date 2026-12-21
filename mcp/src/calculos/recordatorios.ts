@@ -4,7 +4,7 @@ import type { Aviso, TipoAviso } from './avisos.js';
 import { diasEntre, epoca, type Region } from './ganado.js';
 import { redondear2 } from './numeros.js';
 
-export type TipoRecordatorio = TipoAviso | 'pesa' | 'resumen_semanal' | 'consumo_ia' | 'pago_planilla' | 'pago_ccss';
+export type TipoRecordatorio = TipoAviso | 'pesa' | 'resumen_semanal' | 'consumo_ia' | 'pago_planilla' | 'pago_ccss' | 'precios_subasta';
 
 export interface ZonaParaPesa {
   zonaId: string;
@@ -36,7 +36,7 @@ const PUESTOS: Partial<Record<TipoRecordatorio, readonly Rol[]>> = {
   pesa: CAMPO, zona_lista: CAMPO, rotar_zona: CAMPO, insumo_bajo: CAMPO, sin_ubicacion: CAMPO,
   mas_90_dias: MANDO, sugerir_potrero: MANDO,
   tratamiento_pendiente: CAMPO, hallazgo_abierto: CAMPO, sale_de_retiro: CAMPO, lote_en_retiro: MANDO, llega_al_peso: MANDO, perdio_peso: MANDO, engorda_poco: MANDO, sin_pesar: MANDO,
-  resumen_semanal: SOLO_DUENO, consumo_ia: SOLO_DUENO,
+  resumen_semanal: SOLO_DUENO, consumo_ia: SOLO_DUENO, precios_subasta: SOLO_DUENO,
 };
 
 /** A quién le llega cada recordatorio. Un aviso de plata solo a quien ve dinero, sea del tipo que sea. */
@@ -69,6 +69,8 @@ export function textoPesa(p: { nombre: string; cabezas: number; dias: number }):
 
 export function textoResumenSemanal(r: {
   enFinca: number; kgTotal: number; avisos: number; inversionTotal?: number; valorMercado?: number; gastosMes?: number;
+  /** Cómo van los precios de subasta de lo que hay en la finca (textoPreciosResumen); va antes de la actividad. */
+  precios?: string;
   /** Quién anotó qué en la semana (textoActividadSemanal); va al final. */
   actividad?: string;
 }): string {
@@ -80,6 +82,7 @@ export function textoResumenSemanal(r: {
   return `Resumen de la semana: ${r.enFinca} animales en finca (${kg(r.kgTotal)}).`
     + (plata.length ? ` ${plata.join(' · ')}.` : '')
     + ` Avisos abiertos: ${r.avisos}.`
+    + (r.precios ? ` ${r.precios}` : '')
     + (r.actividad ? ` ${r.actividad}` : '');
 }
 

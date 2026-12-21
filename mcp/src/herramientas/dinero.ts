@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { parametrosVenta, precioActualizado, precioMinimo, rentabilidad, repartir } from '../calculos/dinero.js';
 import { diasEntre, ubicacionActual } from '../calculos/ganado.js';
 import { redondear2 } from '../calculos/numeros.js';
+import { categoriaDeAnimal, DIAS_VIGENCIA_SUBASTA, referenciaSubasta } from '../calculos/precios-subasta.js';
+import { cargarPreciosSubasta } from '../dominio/precios-subasta.js';
+import { textoReferencia } from './precios.js';
 import { retiroDe, sumarDias, textoRetiro } from '../calculos/retiro.js';
 import { cargarAnimales, cargarMovimientos } from '../dominio/cargar.js';
 import { comoSistema } from '../db/sesion.js';
@@ -137,7 +140,8 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
 
   agregar(server, ctx, 'fijar_precio_mercado', {
     description: 'Fija el ₡/kg de mercado para valorar el ganado: de un animal (arete), de un tipo (Toro, Novillo...) o de todos. '
-      + 'Para cada animal vale el precio más reciente que le aplique.',
+      + 'Para cada animal vale el precio más reciente que le aplique. Sin ninguno fijado, el ganado se valora con el precio de subasta '
+      + 'de su categoría y peso (precios_subasta) y, si tampoco hay, con el de compra.',
     inputSchema: {
       alcance: z.enum(['animal', 'tipo', 'global']),
       precioKg: z.number().positive(),
@@ -269,6 +273,16 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
         { comisionPct: args.comisionPct, fletePromedio: args.animales[i].flete ?? parametros.fletePromedio });
       return minimo !== null && v.precioKg < minimo;
     }).map((v) => v.arete);
+    // Contra el promedio de subasta de su categoría y peso (de las últimas semanas antes de la fecha del lote).
+    const subastas = await cargarPreciosSubasta(tx, empresaId, sumarDias(args.fecha, -DIAS_VIGENCIA_SUBASTA), args.fecha);
+    const rasgos = new Map((await tx.query<{ id: string; tipo: string; sexo: string | null; raza: string | null }>(
+      `select id, tipo, sexo, raza from animales where empresa_id = $1 and id = any($2::uuid[])`, [empresaId, lote.ventas.map((v) => v.animalId)])).rows
+      .map((a) => [a.id, a]));
+    const referencias = lote.ventas.map((v) => {
+      const a = rasgos.get(v.animalId);
+      return { arete: v.arete, precioKg: v.precioKg, referencia: a ? referenciaSubasta(categoriaDeAnimal(a), v.pesoVentaKg, subastas, args.fecha) : null };
+    });
+    const bajoSubasta = referencias.filter((r) => r.referencia && r.precioKg < r.referencia.precioKg);
     const sinDocumentos = lote.ventas
       .map((v) => ({ arete: v.arete, falta: [...(v.cd !== true ? ['CD'] : []), ...(v.iv !== true ? ['IV'] : [])] }))
       .filter((x) => x.falta.length);
@@ -281,12 +295,14 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
     const avisos = [
       ...(enRetiro.length ? [`Van en tiempo de retiro, con permiso del dueño: ${enRetiro.map((r) => `${r.arete} ${textoRetiro(r)}`).join('; ')}. Motivo: ${motivoRetiro}`] : []),
       ...(bajoMinimo.length ? [`Por debajo del precio mínimo: ${bajoMinimo.join(', ')}.`] : []),
+      ...(bajoSubasta.length ? [`Por debajo del promedio de subasta: ${bajoSubasta.slice(0, 8).map((r) => `${r.arete} va a ${colones(r.precioKg)} y en subasta ${textoReferencia(r.referencia!)}`).join('; ')}`
+        + `${bajoSubasta.length > 8 ? ` (y ${bajoSubasta.length - 8} más)` : ''}.`] : []),
       ...(sinDocumentos.length ? [`Sin documentos: ${sinDocumentos.map((s) => `${s.arete} (${s.falta.join(' y ')})`).join(', ')}.`] : []),
     ];
     return {
       texto: [`Lote del ${fecha(args.fecha)} en ${args.subasta}: ${lote.ventas.length} animales (estimado).`, '', textoLiquidacion(lote),
         ...(avisos.length ? ['', ...avisos] : []), '', 'Para WhatsApp:', textoWhatsApp].join('\n') + recalculo,
-      datos: { loteId, liquidacion: lote.liquidacion, bajoMinimo, sinDocumentos, enRetiro, textoWhatsApp },
+      datos: { loteId, liquidacion: lote.liquidacion, bajoMinimo, bajoSubasta: bajoSubasta.map((r) => r.arete), referencias, sinDocumentos, enRetiro, textoWhatsApp },
     };
   });
 
@@ -325,7 +341,8 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
   });
 
   agregar(server, ctx, 'rentabilidad', {
-    description: 'Rentabilidad de cada animal en finca: lo que costó más sus costos contra lo que vale hoy (peso actual × ₡/kg de mercado), ganancia y ganancia por día.',
+    description: 'Rentabilidad de cada animal en finca: lo que costó más sus costos contra lo que vale hoy (peso actual × ₡/kg de mercado), ganancia y ganancia por día. '
+      + 'El ₡/kg es el fijado a mano o, si no hay, el de subasta de su categoría y peso (marcado «subasta»).',
     inputSchema: { orden: z.enum(['ganancia', 'porDia', 'dias']).optional().describe('Por defecto, ganancia de mayor a menor') },
     annotations: LECTURA,
   }, async (args: { orden?: 'ganancia' | 'porDia' | 'dias' }, tx) => {
@@ -334,7 +351,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       const r = rentabilidad({ totalCompra: a.totalCompra!, costos: a.costos!, pesoKg: a.pesoActualKg, precioMercadoKg: a.precioMercado!.precioKg, fechaIngreso: a.fechaIngreso }, hoy);
       return {
         arete: a.arete, tipo: a.tipo, zona: a.zona, dias: r.dias, pesoActualKg: a.pesoActualKg, totalCompra: a.totalCompra!, costos: a.costos!,
-        precioKg: a.precioMercado!.precioKg, precioActualizado: precioActualizado(a.precioMercado!.fuente, a.ganancia.gananciaUltimaKg !== null),
+        precioKg: a.precioMercado!.precioKg, fuentePrecio: a.precioMercado!.fuente, precioActualizado: precioActualizado(a.precioMercado!.fuente, a.ganancia.gananciaUltimaKg !== null),
         valorMercado: r.valorMercado, ganancia: r.ganancia, porDia: r.porDia,
       };
     });
@@ -347,7 +364,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
         `${totales.animales} animales · inversión ${colones(totales.inversion)} · costos ${colones(totales.costos)} · valor ${colones(totales.valorMercado)} · ganancia ${colones(totales.ganancia)}`,
         '',
         tabla(['Arete', 'Tipo', 'Días', 'Peso', '₡/kg', 'Compra', 'Costos', 'Valor', 'Ganancia', 'Por día'], filas.map((f) => [
-          f.arete, f.tipo, f.dias, kg(f.pesoActualKg), colones(f.precioKg) + (f.precioActualizado ? '' : ' (sin actualizar)'), colones(f.totalCompra),
+          f.arete, f.tipo, f.dias, kg(f.pesoActualKg), colones(f.precioKg) + (f.precioActualizado ? (f.fuentePrecio === 'subasta' ? ' (subasta)' : '') : ' (sin actualizar)'), colones(f.totalCompra),
           colones(f.costos), colones(f.valorMercado), colones(f.ganancia), f.porDia === null ? null : colones(f.porDia)])),
       ].join('\n'),
       datos: { animales: filas, totales },
@@ -443,7 +460,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
 
   agregar(server, ctx, 'referencias_precio', {
     description: 'Precios de referencia por tipo de animal: la última venta propia liquidada (₡/kg, dónde y cuándo), el promedio de los últimos 90 días '
-      + 'y las referencias anotadas recientes de subastas y plantas.',
+      + 'y las referencias anotadas a mano recientes de subastas y plantas. Los precios que la finca trae sola de las subastas están en precios_subasta.',
     inputSchema: { tipo: z.string().optional() },
     annotations: LECTURA,
   }, async (args: { tipo?: string }, tx) => {
@@ -465,7 +482,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       };
     }).sort((a, b) => a.tipo.localeCompare(b.tipo));
     const anotadas = (await tx.query<{ fecha: string; fuente: string; lugar: string | null; tipo: string | null; base: string; precio_kg: number }>(
-      `select fecha, fuente, lugar, tipo, base, precio_kg from referencias_precio where empresa_id = $1 and fecha <= $2 order by fecha desc, creado_en desc`,
+      `select fecha, fuente, lugar, tipo, base, precio_kg from referencias_precio where empresa_id = $1 and origen = 'manual' and fecha <= $2 order by fecha desc, creado_en desc`,
       [empresaId, hoy])).rows.filter((r) => quiere(r.tipo) && diasEntre(r.fecha, hoy) <= 90)
       .map((r) => ({ fecha: r.fecha, fuente: r.fuente, lugar: r.lugar, tipo: r.tipo, base: r.base, precioKg: r.precio_kg }));
     return {

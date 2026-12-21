@@ -516,7 +516,9 @@ function registrarConsultasGanado(server: McpServer, ctx: Contexto): void {
       datos.precioMercado = animal.precioMercado;
       partes.push('', 'Dinero', tabla(['Compra', 'Costos', '₡/kg mercado', 'Desde'], [[
         colones(compra?.total_compra ?? 0), colones(animal.costos ?? 0), colones(animal.precioMercado?.precioKg ?? 0),
-        animal.precioMercado?.desde ? fecha(animal.precioMercado.desde) : `precio de ${animal.precioMercado?.fuente}`,
+        animal.precioMercado?.desde
+          ? `${fecha(animal.precioMercado.desde)}${animal.precioMercado.fuente === 'subasta' ? ' (subasta)' : ''}`
+          : `precio de ${animal.precioMercado?.fuente}`,
       ]]));
     }
     return { texto: partes.join('\n'), datos };
