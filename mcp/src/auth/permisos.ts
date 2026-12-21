@@ -18,6 +18,8 @@ export const PERMISOS: Record<string, readonly Rol[]> = {
     'existencias_insumos', 'receta_mixer', 'avisos', 'lista_defunciones', 'tratamientos', 'plan_sanitario', 'revisiones', 'hallazgos',
     'medicamentos', 'animales_en_retiro', 'pronostico_venta', 'ndvi_potreros']),
   ...de(VEN_DINERO, ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial_ventas', 'referencias_precio', 'leer_factura_electronica', 'precios_subasta']),
+  // Cierre de un lote vendido (kilos ganados, costo por kilo, conversión y ganancia): tiene plata.
+  ...de(VEN_DINERO, ['cierre_lote']),
   ...de(OPERAN, ['mover_animales', 'registrar_pesa', 'registrar_muerte', 'registrar_salida_insumo', 'registrar_conteo_insumo',
     'registrar_tratamiento', 'configurar_medicamento', 'registrar_revision', 'atender_hallazgo']),
   ...de(ADMINISTRAN, ['crear_zona', 'configurar_peso_venta', 'configurar_aviso_insumo', 'cargar_inventario', 'registrar_compra', 'registrar_entrada_insumo', 'registrar_costo_insumo', 'cambiar_receta_mixer', 'aplicar_recetas_pendientes',

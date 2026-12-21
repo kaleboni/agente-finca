@@ -221,6 +221,30 @@ Algunos productos (ivermectina, antibióticos, algunos baños) obligan a esperar
   - Lotes que el dueño mandó con animales en retiro (solo para quien ve plata).
 - **Prueba de punta a punta:** `cd agente; node scripts/probar-retiro.mjs [arete] [producto]`.
 
+## Cierre por lote
+
+Cómo salió un lote vendido: kilos ganados, cuánto costó cada kilo, cuánto alimento se comió por kilo y cuánto dejó la
+venta. Sale de lo que ya está anotado (pesos de entrada y de venta, mixer, gastos y la liquidación), sin IA y sin tablas
+nuevas. Solo para quien ve plata (dueño, administrador y contador).
+
+- **Preguntar:** «¿cómo nos fue con el último lote?» o «el cierre del lote L-1» usa `cierre_lote`. Sin nada toma el lote más
+  reciente; también sirve el número de liquidación, la fecha o la subasta. Da un resumen del lote, una tabla por animal, la
+  comparación con el promedio de los últimos 5 lotes liquidados y lo que falta.
+- **Cómo cuenta:**
+  - Kilos ganados = peso de venta − peso de entrada; por día, ÷ los días en finca (del ingreso a la venta).
+  - Costos en finca = alimento del mixer + su parte de los gastos (`costos_animal`), sin la compra. Costo por kilo ganado =
+    costos en finca ÷ kilos ganados. A los que no ganaron peso no se les saca.
+  - Alimento = su parte (cantidad ÷ cabezas) de lo que salió en la mezcla de cada día que estuvo en el estabulado. Solo
+    cuenta lo que va en kilos: las pacas, sacos y litros no tienen peso anotado y se dicen aparte.
+  - Conversión = kilos de alimento ÷ kilos ganados. Solo para los que pasaron todos sus días en el estabulado con la mezcla
+    aplicada: el pasto no se pesa. Al que estuvo en potrero, aunque sea unos días, no se le pone.
+  - Ganancia = la de la liquidación (la misma de `historial_ventas`), no una aparte. Por día = ganancia ÷ días en finca. Si
+    el lote no está liquidado, el ingreso y la ganancia salen como estimados.
+  - Los totales del lote: kilos y costo por kilo con los animales que tienen los dos pesos; conversión con los que la tienen.
+- **Lo que falta** lo dice: sin peso de venta o de entrada, no ganaron, días fuera del estabulado, insumos del mixer sin costo
+  (el alimento en colones queda corto) y animales sin costo de compra (la ganancia sale más alta).
+- **PDF:** todavía no; el cierre se ve en el chat.
+
 ## Quién anotó qué
 
 Solo para el dueño. Sale de la auditoría que la base ya guardaba, sin IA y sin tablas nuevas.

@@ -10,6 +10,7 @@ description: Cuándo llegan al peso de venta, vender un lote en subasta, precio 
 3. `crear_lote_venta` saca los animales de la finca y estima la liquidación. Avisa cuáles van por debajo de su precio mínimo, cuáles por debajo del promedio de subasta de su categoría y peso, y a cuáles les falta condición (CD) o ivermectina (IV). También arma un texto para mandar por WhatsApp al comprador o al camionero.
 4. Cuando llega la liquidación de la subasta, `registrar_liquidacion_venta` con el número de liquidación, la comisión real, el adelanto y los kilos y precios finales.
 5. `historial_ventas` muestra los lotes y, por animal, la ganancia neta.
+6. Ya vendido, `cierre_lote` da el cierre del lote: kilos ganados, costo por kilo ganado, conversión del mixer y ganancia por día (guía "cierre-lote").
 La comisión de subasta suele rondar el 3,5 % si no se conoce otra.
 
 - Al vender, anote el tiquete de la subasta de venta de cada animal en `idVenta` (el arete de SENASA es el que manda).
