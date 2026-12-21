@@ -1,5 +1,5 @@
 ---
-description: Cierre de un lote vendido: kilos ganados, costo por kilo ganado, conversión del alimento del mixer y ganancia por animal y del lote.
+description: "Cierre de un lote vendido: kilos ganados, costo por kilo ganado, conversión del alimento del mixer y ganancia por animal y del lote."
 ---
 Use `cierre_lote` cuando pregunten cómo salió un lote vendido: «¿cómo nos fue con el lote de Cañas?», «¿cuánto costó cada kilo?», «¿cuál fue la conversión?», «¿cuánto ganamos por cabeza por día?». Sin datos toma el lote más reciente; si no, el número de liquidación, la fecha o la subasta.
 
