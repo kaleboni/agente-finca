@@ -34,6 +34,9 @@ const TRAZOS = {
   factura: <><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
   vaca: <><path d="M5 8c0-2 1-3 2-4M19 8c0-2-1-3-2-4" /><rect x="6" y="7" width="12" height="11" rx="5" /><path d="M9 15h.01M15 15h.01" /></>,
   ojo: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+  // Mapa doblado en tres (el mapa de potreros) y la flecha de "mi ubicación".
+  mapa: <><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z" /><path d="M9 4v14M15 6v14" /></>,
+  ubicacion: <path d="M20 4L3 11l7 3 3 7z" />,
 } as const;
 
 export type NombreIcono = keyof typeof TRAZOS;

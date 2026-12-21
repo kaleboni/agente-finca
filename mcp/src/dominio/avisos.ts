@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { avisosPara, calcularAvisos, type Aviso, type EntradaAvisos } from '../calculos/avisos.js';
 import { precioActualizado, rentabilidad } from '../calculos/dinero.js';
 import { epoca, estadoZonas } from '../calculos/ganado.js';
+import { avisosVerde, bajadasDeVerde, DIAS_PROMEDIO } from '../calculos/ndvi.js';
 import { redondear2 } from '../calculos/numeros.js';
+import { sumarDias } from '../calculos/retiro.js';
 import { sugerencias } from '../calculos/recordatorios.js';
 import { avisosLoteEnRetiro, avisosSaleDeRetiro, retiroDe, type RetiroAnimal } from '../calculos/retiro.js';
 import { avisosCampo, DIAS_SIN_PESAR } from '../calculos/salud.js';
@@ -11,6 +13,7 @@ import { estadoInsumos } from '../herramientas/insumos.js';
 import type { Tx } from '../tipos.js';
 import { cargarAnimales, cargarMovimientos, type AnimalCargado } from './cargar.js';
 import { costoCabezaDiaEstabulado } from './estabulado.js';
+import { verdeDeEmpresa } from './ndvi.js';
 import { avisosVentaDeEmpresa } from './pronosticos.js';
 import { retirosDeEmpresa } from './retiro.js';
 import { estadoPlanesDeEmpresa, hallazgosAbiertos, sinPesar } from './salud.js';
@@ -28,7 +31,7 @@ const promedio = (xs: number[]) => (xs.length ? redondear2(xs.reduce((s, x) => s
 /**
  * Los avisos de la finca hoy (los mismos de la herramienta `avisos`), más las sugerencias del estabulado y la época.
  * `episodios`: para avisos de zona, desde cuándo dura la situación (`zona_lista:<zonaId>` → libreDesde,
- * `rotar_zona:<zonaId>` → ocupadaDesde); los recordatorios usan eso para no repetir el mismo aviso.
+ * `rotar_zona:<zonaId>` → ocupadaDesde; `ndvi_bajo:<zonaId>` → el día de la imagen); los recordatorios usan eso para no repetir el mismo aviso.
  */
 export async function avisosDeEmpresa(tx: Tx, empresaId: string, hoy: string, conDinero: boolean): Promise<{ avisos: Aviso[]; episodios: Map<string, string> }> {
   const enFinca = (await cargarAnimales(tx, empresaId, conDinero, hoy)).filter((a) => a.estado === 'en_finca');
@@ -94,7 +97,11 @@ export async function avisosDeEmpresa(tx: Tx, empresaId: string, hoy: string, co
     planes: await estadoPlanesDeEmpresa(tx, empresaId, hoy),
     hallazgos: await hallazgosAbiertos(tx, empresaId),
   });
-  return { avisos: avisosPara([...calcularAvisos(entrada, hoy), ...campo, ...saleDeRetiro, ...loteEnRetiro, ...venta, ...extra], conDinero), episodios };
+  // Índice verde del satélite: potreros que perdieron verde contra su propio promedio (o toda la finca a la vez).
+  const verde = await verdeDeEmpresa(tx, empresaId, hoy, sumarDias(hoy, -(DIAS_PROMEDIO + 20)));
+  const deVerde = avisosVerde(empresaId, bajadasDeVerde(potreros.filter((z) => verde.has(z.id)).map((z) => ({ zonaId: z.id, nombre: z.nombre, verde: verde.get(z.id)! })), hoy));
+  for (const [k, v] of deVerde.episodios) episodios.set(k, v);
+  return { avisos: avisosPara([...calcularAvisos(entrada, hoy), ...campo, ...saleDeRetiro, ...loteEnRetiro, ...venta, ...deVerde.avisos, ...extra], conDinero), episodios };
 }
 
 /** Lotes que siguen en subasta y que el dueño mandó con animales en retiro, con el estado de retiro de hoy de esos animales. */

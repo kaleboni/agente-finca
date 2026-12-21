@@ -13,6 +13,10 @@ import { aplicarRecetasPendientes } from './estabulado.js';
 import { cargarPreciosSubasta, guardarPreciosSubasta, sinRepetidos, ultimoPrecioSubasta } from './precios-subasta.js';
 import { pedirPagina, textoSeguro, type FallaFuente, type FuentePrecios, type Pedir } from '../precios/fuentes.js';
 import { subastasGanaderas } from '../precios/subastas-ganaderas.js';
+import { agrandar, cajaDe, revisarPoligono } from '../calculos/geometria.js';
+import { fechaCR } from '../calculos/numeros.js';
+import { SATELITE_EARTH_SEARCH, type Satelite } from '../satelite/sentinel.js';
+import { cubre, escenasLeidas, guardarLecturas, leerEscena, zonasDibujadas } from './ndvi.js';
 
 interface Nueva {
   usuarioId: string;
@@ -203,4 +207,104 @@ export async function ejecutarPreciosSubasta(
     return n;
   }));
   return { desde, precios: lista.length, nuevos, actualizados, fallas, empresas: empresas.length, avisos, fallidas };
+}
+
+/** Hasta cuántos días atrás se buscan imágenes: la primera vez llena unas semanas de historia para el promedio propio. */
+export const DIAS_BUSQUEDA_NDVI = 45;
+/** Imágenes que se leen por finca en una corrida (las que falten quedan para la siguiente). */
+export const ESCENAS_POR_CORRIDA = 8;
+/** Una imagen con más nube que esto en todo su cuadro casi nunca deja ver la finca: ni se lee. */
+export const NUBE_MAXIMA = 80;
+/** Tiempo para toda la corrida: la función del MCP en Vercel se corta a los 60 s. */
+export const PRESUPUESTO_NDVI_MS = 40_000;
+
+export interface ResultadoNdvi {
+  empresas: number;
+  /** Imágenes leídas en esta corrida. */
+  escenas: number;
+  /** Lecturas nuevas guardadas (con dato y sin dato). */
+  lecturas: number;
+  /** De esas lecturas, las que las nubes o sus sombras taparon. */
+  sinDato: number;
+  /** Imágenes que quedaron por leer por falta de tiempo (las lee la próxima corrida). */
+  pendientes: number;
+  fallas: FallaFuente[];
+  avisos: number;
+  fallidas: Fallida[];
+}
+
+/**
+ * La tarea del índice verde (lunes y jueves en la madrugada, sin IA). Para cada finca con potreros dibujados:
+ * busca en el catálogo las imágenes Sentinel-2 de las últimas semanas sobre sus dibujos, de la más nueva a la más vieja;
+ * de cada una lee solo el pedazo de la finca, enmascara nubes y sombras con la capa de clasificación de escena y guarda,
+ * por potrero, el NDVI promedio, el día y qué parte se vio. Un potrero tapado por nubes queda "sin dato", no "pasto malo".
+ * Correrla dos veces no duplica (una zona no se lee dos veces de la misma imagen). Si no pudo leer nada, le avisa al
+ * dueño (una vez por semana); los avisos de potreros que pierden verde salen con los avisos de cada mañana.
+ */
+export async function ejecutarNdvi(
+  db: Db, hoy: string, o: { satelite?: Satelite; presupuestoMs?: number; reloj?: () => number } = {},
+): Promise<ResultadoNdvi> {
+  const sat = o.satelite ?? SATELITE_EARTH_SEARCH;
+  const reloj = o.reloj ?? Date.now;
+  const inicio = reloj();
+  const presupuesto = o.presupuestoMs ?? PRESUPUESTO_NDVI_MS;
+  const desde = sumarDias(hoy, -DIAS_BUSQUEDA_NDVI);
+  const empresas = (await db.transaccion(async (tx) => (await tx.query<{ id: string }>(
+    `select distinct empresa_id as id from zonas where activa and geometria is not null order by empresa_id`)).rows)).map((e) => e.id);
+  const r: ResultadoNdvi = { empresas: empresas.length, escenas: 0, lecturas: 0, sinDato: 0, pendientes: 0, fallas: [], avisos: 0, fallidas: [] };
+  const { fallidas } = await porEmpresa(empresas, async (id) => {
+    const { dibujadas, leidas, nombre } = await db.transaccion(async (tx) => ({
+      dibujadas: await zonasDibujadas(tx, id),
+      leidas: await escenasLeidas(tx, id, desde),
+      nombre: (await tx.query<{ nombre: string }>(`select nombre from empresas where id = $1`, [id])).rows[0].nombre,
+    }));
+    const fallas: FallaFuente[] = [];
+    // Un dibujo que no pasa la revisión (metido a mano en la base, por ejemplo) no se lee, pero queda anotado.
+    const zonas = dibujadas.filter((z) => {
+      const r = revisarPoligono(z.geometria);
+      if (!r.ok) fallas.push({ donde: `${textoSeguro(nombre, 60)}, zona ${textoSeguro(z.nombre, 60)}`, error: `el dibujo no sirve: ${r.motivo}` });
+      return r.ok;
+    });
+    let nuevas = 0;
+    if (zonas.length) try {
+      const escenas = (await sat.buscar(agrandar(cajaDe(zonas.map((z) => z.geometria)), 50), desde, hoy))
+        .filter((e) => e.fecha <= hoy && e.nube <= NUBE_MAXIMA)
+        .map((e) => ({ e, faltan: zonas.filter((z) => !leidas.get(z.id)?.has(e.id) && cubre(e, z)) }))
+        .filter((x) => x.faltan.length > 0)
+        .sort((a, b) => b.e.fecha.localeCompare(a.e.fecha) || a.e.nube - b.e.nube);
+      for (const [i, { e, faltan }] of escenas.entries()) {
+        const queda = presupuesto - (reloj() - inicio);
+        if (i >= ESCENAS_POR_CORRIDA || queda < 5_000) {
+          r.pendientes += escenas.length - i;
+          break;
+        }
+        try {
+          const filas = await leerEscena(sat, e, faltan, AbortSignal.timeout(Math.min(queda, 25_000)));
+          nuevas += await db.transaccion((tx) => guardarLecturas(tx, id, filas));
+          r.escenas++;
+          r.sinDato += filas.filter((f) => f.estado === 'sin_dato').length;
+        } catch (err) {
+          fallas.push({ donde: `${textoSeguro(nombre, 60)}, imagen del ${fechaCR(e.fecha)}`, error: textoSeguro((err as Error).message) });
+        }
+      }
+    } catch (err) {
+      fallas.push({ donde: `${textoSeguro(nombre, 60)}, catálogo de imágenes`, error: textoSeguro((err as Error).message) });
+    }
+    r.lecturas += nuevas;
+    r.fallas.push(...fallas);
+    if (fallas.length) console.error('[ndvi] fallas:', JSON.stringify(fallas));
+    // Solo se avisa si no se pudo leer nada: una imagen que falla entre varias se vuelve a intentar sola la próxima vez.
+    if (!fallas.length || nuevas > 0) return 0;
+    return db.transaccion(async (tx) => {
+      const clave = claveRecordatorio('ndvi_falla', id, semanaIso(hoy));
+      const texto = `No pude leer las imágenes del satélite para el mapa de potreros: ${fallas.map((f) => `${f.donde} (${f.error})`).join('; ')}. `
+        + 'No se guardó nada nuevo; la próxima corrida lo vuelve a intentar.';
+      const n = await insertarNotificaciones(tx, id, destinatarios('ndvi_falla', false, await miembrosDe(tx, id))
+        .map((usuarioId): Nueva => ({ usuarioId, tipo: 'ndvi_falla', clave, texto, dinero: false })));
+      r.avisos += n;
+      return n;
+    });
+  });
+  r.fallidas = fallidas;
+  return r;
 }

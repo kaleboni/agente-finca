@@ -1,6 +1,6 @@
 import { session as sesionDe, showsActivity } from 'eve/events';
 import { useEveAgent, type EveMessage, type EveToolPart } from 'eve/react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { tokenVigente } from '../sesion.js';
 import { Actividad, estaCorriendo } from './Actividad.js';
 import { Horizonte, momentoDe, saludoDe, tonoCielo } from './Horizonte.js';
@@ -23,6 +23,9 @@ import { abrirCola, programarReintentos, sincronizar, sumarAvisos, type Cola, ty
 import { RegistrosRechazados } from './RegistrosRechazados.js';
 import { mandarPendiente } from '../manga/enviar.js';
 import { mensajeDeError, sesionMuerta } from '../sesion-muerta.js';
+
+// El mapa (Leaflet) se baja solo cuando alguien lo abre: no le pesa a la entrada de la app.
+const Mapa = lazy(() => import('./Mapa.js'));
 
 type CursorSesion = NonNullable<Parameters<typeof useEveAgent>[0]>['initialSession'];
 
@@ -133,6 +136,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const [manga, setManga] = useState(false);
   // Anotar en el campo (tratamientos, movimientos, muertes y notas); con `editar`, para corregir un rechazado.
   const [campo, setCampo] = useState<{ editar?: RegistroPendiente } | null>(null);
+  const [mapa, setMapa] = useState(false);
   const [cola, setCola] = useState<Cola | null>(null);
   const [avisosManga, setAvisosManga] = useState<string[]>([]);
   const [pendientes, setPendientes] = useState<{ pesas: number; otros: number }>({ pesas: 0, otros: 0 });
@@ -295,6 +299,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const pestana = campo ? 'campo' : manga ? 'manga' : catalogo ? 'documentos' : 'agente';
   const irA = (p: 'agente' | 'campo' | 'manga' | 'documentos') => {
     setVerConversaciones(false);
+    setMapa(false);
     setCampo(p === 'campo' ? {} : null);
     setManga(p === 'manga');
     setCatalogo(p === 'documentos' ? {} : null);
@@ -425,6 +430,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
           <nav className="grupo" aria-label="Menú">
             <button type="button" className="opcion-menu" onClick={delMenu(nuevaConversacion)}><Icono nombre="nuevo" />Nueva conversación</button>
             <button type="button" className="opcion-menu" onClick={delMenu(() => setVerConversaciones(true))}><Icono nombre="charla" />Conversaciones</button>
+            <button type="button" className="opcion-menu" onClick={delMenu(() => setMapa(true))}><Icono nombre="mapa" />Mapa de potreros</button>
             {puedeCambiar && <button type="button" className="opcion-menu" onClick={delMenu(onCambiarFinca)}><Icono nombre="cambiar" />Cambiar finca</button>}
           </nav>
           <Consumo empresaId={finca.empresaId} rol={finca.rol} />
@@ -449,6 +455,13 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
         <Campo key={campo.editar?.clave ?? 'nuevo'} usuarioId={usuarioId} empresaId={finca.empresaId} cola={cola} editar={campo.editar}
           onCerrar={() => setCampo(null)}
           onGuardado={(t) => { setAvisosManga((a) => sumarAvisos(a, [`📋 ${t}`])); reintentar.current(); }} />
+      )}
+      {mapa && (
+        <div className="capa-mapa">
+          <Suspense fallback={<p className="suave pantalla-centro">Abriendo el mapa…</p>}>
+            <Mapa empresaId={finca.empresaId} onCerrar={() => setMapa(false)} onPreguntar={(t) => { irA('agente'); void mandar(t); }} />
+          </Suspense>
+        </div>
       )}
       {catalogo && (
         <div className="capa-catalogo">

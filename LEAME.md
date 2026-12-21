@@ -32,13 +32,14 @@ tarjeta para confirmar antes de guardar) y, como peón, "¿cuánto costó D09?" 
 
 ## Recordatorios a mano
 
-En la nube corren solos (todos los días a las 6 a. m., el resumen los lunes a las 7 a. m. y los precios de subasta los
-domingos a las 8 p. m.). En desarrollo, con el agente corriendo:
+En la nube corren solos (todos los días a las 6 a. m., el resumen los lunes a las 7 a. m., los precios de subasta los
+domingos a las 8 p. m. y el verde de los potreros los lunes y jueves a las 4 a. m.). En desarrollo, con el agente corriendo:
 
 ```bash
 curl -X POST http://localhost:2000/eve/v1/dev/schedules/recordatorios
 curl -X POST http://localhost:2000/eve/v1/dev/schedules/resumen-semanal
 curl -X POST http://localhost:2000/eve/v1/dev/schedules/precios-subasta
+curl -X POST http://localhost:2000/eve/v1/dev/schedules/ndvi-potreros
 ```
 
 Los avisos aparecen en la campana de la app. No gastan IA.
@@ -141,6 +142,50 @@ y los guarda en cada finca. Así el valor del ganado y el resumen del lunes no d
 - **Prueba de punta a punta:** con el MCP corriendo, `cd agente; node scripts/probar-precios-subasta.mjs`. Corre la
   tarea contra las páginas reales (unas 10–20 consultas), revisa que no duplique, consulta la herramienta y revisa los
   puestos. No gasta IA.
+
+## Mapa de potreros y verde del satélite (NDVI)
+
+En la app, menú → **Mapa de potreros**: cada zona dibujada se pinta según qué tan verde la vio el satélite, con una
+leyenda (muy verde, verde, regular, seco o ralo, casi pelado y gris = sin dato por nubes) y la época del año según la
+región. El **dueño y el administrador** dibujan y corrigen las orillas tocando las esquinas; los demás solo ven.
+
+- **Fuente de las fotos:** Sentinel-2 L2A (colección `sentinel-2-c1-l2a`) del catálogo STAC público **Earth Search**
+  (Element84, en AWS). Sin cuenta, sin llave y sin cuota: se leen solo los pedacitos de las fotos (COG) que caen sobre
+  los potreros. Se comparó con Copernicus Data Space (gratis pero con cuenta, OAuth y cuotas mensuales): Earth Search
+  es más simple y la misma imagen. El satélite pasa cada 2 a 5 días; los cuadros son de 10 m.
+- **Por qué no PostGIS:** las orillas van en `zonas.geometria` (GeoJSON, ya existía) y los cálculos (área, cruces,
+  dentro/fuera) son de pocas esquinas y se hacen en `mcp/src/calculos/geometria.ts`. PostGIS hacía cada base de
+  pruebas casi 4 veces más lenta (13,5 s contra 3,6 s) sin ganar nada a esta escala. La base revisa la forma
+  (`zonas_geometria`: un solo anillo de 4 a 1001 puntos, máximo 60 KB).
+- **Dibujos que no sirven:** fuera de Costa Rica, con orillas cruzadas (en forma de 8), con huecos o varias partes,
+  menos de 100 m² o más de 5.000 ha. Se rechazan diciendo por qué y que no se guardó nada. El área se mide sobre el
+  elipsoide WGS84 (error de ~0,01 %).
+- **Tarea `/tareas/ndvi`** (sin IA, lunes y jueves a las 4 a. m., antes de los avisos de las 6): busca las fotos de los
+  últimos 45 días con menos de 80 % de nubes sobre los potreros dibujados de cada finca, hasta 8 por corrida y 40 s.
+  Por potrero lee el rojo (B04), el infrarrojo cercano (B08) y la **capa de clasificación de escena** (SCL): solo
+  cuenta los cuadros de vegetación (4) y suelo (5); nubes, sombras, cirros, agua y nieve quedan fuera. Guarda la fecha,
+  el NDVI promedio y el porcentaje de área válida. Si menos de la mitad del potrero se vio, queda **sin dato** (nubes),
+  nunca como pasto malo. Si la foto no cubre el potrero, no se guarda nada. Una foto ya leída no se vuelve a leer.
+- **Si falla:** si no pudo leer nada y hubo errores (catálogo caído, foto dañada, dibujo que no sirve), al dueño le llega
+  un aviso (uno por semana). Una foto que falla entre varias se vuelve a intentar sola.
+- **Consultar:** `ndvi_potreros` (LECTURA; todos los puestos) da, por potrero dibujado, el último verde, el día de la
+  foto, cuánto se vio y cómo está contra **su propio promedio** de 90 días (hacen falta 4 lecturas). Con una zona trae su
+  historia. Trae también la época (seca o lluvias, el momento del año y una explicación según la región).
+  `estado_zonas` suma la columna **Verde** y **¿Listo?**: un potrero está listo cuando cumplió su descanso y su verde
+  está como de costumbre; si cumplió pero sigue bajo su promedio, todavía no. La guía `potreros` lo explica.
+- **Avisos** (con los de la mañana): `ndvi_bajo` cuando un potrero bajó 0,15 o más contra su promedio (foto de hace 12
+  días o menos; lo ven dueño, administrador y peón) y `ndvi_finca` (dueño y administrador) cuando la mitad o más de la
+  finca bajó 0,10 a la vez: eso es la época, no un potrero, y entonces un potrero solo avisa si bajó 0,15 más que el
+  resto.
+- **Fondo del mapa:** con `ARCGIS_LLAVE` en `finca-mcp` (llave de ArcGIS Location Platform, solo con permiso de
+  mapas base y limitada al sitio de la app) se usan las fotos de Esri (más detalle). Sin ella, `/mapa/fondo` arma una
+  foto en color real de Sentinel-2 de la finca (la más clara de los últimos 60 días) para dibujar. Si la finca no tiene
+  ubicación ni dibujos, el botón «Mi ubicación» manda el punto del teléfono en el cuerpo del pedido (no en la dirección).
+- **Tabla:** `ndvi_zonas` (una fila por potrero y foto). Solo la tarea escribe; se lee por finca (RLS); los borrados
+  van a la auditoría, las lecturas no (son datos públicos del satélite).
+- **Prueba de punta a punta:** con el MCP corriendo y la Finca Demo sembrada, `cd agente; node scripts/probar-ndvi.mjs`.
+  Dibuja un potrero de prueba en Cañas, revisa los dibujos malos y los puestos, corre la tarea con fotos reales, consulta
+  las herramientas y baja la foto de fondo. Se puede correr las veces que sea. No gasta IA.
 
 ## Tiempo de retiro
 

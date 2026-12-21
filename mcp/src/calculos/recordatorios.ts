@@ -4,7 +4,7 @@ import type { Aviso, TipoAviso } from './avisos.js';
 import { diasEntre, epoca, type Region } from './ganado.js';
 import { redondear2 } from './numeros.js';
 
-export type TipoRecordatorio = TipoAviso | 'pesa' | 'resumen_semanal' | 'consumo_ia' | 'pago_planilla' | 'pago_ccss' | 'precios_subasta';
+export type TipoRecordatorio = TipoAviso | 'pesa' | 'resumen_semanal' | 'consumo_ia' | 'pago_planilla' | 'pago_ccss' | 'precios_subasta' | 'ndvi_falla';
 
 export interface ZonaParaPesa {
   zonaId: string;
@@ -37,6 +37,8 @@ const PUESTOS: Partial<Record<TipoRecordatorio, readonly Rol[]>> = {
   mas_90_dias: MANDO, sugerir_potrero: MANDO,
   tratamiento_pendiente: CAMPO, hallazgo_abierto: CAMPO, sale_de_retiro: CAMPO, lote_en_retiro: MANDO, llega_al_peso: MANDO, perdio_peso: MANDO, engorda_poco: MANDO, sin_pesar: MANDO,
   resumen_semanal: SOLO_DUENO, consumo_ia: SOLO_DUENO, precios_subasta: SOLO_DUENO,
+  // Índice verde: el potrero que pierde verde le sirve a quien anda en el campo; lo de toda la finca, a quien decide.
+  ndvi_bajo: CAMPO, ndvi_finca: MANDO, ndvi_falla: SOLO_DUENO,
 };
 
 /** A quién le llega cada recordatorio. Un aviso de plata solo a quien ve dinero, sea del tipo que sea. */

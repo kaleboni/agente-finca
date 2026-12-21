@@ -16,7 +16,7 @@ export const PERMISOS: Record<string, readonly Rol[]> = {
     'historial_salarial', 'registrar_vacaciones', 'estimar_liquidacion']),
   ...de(TODOS, ['ver_perfil_empresa', 'buscar_documentos', 'clasificar_documento', 'generar_documento', 'resumen_finca', 'buscar_animales', 'identificar_animal', 'ganado_por_zona', 'historial_animal', 'estado_zonas', 'resumen_pesas',
     'existencias_insumos', 'receta_mixer', 'avisos', 'lista_defunciones', 'tratamientos', 'plan_sanitario', 'revisiones', 'hallazgos',
-    'medicamentos', 'animales_en_retiro', 'pronostico_venta']),
+    'medicamentos', 'animales_en_retiro', 'pronostico_venta', 'ndvi_potreros']),
   ...de(VEN_DINERO, ['costo_estabulado', 'resumen_gastos', 'rentabilidad', 'historial_ventas', 'referencias_precio', 'leer_factura_electronica', 'precios_subasta']),
   ...de(OPERAN, ['mover_animales', 'registrar_pesa', 'registrar_muerte', 'registrar_salida_insumo', 'registrar_conteo_insumo',
     'registrar_tratamiento', 'configurar_medicamento', 'registrar_revision', 'atender_hallazgo']),
@@ -34,6 +34,11 @@ export const LABORALES = new Set(['registrar_empleado', 'editar_empleado', 'empl
 
 export function puede(rol: Rol, herramienta: string): boolean {
   return PERMISOS[herramienta]?.includes(rol) ?? false;
+}
+
+/** Quién dibuja y corrige las zonas en el mapa (la base deja lo mismo: zonas se edita con administra). */
+export function dibujaZonas(rol: Rol): boolean {
+  return (ADMINISTRAN as readonly Rol[]).includes(rol);
 }
 
 export function veDinero(rol: Rol): boolean {

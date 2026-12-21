@@ -36,6 +36,14 @@ describe('tareas programadas', () => {
     expect(programa).toMatchObject({ cron: '0 20 * * 0', timezone: 'America/Costa_Rica' });
   });
 
+  it('lunes y jueves en la madrugada lee el índice verde de los potreros, antes de los avisos de las 6', async () => {
+    const r = await correrTarea('/tareas/ndvi');
+    expect(r.ok).toBe(true);
+    expect(pedidos.at(-1)).toEqual({ metodo: 'POST', url: '/tareas/ndvi', auth: 'Bearer secreto-tareas-de-prueba' });
+    const programa = (await import('../agent/schedules/ndvi-potreros.js')).default as unknown as { cron: string; timezone: string };
+    expect(programa).toMatchObject({ cron: '0 4 * * 1,4', timezone: 'America/Costa_Rica' });
+  });
+
   it('con el MCP caído, no lanza', async () => {
     const antes = process.env.MCP_URL;
     process.env.MCP_URL = 'http://127.0.0.1:9';
