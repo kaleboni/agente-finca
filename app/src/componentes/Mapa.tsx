@@ -51,6 +51,19 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
   const [ubicando, setUbicando] = useState(false);
   const centrado = useRef(false);
   const urlFondo = useRef<string | null>(null);
+  // Lo que el lienzo (creado una vez) necesita leer al momento: si se está editando, y si la pantalla sigue abierta.
+  const modoActual = useRef<Modo>('ver');
+  modoActual.current = modo;
+  const abierto = useRef(true);
+
+  /** Elegir otra zona: no mientras se dibuja o corrige (el dibujo en curso es de la zona elegida). */
+  const elegir = useCallback((id: string) => {
+    const m = modoActual.current;
+    if (m === 'dibujando' || m === 'dibujado' || m === 'corrigiendo') return;
+    setSel(id);
+    setModo('ver');
+    setMensaje(null);
+  }, []);
 
   const cargar = useCallback(async () => {
     try {
@@ -62,24 +75,29 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
 
   useEffect(() => {
     if (!div.current) return;
-    lienzo.current = crearLienzo(div.current, { alTocar: (id) => { setSel(id); setMensaje(null); } });
+    abierto.current = true;
+    lienzo.current = crearLienzo(div.current, { alTocar: elegir });
     void cargar();
     return () => {
+      abierto.current = false;
       lienzo.current?.destruir();
       lienzo.current = null;
       if (urlFondo.current) URL.revokeObjectURL(urlFondo.current);
     };
-  }, [cargar]);
+  }, [cargar, elegir]);
 
   const ponerFoto = useCallback(async (punto: [number, number] | null) => {
     setFondo({ estado: 'cargando' });
     try {
       const f = await bajarFondo(empresaId, punto);
+      // Si cerraron el mapa mientras bajaba, la foto no se usa (y no queda un objeto en memoria sin liberar).
+      if (!abierto.current) return;
       if (urlFondo.current) URL.revokeObjectURL(urlFondo.current);
       urlFondo.current = URL.createObjectURL(f.blob);
       lienzo.current?.fondoImagen(urlFondo.current, f.caja);
       setFondo({ estado: 'listo', texto: `Foto del satélite Sentinel-2 del ${f.fecha.split('-').reverse().join('/')} (cuadros de 10 m).` });
     } catch (e) {
+      if (!abierto.current) return;
       setFondo({ estado: (e as { estado?: number }).estado === 404 ? 'falta' : 'error', texto: (e as Error).message });
     }
   }, [empresaId]);
@@ -126,12 +144,16 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
     setGuardando(true);
     setMensaje(null);
     try {
-      const r = await api<{ areaHa: number | null }>(`/zonas/${encodeURIComponent(zona.id)}/geometria`, {
+      const r = await api<{ areaHa: number | null; verdeBorrado?: boolean }>(`/zonas/${encodeURIComponent(zona.id)}/geometria`, {
         token: await tokenVigente(), empresaId, method: 'PUT', body: { geometria },
       });
       lienzo.current?.cancelar();
       setModo('ver');
-      setMensaje({ texto: geometria ? `Guardado: ${zona.nombre}, ${numero.format(r.areaHa ?? 0)} ha.` : `Se borró el dibujo de ${zona.nombre}.`, error: false });
+      const relectura = r.verdeBorrado ? ' Su verde se vuelve a leer con el dibujo nuevo el próximo lunes o jueves.' : '';
+      setMensaje({
+        texto: geometria ? `Guardado: ${zona.nombre}, ${numero.format(r.areaHa ?? 0)} ha.${relectura}` : `Se borró el dibujo de ${zona.nombre}.`,
+        error: false,
+      });
       await cargar();
     } catch (e) {
       setMensaje({ texto: (e as Error).message, error: true });
@@ -217,7 +239,7 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
                   {editando && <button type="button" className="boton secundario" disabled={guardando} onClick={cancelar}>Cancelar</button>}
                   {modo === 'borrar' && (
                     <>
-                      <p className="mapa-instruccion">¿Borrar el dibujo de {zona.nombre}? El verde ya guardado no se pierde.</p>
+                      <p className="mapa-instruccion">¿Borrar el dibujo de {zona.nombre}? También se borra su verde del satélite.</p>
                       <button type="button" className="boton peligro-lleno" disabled={guardando} onClick={() => void guardar(null)}>Sí, borrar el dibujo</button>
                       <button type="button" className="boton secundario" onClick={() => setModo('ver')}>No</button>
                     </>
@@ -237,7 +259,7 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
               {[...dibujadas, ...sinDibujo].map((z) => (
                 <li key={z.id}>
                   <button type="button" className="mapa-fila" aria-current={z.id === sel ? 'true' : undefined} disabled={editando}
-                    onClick={() => { setSel(z.id); setMensaje(null); }}>
+                    onClick={() => elegir(z.id)}>
                     <i className="mapa-color" style={{ background: colorDe(z) ?? 'transparent' }} aria-hidden="true" />
                     <span>{z.nombre}</span>
                     <span className="suave">{!z.geometria ? 'sin dibujar' : z.verde?.ultima ? `${z.verde.ultima.ndvi.toFixed(2).replace('.', ',')} ${z.nivel}` : z.verde?.ultimaImagen ? 'sin dato (nubes)' : 'sin foto todavía'}</span>

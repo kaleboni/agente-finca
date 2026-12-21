@@ -33,7 +33,7 @@ describe('tarea del índice verde', () => {
     const sat = satelitePrueba();
     const r = await ejecutarNdvi(db, HOY, { satelite: sat });
     // La del 18 tiene 92 % de nube en toda la imagen: ni se lee. La del 12 apunta a otro servidor: no sirve.
-    expect(r).toEqual({ empresas: 1, escenas: 2, lecturas: 6, sinDato: 2, pendientes: 0, fallas: [], avisos: 0, fallidas: [] });
+    expect(r).toEqual({ empresas: 1, escenas: 2, lecturas: 6, sinDato: 2, pendientes: 0, fincasPendientes: 0, fallas: [], avisos: 0, fallidas: [] });
     expect(sat.buscados).toEqual([['2026-11-06', HOY]]);
     expect(await guardadas()).toEqual([
       ['Bajo 1', '2026-12-20', 0.778, 'ok'], ['Bajo 2', '2026-12-20', null, 'sin_dato'], ['Panamá Afuera', '2026-12-20', 0.503, 'ok'],
@@ -65,9 +65,18 @@ describe('tarea del índice verde', () => {
   it('si se acaba el tiempo, lo que falta queda para la próxima corrida', async () => {
     await dibujar('Bajo 1', 'A');
     let t = 0;
-    const r = await ejecutarNdvi(db, HOY, { satelite: satelitePrueba(), presupuestoMs: 10_000, reloj: () => (t += 3_000) });
+    const r = await ejecutarNdvi(db, HOY, { satelite: satelitePrueba(), presupuestoMs: 13_000, reloj: () => (t += 3_000) });
     expect(r).toMatchObject({ escenas: 1, pendientes: 1 });
     expect(await ejecutarNdvi(db, HOY, { satelite: satelitePrueba() })).toMatchObject({ escenas: 1, lecturas: 1, pendientes: 0 });
+  });
+
+  it('la búsqueda en el catálogo también cuenta en el tiempo: sin tiempo, la finca queda para la próxima corrida', async () => {
+    await dibujar('Bajo 1', 'A');
+    let t = 0;
+    const sat = satelitePrueba();
+    const r = await ejecutarNdvi(db, HOY, { satelite: sat, presupuestoMs: 6_000, reloj: () => (t += 3_000) });
+    expect(r).toMatchObject({ escenas: 0, fincasPendientes: 1, fallas: [], avisos: 0 });
+    expect(sat.buscados).toEqual([]);
   });
 
   it('si no pudo leer nada, le avisa al dueño (una vez por semana) y no guarda nada', async () => {
@@ -91,8 +100,11 @@ describe('tarea del índice verde', () => {
     const r = await ejecutarNdvi(db, HOY, { satelite: satelitePrueba() });
     expect(r).toMatchObject({ empresas: 2, lecturas: 2, fallidas: [] });
     expect(r.fallas).toEqual([{ donde: 'OTRA, zona Potrero Uno', error: 'el dibujo no sirve: Una esquina del dibujo no tiene coordenadas.' }]);
-    // Como en OTRA no se leyó nada, a su dueño le llega el aviso.
-    expect(await avisos('dueno2', 'ndvi_falla')).toHaveLength(1);
+    // A su dueño le llega un aviso que dice que el problema es el dibujo (no las imágenes), con qué zona corregir.
+    expect(await avisos('dueno2', 'ndvi_falla')).toEqual([
+      'Hay que corregir en el mapa de potreros el dibujo de Potrero Uno (Una esquina del dibujo no tiene coordenadas): no se leyó.',
+    ]);
+    expect(await avisos('dueno', 'ndvi_falla')).toEqual([]);
   });
 });
 

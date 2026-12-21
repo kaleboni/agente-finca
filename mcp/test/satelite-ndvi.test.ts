@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import jpeg from 'jpeg-js';
 import { describe, expect, it } from 'vitest';
 import { cajaDe, medidasM } from '../src/calculos/geometria.js';
 import { ndviDentro } from '../src/calculos/ndvi.js';
 import { leerEscena, type ZonaDibujada } from '../src/dominio/ndvi.js';
 import { elegirFondo, fotoDeFondo } from '../src/satelite/fondo.js';
-import { aGrados, aUtm, cajaUtm, leerEscenas, leerVentana } from '../src/satelite/sentinel.js';
+import { abrirTiffRemoto, aGrados, aUtm, cajaUtm, leerEscenas, leerVentana } from '../src/satelite/sentinel.js';
 import { CATALOGO, potreroDePrueba, satelitePrueba } from './ayuda/satelite.js';
 
 const escenas = leerEscenas(CATALOGO);
@@ -110,5 +113,38 @@ describe('foto de fondo del mapa', () => {
     const [r, , b] = color(1, img.height - 2);
     expect(r).toBeGreaterThan(b + 40);
     expect(Math.min(...color(img.width - 2, 1))).toBeGreaterThan(200);
+  });
+});
+
+describe('bajar las fotos de verdad (por pedazos, sin seguir redirecciones)', () => {
+  it('lee la ventana pidiendo solo rangos de bytes; una redirección a otro servidor se corta', async () => {
+    const tif = readFileSync(new URL('./datos/ndvi/B04.tif', import.meta.url));
+    const rangos: string[] = [];
+    const servidor = createServer((req, res) => {
+      if (req.url === '/redirige.tif') {
+        // Redirige a la foto buena del mismo servidor: si se siguiera, se leería sin error.
+        res.writeHead(302, { Location: `http://${req.headers.host}/B04.tif` }).end();
+        return;
+      }
+      const m = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? '');
+      if (!m) {
+        res.writeHead(416).end();
+        return;
+      }
+      rangos.push(m[0]);
+      const [a, b] = [Number(m[1]), Math.min(Number(m[2]), tif.length - 1)];
+      res.writeHead(206, { 'Content-Range': `bytes ${a}-${b}/${tif.length}`, 'Content-Length': b - a + 1 }).end(tif.subarray(a, b + 1));
+    });
+    await new Promise<void>((r) => servidor.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
+    try {
+      const imagen = await abrirTiffRemoto(`${base}/B04.tif`);
+      const bandas = await leerVentana(imagen, [705000, 1155800, 705100, 1155900]);
+      expect(bandas?.[0].valores.length).toBeGreaterThan(0);
+      expect(rangos.length).toBeGreaterThan(0);
+      await expect(abrirTiffRemoto(`${base}/redirige.tif`)).rejects.toThrow();
+    } finally {
+      servidor.close();
+    }
   });
 });

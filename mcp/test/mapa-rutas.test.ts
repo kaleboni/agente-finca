@@ -76,6 +76,20 @@ describe('dibujar zonas en el mapa', () => {
     expect(otra.geometria).toBeNull();
   });
 
+  it('al cambiar el dibujo se borra el verde viejo y lo dice; el mismo dibujo lo deja', async () => {
+    const z = await zonaId(db, IDS.biv, 'Panamá Afuera');
+    const guardar = async (g: unknown) => (await json(await pedir(`/zonas/${z}/geometria`, 'admin', { method: 'PUT', body: { geometria: g } }))).cuerpo;
+    expect((await guardar(potreroDePrueba('C'))).verdeBorrado).toBe(false);
+    const leer = () => db.transaccion((tx) => tx.query(
+      `insert into ndvi_zonas (empresa_id, zona_id, fecha, escena, ndvi, pct_valido, pixeles, estado) values ($1, $2, '2026-12-20', 'S2A_Y', 0.6, 90, 100, 'ok')`, [IDS.biv, z]));
+    const cuantas = async () => (await db.transaccion((tx) => tx.query(`select 1 from ndvi_zonas where zona_id = $1`, [z]))).rows.length;
+    await leer();
+    expect((await guardar(potreroDePrueba('C'))).verdeBorrado).toBe(false);
+    expect(await cuantas()).toBe(1);
+    expect((await guardar(potreroDePrueba('D'))).verdeBorrado).toBe(true);
+    expect(await cuantas()).toBe(0);
+  });
+
   it('con null se borra el dibujo', async () => {
     const c = await zonaId(db, IDS.biv, 'Bajo 2');
     await pedir(`/zonas/${c}/geometria`, 'dueno', { method: 'PUT', body: { geometria: potreroDePrueba('B') } });

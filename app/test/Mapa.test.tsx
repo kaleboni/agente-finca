@@ -173,6 +173,29 @@ describe('Mapa de potreros', () => {
     expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeTruthy();
   });
 
+  it('mientras corrige un potrero, tocar otro en el mapa no cambia de zona: lo guardado va al que se corrige', async () => {
+    servidor((url, metodo) => {
+      if (url === '/api/mapa') return json(200, datos({ puedeDibujar: true }));
+      if (url === '/api/mapa/fondo') return foto();
+      if (metodo === 'PUT') return json(200, { id: 'z1', nombre: 'Bajo 1', geometria: cuadro, areaHa: 1.2 });
+    });
+    abrir();
+    await userEvent.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Corregir dibujo' }));
+    lienzo.alTocar?.('z3');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole('article', { name: 'Bajo 1' })).toBeTruthy();
+    lienzo.dibujo = cuadro;
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await screen.findByText(/Guardado: Bajo 1/);
+    expect(pedidos.filter((p) => p.metodo === 'PUT').map((p) => p.url)).toEqual(['/api/zonas/z1/geometria']);
+    // Con «¿Borrar?» abierto, tocar otra zona cierra la pregunta: no queda apuntando a la otra.
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar dibujo' }));
+    lienzo.alTocar?.('z3');
+    expect(await screen.findByRole('article', { name: 'Panamá Afuera' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sí, borrar el dibujo' })).toBeNull();
+  });
+
   it('borrar un dibujo pide confirmar y manda el dibujo vacío', async () => {
     servidor((url, metodo) => {
       if (url === '/api/mapa') return json(200, datos({ puedeDibujar: true }));

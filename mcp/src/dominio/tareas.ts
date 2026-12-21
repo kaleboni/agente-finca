@@ -228,6 +228,8 @@ export interface ResultadoNdvi {
   sinDato: number;
   /** Imágenes que quedaron por leer por falta de tiempo (las lee la próxima corrida). */
   pendientes: number;
+  /** Fincas que ni se buscaron por falta de tiempo (las busca la próxima corrida). */
+  fincasPendientes: number;
   fallas: FallaFuente[];
   avisos: number;
   fallidas: Fallida[];
@@ -251,7 +253,7 @@ export async function ejecutarNdvi(
   const desde = sumarDias(hoy, -DIAS_BUSQUEDA_NDVI);
   const empresas = (await db.transaccion(async (tx) => (await tx.query<{ id: string }>(
     `select distinct empresa_id as id from zonas where activa and geometria is not null order by empresa_id`)).rows)).map((e) => e.id);
-  const r: ResultadoNdvi = { empresas: empresas.length, escenas: 0, lecturas: 0, sinDato: 0, pendientes: 0, fallas: [], avisos: 0, fallidas: [] };
+  const r: ResultadoNdvi = { empresas: empresas.length, escenas: 0, lecturas: 0, sinDato: 0, pendientes: 0, fincasPendientes: 0, fallas: [], avisos: 0, fallidas: [] };
   const { fallidas } = await porEmpresa(empresas, async (id) => {
     const { dibujadas, leidas, nombre } = await db.transaccion(async (tx) => ({
       dibujadas: await zonasDibujadas(tx, id),
@@ -259,15 +261,25 @@ export async function ejecutarNdvi(
       nombre: (await tx.query<{ nombre: string }>(`select nombre from empresas where id = $1`, [id])).rows[0].nombre,
     }));
     const fallas: FallaFuente[] = [];
-    // Un dibujo que no pasa la revisión (metido a mano en la base, por ejemplo) no se lee, pero queda anotado.
+    // Un dibujo que no pasa la revisión (metido a mano en la base, por ejemplo) no se lee, pero queda anotado y se avisa
+    // aparte: el problema es el dibujo, no las imágenes.
+    const dibujosMalos: { zona: string; motivo: string }[] = [];
     const zonas = dibujadas.filter((z) => {
       const r = revisarPoligono(z.geometria);
-      if (!r.ok) fallas.push({ donde: `${textoSeguro(nombre, 60)}, zona ${textoSeguro(z.nombre, 60)}`, error: `el dibujo no sirve: ${r.motivo}` });
+      if (!r.ok) {
+        dibujosMalos.push({ zona: textoSeguro(z.nombre, 60), motivo: r.motivo });
+        fallas.push({ donde: `${textoSeguro(nombre, 60)}, zona ${textoSeguro(z.nombre, 60)}`, error: `el dibujo no sirve: ${r.motivo}` });
+      }
       return r.ok;
     });
+    const deLectura = fallas.length;
     let nuevas = 0;
-    if (zonas.length) try {
-      const escenas = (await sat.buscar(agrandar(cajaDe(zonas.map((z) => z.geometria)), 50), desde, hoy))
+    // La búsqueda en el catálogo también entra en el tiempo: sin tiempo, la finca queda para la próxima corrida.
+    const quedaParaBuscar = presupuesto - (reloj() - inicio);
+    if (zonas.length && quedaParaBuscar < 5_000) r.fincasPendientes++;
+    else if (zonas.length) try {
+      const caja = agrandar(cajaDe(zonas.map((z) => z.geometria)), 50);
+      const escenas = (await sat.buscar(caja, desde, hoy, AbortSignal.timeout(Math.min(20_000, quedaParaBuscar - 2_000))))
         .filter((e) => e.fecha <= hoy && e.nube <= NUBE_MAXIMA)
         .map((e) => ({ e, faltan: zonas.filter((z) => !leidas.get(z.id)?.has(e.id) && cubre(e, z)) }))
         .filter((x) => x.faltan.length > 0)
@@ -293,12 +305,18 @@ export async function ejecutarNdvi(
     r.lecturas += nuevas;
     r.fallas.push(...fallas);
     if (fallas.length) console.error('[ndvi] fallas:', JSON.stringify(fallas));
-    // Solo se avisa si no se pudo leer nada: una imagen que falla entre varias se vuelve a intentar sola la próxima vez.
-    if (!fallas.length || nuevas > 0) return 0;
+    // Las imágenes solo se avisan si no se pudo leer nada: una que falla entre varias se vuelve a intentar sola la
+    // próxima vez. Un dibujo que no sirve se avisa siempre (una vez por semana), porque no se arregla solo.
+    const deImagenes = fallas.slice(deLectura);
+    const partes = [
+      ...(dibujosMalos.length ? [`Hay que corregir en el mapa de potreros el dibujo de ${dibujosMalos.map((d) => `${d.zona} (${d.motivo.replace(/\.$/, '')})`).join('; ')}: no se leyó.`] : []),
+      ...(deImagenes.length && nuevas === 0 ? [`No pude leer las imágenes del satélite para el mapa de potreros: ${deImagenes.map((f) => `${f.donde} (${f.error})`).join('; ')}. `
+        + 'No se guardó nada nuevo; la próxima corrida lo vuelve a intentar.'] : []),
+    ];
+    if (!partes.length) return 0;
     return db.transaccion(async (tx) => {
       const clave = claveRecordatorio('ndvi_falla', id, semanaIso(hoy));
-      const texto = `No pude leer las imágenes del satélite para el mapa de potreros: ${fallas.map((f) => `${f.donde} (${f.error})`).join('; ')}. `
-        + 'No se guardó nada nuevo; la próxima corrida lo vuelve a intentar.';
+      const texto = partes.join(' ');
       const n = await insertarNotificaciones(tx, id, destinatarios('ndvi_falla', false, await miembrosDe(tx, id))
         .map((usuarioId): Nueva => ({ usuarioId, tipo: 'ndvi_falla', clave, texto, dinero: false })));
       r.avisos += n;

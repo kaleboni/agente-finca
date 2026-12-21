@@ -3,7 +3,8 @@
 //   2. Un dibujo en forma de 8 o fuera de Costa Rica se rechaza diciendo por qué y que no se guardó nada.
 //   3. La tarea pide el secreto de tareas; con él busca las fotos de Sentinel-2 de verdad (Earth Search, sin cuenta),
 //      enmascara nubes y sombras y guarda el verde del potrero. Una segunda corrida no repite fotos.
-//   4. ndvi_potreros y estado_zonas traen el verde (o "sin dato" si las nubes lo taparon); /mapa lo pinta.
+//   4. ndvi_potreros y estado_zonas traen el verde (o "sin dato" si las nubes lo taparon); /mapa lo pinta. Guardar el
+//      mismo dibujo no borra el verde (cambiarlo sí: lo prueban las pruebas del MCP).
 //   5. /mapa/fondo devuelve la foto en color real de la finca, con su caja, para dibujar sin llave de Esri.
 // Uso (con el MCP corriendo y la Finca Demo sembrada): node scripts/probar-ndvi.mjs
 // Variables: MCP_URL (http://127.0.0.1:3100). El secreto de tareas se toma de TAREAS_SECRETO o, si no está, de
@@ -121,6 +122,9 @@ revisar(Boolean(filaB1?.verde) && typeof filaB1?.paraEntrar?.motivo === 'string'
 const mapa = await (await pedir(dueno, '/mapa')).json();
 const pintado = mapa.zonas.find((z) => z.id === bajo1.id);
 revisar(Boolean(pintado.verde?.ultimaImagen), `el mapa lo pinta: ${pintado.nivel ?? 'sin dato (nubes)'} (${pintado.verde?.ultimaImagen?.fecha})`);
+const mismo = await (await pedir(dueno, `/zonas/${bajo1.id}/geometria`, { method: 'PUT', body: { geometria: POTRERO } })).json();
+const sigueVerde = (await (await pedir(dueno, '/mapa')).json()).zonas.find((z) => z.id === bajo1.id).verde?.ultimaImagen;
+revisar(mismo.verdeBorrado === false && Boolean(sigueVerde), 'guardar el mismo dibujo no borra su verde');
 revisar(typeof mapa.epoca?.texto === 'string' && mapa.epoca.texto.length > 20, `explica la época: ${mapa.epoca?.momento}`);
 
 console.log('5. La foto de fondo');

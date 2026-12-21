@@ -52,6 +52,27 @@ describe('índice verde en la base', () => {
     expect(await huella('ndvi_zonas')).toEqual(['DELETE']);
   });
 
+  it('al cambiar el dibujo se borran sus lecturas (quedan en el historial a nombre de quien dibujó); el mismo dibujo no borra nada', async () => {
+    const dibujo = (g: unknown) => como(IDS.admin, (tx) => tx.query(`update zonas set geometria = $1 where id = $2`, [g === null ? null : JSON.stringify(g), bajo1]));
+    const otra = await zonaId(db, IDS.otra, 'Potrero Uno');
+    await dibujo(potreroDePrueba('A'));
+    await db.transaccion(async (tx) => {
+      await lectura(tx, bajo1);
+      await lectura(tx, otra, { empresa: IDS.otra });
+    });
+    await dibujo(potreroDePrueba('A'));
+    expect(await lecturas(IDS.dueno)).toEqual([0.778]);
+    await dibujo(potreroDePrueba('B'));
+    expect(await lecturas(IDS.dueno)).toEqual([]);
+    expect(await lecturas(IDS.dueno2)).toEqual([0.778]);
+    const borrado = await db.transaccion(async (tx) => (await tx.query<{ usuario_id: string }>(
+      `select usuario_id from auditoria where tabla = 'ndvi_zonas' and accion = 'DELETE'`)).rows);
+    expect(borrado).toEqual([{ usuario_id: IDS.admin }]);
+    await db.transaccion((tx) => lectura(tx, bajo1, { escena: 'S2B_T16PFS_20261218T161049_L2A' }));
+    await dibujo(null);
+    expect(await lecturas(IDS.dueno)).toEqual([]);
+  });
+
   it('al borrar la zona se van sus lecturas', async () => {
     await db.transaccion((tx) => lectura(tx, bajo1));
     await db.transaccion((tx) => tx.query(`delete from zonas where id = $1`, [bajo1]));

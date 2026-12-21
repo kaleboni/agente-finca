@@ -1,4 +1,4 @@
-import { fromUrl, type GeoTIFF } from 'geotiff';
+import { BaseClient, BaseResponse, fromCustomClient, type GeoTIFF } from 'geotiff';
 import proj4 from 'proj4';
 import type { Caja, Punto } from '../calculos/geometria.js';
 import type { Banda, Reflectancia } from '../calculos/ndvi.js';
@@ -38,7 +38,8 @@ export interface Escena {
   visual: Activo | null;
 }
 
-export type BuscarEscenas = (caja: Caja, desde: string, hasta: string) => Promise<Escena[]>;
+/** `senal` corta la búsqueda antes de sus 20 s si a la tarea se le acaba el tiempo. */
+export type BuscarEscenas = (caja: Caja, desde: string, hasta: string, senal?: AbortSignal) => Promise<Escena[]>;
 export type AbrirTiff = (href: string, senal?: AbortSignal) => Promise<GeoTIFF>;
 
 /** Cómo se llega al satélite: en las pruebas se cambian por un catálogo y unos GeoTIFF guardados. */
@@ -92,7 +93,7 @@ export function leerEscenas(json: unknown): Escena[] {
 }
 
 /** Busca en Earth Search las imágenes que tocan la caja entre dos días (incluidos), de la más nueva a la más vieja. */
-export const buscarEscenasEarthSearch: BuscarEscenas = async (caja, desde, hasta) => {
+export const buscarEscenasEarthSearch: BuscarEscenas = async (caja, desde, hasta, senal) => {
   const r = await fetch(`${CATALOGO_STAC}/search`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/geo+json', 'user-agent': AGENTE_HTTP },
@@ -105,7 +106,7 @@ export const buscarEscenasEarthSearch: BuscarEscenas = async (caja, desde, hasta
       fields: { include: ['id', 'geometry', 'properties.datetime', 'properties.eo:cloud_cover', 'properties.proj:epsg', 'properties.proj:code',
         'assets.red', 'assets.nir', 'assets.scl', 'assets.visual'] },
     }),
-    signal: AbortSignal.timeout(20_000),
+    signal: senal ? AbortSignal.any([senal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
     redirect: 'error',
   });
   if (!r.ok) throw new Error(`el catálogo de imágenes contestó ${r.status}`);
@@ -117,7 +118,34 @@ export const buscarEscenasEarthSearch: BuscarEscenas = async (caja, desde, hasta
   }
 };
 
-export const abrirTiffRemoto: AbrirTiff = (href, senal) => fromUrl(href, { allowFullFile: false, headers: { 'user-agent': AGENTE_HTTP } }, senal);
+/** La respuesta de fetch, en la forma que pide geotiff. */
+class RespuestaTiff extends BaseResponse {
+  constructor(private readonly r: Response) {
+    super();
+  }
+  override get status() {
+    return this.r.status;
+  }
+  override getHeader(nombre: string) {
+    return this.r.headers.get(nombre) ?? undefined;
+  }
+  override async getData() {
+    return this.r.arrayBuffer();
+  }
+}
+
+/**
+ * Pide los pedazos de la foto sin seguir redirecciones (como la búsqueda en el catálogo): la dirección ya pasó la
+ * lista de servidores permitidos, y una redirección podría mandar el pedido a otro lado.
+ */
+class ClienteTiff extends BaseClient {
+  override async request({ headers, signal }: { headers?: HeadersInit; signal?: AbortSignal } = {}) {
+    return new RespuestaTiff(await fetch(this.url, { headers, signal, redirect: 'error' }));
+  }
+}
+
+export const abrirTiffRemoto: AbrirTiff = (href, senal) =>
+  fromCustomClient(new ClienteTiff(href), { allowFullFile: false, headers: { 'user-agent': AGENTE_HTTP } }, senal);
 
 export const SATELITE_EARTH_SEARCH: Satelite = { buscar: buscarEscenasEarthSearch, abrir: abrirTiffRemoto };
 

@@ -141,11 +141,19 @@ export async function atenderMapa(ruta: string, req: IncomingMessage, res: Serve
       if (!r.ok) throw new ErrorPedido(400, `${r.motivo} No se guardó nada.`);
       limpio = r.poligono;
     }
-    const zona = await comoUsuario(o.db, yo, async (tx) => (await tx.query<{ id: string; nombre: string }>(
-      `update zonas set geometria = $1 where id = $2 and empresa_id = $3 returning id, nombre`,
+    // Si el dibujo cambia, la base borra sola las lecturas del satélite de la forma vieja (disparador zonas_redibujo):
+    // aquí solo se averigua si había, para decirle a la persona que el verde se vuelve a leer.
+    const zona = await comoUsuario(o.db, yo, async (tx) => (await tx.query<{ id: string; nombre: string; verde_borrado: boolean }>(
+      `with antes as (
+         select z.geometria, exists (select 1 from ndvi_zonas n where n.empresa_id = z.empresa_id and n.zona_id = z.id) as con_verde
+         from zonas z where z.id = $2 and z.empresa_id = $3)
+       update zonas z set geometria = $1 from antes where z.id = $2 and z.empresa_id = $3
+       returning z.id, z.nombre, (antes.con_verde and antes.geometria is distinct from $1::jsonb) as verde_borrado`,
       [limpio === null ? null : JSON.stringify(limpio), dibujo[1], yo.empresaId])).rows[0]);
     if (!zona) throw new ErrorPedido(404, 'No encontré esa zona. No se guardó nada.');
-    responder(res, 200, { id: zona.id, nombre: zona.nombre, geometria: limpio, areaHa: limpio ? areaHa(limpio) : null });
+    responder(res, 200, {
+      id: zona.id, nombre: zona.nombre, geometria: limpio, areaHa: limpio ? areaHa(limpio) : null, verdeBorrado: zona.verde_borrado,
+    });
     return true;
   }
   return false;

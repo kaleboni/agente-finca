@@ -49,3 +49,17 @@ create policy ndvi_zonas_ver on ndvi_zonas for select to authenticated using (em
 -- Auditoría: como los precios de subasta, las lecturas que escribe la tarea no van a la huella (serían decenas por
 -- semana y taparían el historial de cambios de las personas). Lo que se borre sí queda.
 create trigger ndvi_zonas_auditar_borrar after delete on ndvi_zonas for each row execute function auditar();
+
+-- 3. Si cambia el dibujo de una zona (o se borra), sus lecturas eran de la forma vieja y ensuciarían su promedio: la
+--    base las borra (quedan en la auditoría, a nombre de quien cambió el dibujo) y la próxima corrida vuelve a leer las
+--    imágenes de los últimos 45 días con la forma nueva. Lo hace la base para que nadie necesite permiso de borrar
+--    lecturas y ningún camino que cambie el dibujo se lo salte. Guardar el mismo dibujo no borra nada.
+create function borrar_ndvi_al_redibujar() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from ndvi_zonas where empresa_id = new.empresa_id and zona_id = new.id;
+  return null;
+end $$;
+revoke all on function borrar_ndvi_al_redibujar() from public, anon, authenticated;
+create trigger zonas_redibujo after update of geometria on zonas for each row
+  when (old.geometria is distinct from new.geometria) execute function borrar_ndvi_al_redibujar();

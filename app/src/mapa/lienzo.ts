@@ -30,6 +30,12 @@ export interface Lienzo {
 const CR: L.LatLngBoundsExpression = [[8.0, -86.0], [11.3, -82.5]];
 const aLatLng = (p: Poligono) => p.coordinates[0].slice(0, -1).map(([lon, lat]) => L.latLng(lat, lon));
 const dePoligono = (capa: L.Polygon): Poligono => capa.toGeoJSON().geometry as Poligono;
+/** El nombre va como texto, nunca como HTML: Leaflet pone un texto de etiqueta con innerHTML y el nombre lo escribe la gente. */
+function etiqueta(nombre: string): HTMLElement {
+  const s = document.createElement('span');
+  s.textContent = nombre;
+  return s;
+}
 
 export function crearLienzo(div: HTMLElement, o: { alTocar(zonaId: string): void }): Lienzo {
   const mapa = L.map(div, { zoomControl: true, attributionControl: true, maxZoom: 19, minZoom: 6 });
@@ -74,7 +80,7 @@ export function crearLienzo(div: HTMLElement, o: { alTocar(zonaId: string): void
           color: elegida ? '#FFFFFF' : relleno ?? '#FFFFFF', weight: elegida ? 4 : 2, dashArray: relleno ? undefined : '6 6',
           fillColor: relleno ?? '#FFFFFF', fillOpacity: relleno ? 0.55 : 0.08,
         });
-        capa.bindTooltip(z.nombre, { permanent: true, direction: 'center', className: 'mapa-etiqueta' });
+        capa.bindTooltip(etiqueta(z.nombre), { permanent: true, direction: 'center', className: 'mapa-etiqueta' });
         capa.on('click', () => o.alTocar(z.id));
         capa.addTo(zonas);
         capas.set(z.id, capa);

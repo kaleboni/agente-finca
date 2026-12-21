@@ -166,8 +166,11 @@ región. El **dueño y el administrador** dibujan y corrigen las orillas tocando
   cuenta los cuadros de vegetación (4) y suelo (5); nubes, sombras, cirros, agua y nieve quedan fuera. Guarda la fecha,
   el NDVI promedio y el porcentaje de área válida. Si menos de la mitad del potrero se vio, queda **sin dato** (nubes),
   nunca como pasto malo. Si la foto no cubre el potrero, no se guarda nada. Una foto ya leída no se vuelve a leer.
-- **Si falla:** si no pudo leer nada y hubo errores (catálogo caído, foto dañada, dibujo que no sirve), al dueño le llega
-  un aviso (uno por semana). Una foto que falla entre varias se vuelve a intentar sola.
+- **Si falla:** si no pudo leer nada y hubo errores (catálogo caído, foto dañada), al dueño le llega un aviso (uno por
+  semana). Una foto que falla entre varias se vuelve a intentar sola. Un dibujo que no sirve se avisa aparte («hay que
+  corregir el dibujo de…»), porque no se arregla solo. El tope de 40 s cuenta también la búsqueda en el catálogo: una
+  finca que no alcanzó queda para la próxima corrida. Las fotos se piden por pedazos y sin seguir redirecciones, solo a
+  los servidores de Earth Search.
 - **Consultar:** `ndvi_potreros` (LECTURA; todos los puestos) da, por potrero dibujado, el último verde, el día de la
   foto, cuánto se vio y cómo está contra **su propio promedio** de 90 días (hacen falta 4 lecturas). Con una zona trae su
   historia. Trae también la época (seca o lluvias, el momento del año y una explicación según la región).
@@ -183,6 +186,9 @@ región. El **dueño y el administrador** dibujan y corrigen las orillas tocando
   ubicación ni dibujos, el botón «Mi ubicación» manda el punto del teléfono en el cuerpo del pedido (no en la dirección).
 - **Tabla:** `ndvi_zonas` (una fila por potrero y foto). Solo la tarea escribe; se lee por finca (RLS); los borrados
   van a la auditoría, las lecturas no (son datos públicos del satélite).
+- **Si se cambia el dibujo:** las lecturas eran de la forma vieja, así que la base las borra sola (disparador
+  `zonas_redibujo`; quedan en la auditoría a nombre de quien dibujó) y la próxima corrida vuelve a leer los últimos 45
+  días con la forma nueva. La app lo dice al guardar. Guardar el mismo dibujo no borra nada.
 - **Prueba de punta a punta:** con el MCP corriendo y la Finca Demo sembrada, `cd agente; node scripts/probar-ndvi.mjs`.
   Dibuja un potrero de prueba en Cañas, revisa los dibujos malos y los puestos, corre la tarea con fotos reales, consulta
   las herramientas y baja la foto de fondo. Se puede correr las veces que sea. No gasta IA.
