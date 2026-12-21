@@ -1,9 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { comoUsuario } from '../db/sesion.js';
+import { leerXmlHacienda, type Comprobante, type RespuestaHacienda } from '../documentos/hacienda.js';
 import { reconocerArchivo } from '../documentos/tipos-archivo.js';
+import { anotarRespuesta, facturaPorClave, notaDeXml, resumenDeXml, resumenXmlDocumento } from '../dominio/facturas.js';
 import {
   borrarDocumento, detalleDocumento, documentoVisible, enviarDocumento, guardarDocumento, listarDocumentos, miembrosParaEnviar,
-  TIPOS_SUBIDA, type Pestana,
+  MIME_XML, TIPOS_SUBIDA, type Pestana,
 } from '../dominio/documentos.js';
 import { ErrorAcceso, ErrorFinca } from '../errores.js';
 import { encabezado, ErrorPedido, identidadDePedido, leerJson, responder, type OpcionesApp } from './comun.js';
@@ -49,12 +51,16 @@ async function leerFormulario(req: IncomingMessage): Promise<FormData> {
 }
 
 function enviarBytes(res: ServerResponse, bytes: Uint8Array, mime: string, nombre: string): void {
+  // Un XML abierto en el navegador podría traer un <script> de XHTML que correría con la sesión de la app (la app y /api
+  // son el mismo sitio): se descarga siempre y, por si acaso, sin permiso para correr nada.
+  const esXml = mime === MIME_XML;
   res.writeHead(200, {
     'Content-Type': mime,
     'Content-Length': String(bytes.length),
-    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(nombre)}`,
+    'Content-Disposition': `${esXml ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(nombre)}`,
     'Cache-Control': 'private, max-age=300',
     'X-Content-Type-Options': 'nosniff',
+    ...(esXml ? { 'Content-Security-Policy': "sandbox; default-src 'none'" } : {}),
   });
   res.end(Buffer.from(bytes));
 }
@@ -80,7 +86,18 @@ export async function atenderDocumentos(ruta: string, req: IncomingMessage, res:
     const bytes = new Uint8Array(await archivo.arrayBuffer());
     if (bytes.length > MAXIMO_BYTES) throw new ErrorPedido(413, 'El archivo pasa de 20 MB.');
     const tipoArchivo = reconocerArchivo(bytes);
-    if (!tipoArchivo) throw new ErrorPedido(415, 'Solo se aceptan fotos (JPG, PNG, WebP) y PDF.');
+    if (!tipoArchivo) throw new ErrorPedido(415, 'Solo se aceptan fotos (JPG, PNG, WebP), PDF y facturas electrónicas de Hacienda (XML).');
+    // Un XML solo entra si es de Hacienda (factura, tiquete, nota o la respuesta de Hacienda): se lee aquí mismo.
+    let hacienda: Comprobante | RespuestaHacienda | null = null;
+    if (tipoArchivo.mime === MIME_XML) {
+      if (quien.rol === 'peon') throw new ErrorAcceso('Las facturas electrónicas las suben el dueño, el administrador o el contador.');
+      try {
+        hacienda = leerXmlHacienda(bytes);
+      } catch (e) {
+        if (e instanceof ErrorFinca) throw new ErrorPedido(415, e.message);
+        throw e;
+      }
+    }
     const mini = fd.get('miniatura');
     const miniatura = mini instanceof Blob ? new Uint8Array(await mini.arrayBuffer()) : undefined;
     if (miniatura && (miniatura.length > 512 * 1024 || reconocerArchivo(miniatura)?.mime !== 'image/jpeg')) {
@@ -88,17 +105,27 @@ export async function atenderDocumentos(ruta: string, req: IncomingMessage, res:
     }
     const pedido = String(fd.get('tipo') ?? '');
     const esImagen = tipoArchivo.mime.startsWith('image/');
-    const tipo = (TIPOS_SUBIDA as readonly string[]).includes(pedido) ? pedido : esImagen ? 'foto' : 'otro';
+    const tipo = hacienda ? (pedido.startsWith('factura_') ? pedido : 'factura_gasto') // un XML de Hacienda siempre es de plata
+      : (TIPOS_SUBIDA as readonly string[]).includes(pedido) ? pedido : esImagen ? 'foto' : 'otro';
     // La extensión la pone el servidor según el tipo detectado: un PDF llamado "factura.hta" no se abre como programa en la PC de nadie.
     const original = (archivo instanceof File && archivo.name ? archivo.name : 'documento').replace(/[\\/\r\n]/g, '_');
     const base = original.replace(/\.[^.]*$/, '').slice(0, 190) || 'documento';
     const nombre = `${base}.${tipoArchivo.extension}`;
-    const d = await comoUsuario(o.db, quien, (tx) => guardarDocumento(tx, almacen!, {
-      empresaId: quien.empresaId, origen: 'subido', tipo, nombre, bytes, mime: tipoArchivo.mime, miniatura, dinero: false,
-      conversacion: encabezado(req, 'x-conversacion') ?? null,
-      // Qué es la foto, por ejemplo la de una muerte anotada sin señal: se ve en el catálogo y se puede buscar.
-      nota: typeof fd.get('nota') === 'string' ? String(fd.get('nota')) : null,
-    }));
+    const d = await comoUsuario(o.db, quien, async (tx) => {
+      const guardado = await guardarDocumento(tx, almacen!, {
+        empresaId: quien.empresaId, origen: 'subido', tipo, nombre, bytes, mime: tipoArchivo.mime, miniatura, dinero: false,
+        conversacion: encabezado(req, 'x-conversacion') ?? null,
+        // Qué es la foto, por ejemplo la de una muerte anotada sin señal: se ve en el catálogo y se puede buscar.
+        // Un XML de Hacienda lleva su tipo, número y proveedor, para encontrarlo buscando.
+        nota: hacienda ? notaDeXml(hacienda) : typeof fd.get('nota') === 'string' ? String(fd.get('nota')) : null,
+      });
+      // La respuesta de Hacienda de una factura ya registrada queda guardada con ella (aceptada o rechazada).
+      if (hacienda?.clase === 'respuesta') await anotarRespuesta(tx, quien.empresaId, hacienda, guardado.id);
+      return {
+        ...guardado,
+        ...(hacienda ? { hacienda: resumenDeXml(hacienda, await facturaPorClave(tx, quien.empresaId, hacienda.clave)) } : {}),
+      };
+    });
     responder(res, 201, d);
     return true;
   }
@@ -122,7 +149,12 @@ export async function atenderDocumentos(ruta: string, req: IncomingMessage, res:
   const accion = conId[2];
 
   if (!accion && metodo === 'GET') {
-    const d = await comoUsuario(o.db, quien, (tx) => detalleDocumento(tx, quien, id));
+    const d = await comoUsuario(o.db, quien, async (tx) => {
+      const detalle = await detalleDocumento(tx, quien, id);
+      // Un XML de Hacienda se muestra por lo que dice (proveedor, líneas, total y si ya se registró), no como archivo.
+      if (!detalle || detalle.mime !== MIME_XML) return detalle;
+      return { ...detalle, hacienda: await resumenXmlDocumento(tx, almacen!, quien.empresaId, id) };
+    });
     if (!d) throw noExiste();
     responder(res, 200, d);
     return true;

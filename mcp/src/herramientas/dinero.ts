@@ -12,11 +12,11 @@ import { retirosDeEmpresa } from '../dominio/retiro.js';
 import { cargarLotes, ventasLiquidadas, type LoteCargado } from '../dominio/ventas.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
-import type { Tx } from '../tipos.js';
+import type { Identidad, Tx } from '../tipos.js';
 import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, normalizarArete, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
 import { colones, fecha, kg, tabla } from './formato.js';
 
-const CATEGORIAS = ['paca', 'alimento', 'empleado', 'veterinario', 'combustible', 'mantenimiento', 'otro'] as const;
+export const CATEGORIAS = ['paca', 'alimento', 'empleado', 'veterinario', 'combustible', 'mantenimiento', 'otro'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** El tipo como ya está escrito en los animales de la finca ("novillo" → "Novillo"); si no hay, como viene. */
@@ -61,6 +61,61 @@ function textoLiquidacion(l: LoteCargado): string {
   ].join('\n');
 }
 
+export interface DatosGasto {
+  fecha: string; categoria: string; monto: number; documentoId?: string; descripcion?: string;
+  asignacion: 'general' | 'zona' | 'animales'; zona?: string; aretes?: string[];
+}
+
+/**
+ * Anota un gasto (lo que hace registrar_gasto): revisa la zona o los aretes, vincula la factura y reparte el monto
+ * entre los animales. vincular: false cuando quien llama ya vinculó el documento (una factura electrónica con varias líneas).
+ */
+export async function anotarGasto(tx: Tx, identidad: Identidad, args: DatosGasto, opciones: { vincular?: boolean } = {}) {
+  const { empresaId } = identidad;
+  let animales: string[] = [];
+  let zonaId: string | null = null;
+  let destino = 'la finca';
+  if (args.asignacion === 'zona') {
+    if (!args.zona) throw new ErrorFinca('Diga a qué zona va el gasto.');
+    const zona = await buscarZona(tx, empresaId, args.zona);
+    zonaId = zona.id;
+    destino = zona.nombre;
+    animales = [...ubicacionActual(await cargarMovimientos(tx, empresaId), args.fecha)].filter(([, z]) => z === zona.id).map(([a]) => a);
+    if (!animales.length) throw new ErrorFinca(`No hay animales en ${zona.nombre} el ${fecha(args.fecha)}; regístrelo como general o por aretes.`);
+  } else if (args.asignacion === 'animales') {
+    if (!args.aretes?.length) throw new ErrorFinca('Diga los aretes a los que va el gasto.');
+    const problemas: string[] = [];
+    for (const arete of new Set(args.aretes.map((a) => a.trim()))) {
+      try {
+        const a = await buscarAnimalPorArete(tx, empresaId, arete);
+        if (a.estado !== 'en_finca') problemas.push(`${arete} no está en finca`);
+        else animales.push(a.id);
+      } catch (e) {
+        problemas.push((e as Error).message.replace(/\.$/, ''));
+      }
+    }
+    if (problemas.length) throw new ErrorFinca(`No se guardó el gasto: ${problemas.join('; ')}.`);
+    destino = `${animales.length} animales`;
+  }
+  if (args.documentoId && opciones.vincular !== false) await vincularDocumento(tx, empresaId, args.documentoId, 'factura_gasto');
+  const gastoId = (await tx.query<{ id: string }>(
+    `insert into gastos (empresa_id, fecha, categoria, descripcion, monto, asignacion, zona_id, documento_id) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+    [empresaId, args.fecha, args.categoria, args.descripcion ?? null, args.monto, args.asignacion, zonaId, args.documentoId ?? null])).rows[0].id;
+  const porAnimal = animales.length ? repartir(args.monto, animales.length) : 0;
+  if (animales.length) {
+    // El reparto lo escribe el sistema: el gasto (auditado, a nombre del usuario) es su origen.
+    await comoSistema(tx, identidad, () => tx.query(
+      `insert into costos_animal (empresa_id, animal_id, fecha, concepto, monto, gasto_id)
+       select $1, animal, $2, 'gasto', $3, $4 from unnest($5::uuid[]) as a(animal)`,
+      [empresaId, args.fecha, porAnimal, gastoId, animales]));
+  }
+  return {
+    texto: `Gasto de ${args.categoria} por ${colones(args.monto)} el ${fecha(args.fecha)} a ${destino}`
+      + (animales.length ? `: ${colones(porAnimal)} a cada uno de ${animales.length} animales.` : '.'),
+    datos: { gastoId, reparto: animales.length ? { animales: animales.length, porAnimal } : null },
+  };
+}
+
 export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): void {
   const { empresaId } = ctx.identidad;
 
@@ -78,50 +133,7 @@ export function registrarHerramientasDinero(server: McpServer, ctx: Contexto): v
       aretes: z.array(z.string().min(1)).optional().describe('Si la asignación es por animales'),
     },
     annotations: REGISTRO,
-  }, async (args: { fecha: string; categoria: string; monto: number; documentoId?: string; descripcion?: string; asignacion: 'general' | 'zona' | 'animales'; zona?: string; aretes?: string[] }, tx) => {
-    let animales: string[] = [];
-    let zonaId: string | null = null;
-    let destino = 'la finca';
-    if (args.asignacion === 'zona') {
-      if (!args.zona) throw new ErrorFinca('Diga a qué zona va el gasto.');
-      const zona = await buscarZona(tx, empresaId, args.zona);
-      zonaId = zona.id;
-      destino = zona.nombre;
-      animales = [...ubicacionActual(await cargarMovimientos(tx, empresaId), args.fecha)].filter(([, z]) => z === zona.id).map(([a]) => a);
-      if (!animales.length) throw new ErrorFinca(`No hay animales en ${zona.nombre} el ${fecha(args.fecha)}; regístrelo como general o por aretes.`);
-    } else if (args.asignacion === 'animales') {
-      if (!args.aretes?.length) throw new ErrorFinca('Diga los aretes a los que va el gasto.');
-      const problemas: string[] = [];
-      for (const arete of new Set(args.aretes.map((a) => a.trim()))) {
-        try {
-          const a = await buscarAnimalPorArete(tx, empresaId, arete);
-          if (a.estado !== 'en_finca') problemas.push(`${arete} no está en finca`);
-          else animales.push(a.id);
-        } catch (e) {
-          problemas.push((e as Error).message.replace(/\.$/, ''));
-        }
-      }
-      if (problemas.length) throw new ErrorFinca(`No se guardó el gasto: ${problemas.join('; ')}.`);
-      destino = `${animales.length} animales`;
-    }
-    if (args.documentoId) await vincularDocumento(tx, empresaId, args.documentoId, 'factura_gasto');
-    const gastoId = (await tx.query<{ id: string }>(
-      `insert into gastos (empresa_id, fecha, categoria, descripcion, monto, asignacion, zona_id, documento_id) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-      [empresaId, args.fecha, args.categoria, args.descripcion ?? null, args.monto, args.asignacion, zonaId, args.documentoId ?? null])).rows[0].id;
-    const porAnimal = animales.length ? repartir(args.monto, animales.length) : 0;
-    if (animales.length) {
-      // El reparto lo escribe el sistema: el gasto (auditado, a nombre del usuario) es su origen.
-      await comoSistema(tx, ctx.identidad, () => tx.query(
-        `insert into costos_animal (empresa_id, animal_id, fecha, concepto, monto, gasto_id)
-         select $1, animal, $2, 'gasto', $3, $4 from unnest($5::uuid[]) as a(animal)`,
-        [empresaId, args.fecha, porAnimal, gastoId, animales]));
-    }
-    return {
-      texto: `Gasto de ${args.categoria} por ${colones(args.monto)} el ${fecha(args.fecha)} a ${destino}`
-        + (animales.length ? `: ${colones(porAnimal)} a cada uno de ${animales.length} animales.` : '.'),
-      datos: { gastoId, reparto: animales.length ? { animales: animales.length, porAnimal } : null },
-    };
-  });
+  }, async (args: DatosGasto, tx) => anotarGasto(tx, ctx.identidad, args));
 
   agregar(server, ctx, 'fijar_precio_mercado', {
     description: 'Fija el ₡/kg de mercado para valorar el ganado: de un animal (arete), de un tipo (Toro, Novillo...) o de todos. '

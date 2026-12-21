@@ -194,7 +194,7 @@ describe('carpeta del mes', () => {
       expect(pdf.startsWith('%PDF-')).toBe(true);
       expect(pdf).toMatch(/\/Subtype \/Image/);
       const vacio = await c.callTool({ name: 'generar_documento', arguments: { tipo: 'pdf_carpeta_mes', mes: '2026-08' } });
-      expect((vacio.content as { text: string }[])[0].text).toMatch(/No hay compras ni ventas anotadas en agosto 2026/);
+      expect((vacio.content as { text: string }[])[0].text).toMatch(/No hay compras, ventas ni facturas electrónicas anotadas en agosto 2026/);
     } finally {
       await c.close();
     }

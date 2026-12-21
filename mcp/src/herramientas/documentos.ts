@@ -30,7 +30,7 @@ export function registrarHerramientasDocumentos(server: McpServer, ctx: Contexto
   agregar(server, ctx, 'generar_documento', {
     description: 'Genera un documento y lo deja en el catálogo (Generados): las exportaciones a Excel de la app vieja (ingreso, gastos, ventas, '
       + 'salidas, defunciones o todo) o un PDF (compra por número de factura, estado de la finca, inventario). Los Excel y el PDF de compra '
-      + 'tienen montos: solo para quien ve plata. pdf_carpeta_mes (con mes AAAA-MM): las compras de ganado y ventas del mes con sus facturas, '
+      + 'tienen montos: solo para quien ve plata. pdf_carpeta_mes (con mes AAAA-MM): las compras de ganado y ventas del mes con sus facturas, y las facturas electrónicas (XML) del mes, '
       + 'para mandarle al contador o imprimir (dos juegos: contador y archivo de la finca); solo quien ve plata. pdf_planilla y excel_planilla (con el id de la planilla) y pdf_liquidacion (con el id de la '
       + 'liquidación guardada): solo para quien ve planilla.',
     inputSchema: {
@@ -56,7 +56,7 @@ export function registrarHerramientasDocumentos(server: McpServer, ctx: Contexto
     if (args.tipo === 'pdf_carpeta_mes') {
       const mes = args.mes ?? ctx.hoy().slice(0, 7);
       const c = await pdfCarpetaMes(tx, ctx.almacen, empresaId, mes);
-      if (c.vacia) return { texto: `No hay compras ni ventas anotadas en ${nombreMes(mes)}.`, datos: { documentoId: null } };
+      if (c.vacia) return { texto: `No hay compras, ventas ni facturas electrónicas anotadas en ${nombreMes(mes)}.`, datos: { documentoId: null } };
       archivo = { nombre: c.nombre, bytes: c.bytes, mime: MIME_PDF, dinero: true };
       aparte = c.aparte;
     } else if (args.tipo === 'pdf_planilla' || args.tipo === 'excel_planilla') {
@@ -90,7 +90,7 @@ export function registrarHerramientasDocumentos(server: McpServer, ctx: Contexto
       conversacion: ctx.identidad.conversacion ?? null,
     });
     const extra = aparte.length
-      ? `\n\nEstas facturas llegaron en PDF y van aparte (ábralas desde el catálogo para imprimirlas o reenviarlas): ${aparte.map((x) => `${x.nombre} (documentoId ${x.id})`).join('; ')}.`
+      ? `\n\nEstas facturas llegaron en PDF o XML y van aparte (ábralas desde el catálogo para imprimirlas o reenviarlas; los XML son los que pide Hacienda): ${aparte.map((x) => `${x.nombre} (documentoId ${x.id})`).join('; ')}.`
       : '';
     return { texto: `Listo: ${d.nombre}. Está en Generados.${extra}`, datos: { documentoId: d.id, nombre: d.nombre, mime: d.mime, aparte } };
   });

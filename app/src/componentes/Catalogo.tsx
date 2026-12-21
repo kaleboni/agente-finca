@@ -46,7 +46,7 @@ function Miniatura({ empresaId, d, onAbrir }: { empresaId: string; d: DocumentoR
 
 /** El catálogo 📁: lo que la persona subió o generó, lo que le mandaron y lo vinculado que su puesto puede ver. */
 export function Catalogo({ empresaId, abrirId, onCerrar, onUsarEnChat, puedeIrA, onIrA }: {
-  empresaId: string; abrirId?: string; onCerrar(): void; onUsarEnChat(d: { id: string; nombre: string }): void;
+  empresaId: string; abrirId?: string; onCerrar(): void; onUsarEnChat(d: { id: string; nombre: string; xml?: boolean }): void;
   puedeIrA?: (conversacion: string) => boolean; onIrA?: (conversacion: string) => void;
 }) {
   const [pestana, setPestana] = useState<Pestana>('documentos');
@@ -125,7 +125,7 @@ export function Catalogo({ empresaId, abrirId, onCerrar, onUsarEnChat, puedeIrA,
           {docs?.map((d) => (
             <li key={d.id}>
               <button type="button" className="fila-doc" onClick={() => setAbierto(d)}>
-                <span className="icono-doc" aria-hidden="true">{d.mime.startsWith('image/') ? '🖼' : d.mime === 'application/pdf' ? '📄' : '📊'}</span>
+                <span className="icono-doc" aria-hidden="true">{d.mime.startsWith('image/') ? '🖼' : d.mime === 'application/pdf' ? '📄' : d.mime === 'application/xml' ? '🧾' : '📊'}</span>
                 <span className="nombre-doc">{d.nombre}</span>
                 <span className="suave meta-doc">{TIPOS[d.tipo] ?? d.tipo} · {fechaCorta(d.creadoEn)} · {tamano(d.tamano)}{d.recibido ? ' · recibido' : ''}</span>
               </button>

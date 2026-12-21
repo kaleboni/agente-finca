@@ -10,7 +10,8 @@ const ETIQUETAS: Record<string, string> = {
   pesoKg: 'peso (kg)', precioKg: 'precio por kg', fleteCrc: 'flete (₡)', montoCrc: 'monto (₡)', costoCrc: 'costo (₡)',
   zonaId: 'zona', zonaDestino: 'zona de destino', insumoId: 'insumo', animalId: 'animal', cd: 'condición (CD)', iv: 'ivermectina (IV)',
   retiroDias: 'retiro carne (días)', motivoRetiro: 'vender en retiro: motivo', documentoId: 'factura o foto',
-  avisoDias: 'avisar con (días de anticipación)',
+  avisoDias: 'avisar con (días de anticipación)', respuestaId: 'respuesta de Hacienda', linea: 'línea', descripcion: 'descripción',
+  categoria: 'categoría', asignacion: 'asignación',
 };
 
 /** `pesoKg` → "peso (kg)"; `numeroFactura` → "numero factura". */
@@ -24,7 +25,7 @@ export function etiqueta(clave: string): string {
 function valor(v: unknown, clave?: string): string {
   if (v === null || v === undefined || v === '') return '—';
   // El documento va por su código, que no le dice nada a nadie: basta con saber que queda adjunto (el servidor revisa que sea de la finca).
-  if (clave === 'documentoId' && typeof v === 'string') return 'queda adjunta';
+  if ((clave === 'documentoId' || clave === 'respuestaId') && typeof v === 'string') return 'queda adjunta';
   if (typeof v === 'boolean') return v ? 'sí' : 'no';
   if (typeof v === 'number' || typeof v === 'string') return String(v);
   if (Array.isArray(v)) return v.map((x) => valor(x, clave)).join(', ');

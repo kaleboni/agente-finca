@@ -1,13 +1,49 @@
 import { useEffect, useState } from 'react';
-import { bajarArchivo, borrarDocumento, detalleDocumento, enviarDocumento, miembros, type DetalleDocumento, type DocumentoResumen } from '../documentos/api.js';
+import { bajarArchivo, borrarDocumento, detalleDocumento, enviarDocumento, miembros, type DetalleDocumento, type DocumentoResumen, type ResumenHacienda } from '../documentos/api.js';
 import { tokenVigente } from '../sesion.js';
 import { PUESTO } from './ElegirFinca.js';
+
+const colones = new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const dinero = (monto: number, moneda: string | null) => (!moneda || moneda === 'CRC' ? colones.format(monto)
+  : new Intl.NumberFormat('es-CR', { style: 'currency', currency: moneda, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(monto));
+const diaCorto = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/** Lo que dice la factura electrónica: quién, cuándo, las líneas, el total, lo que respondió Hacienda y si ya se registró. */
+function FacturaHacienda({ h }: { h: ResumenHacienda }) {
+  return (
+    <div className="factura-xml">
+      <p><strong>{h.tipo}</strong> {h.consecutivo}{h.emisor ? <> · {h.emisor}</> : null}{h.fecha ? <> · {diaCorto(h.fecha)}</> : null}</p>
+      {h.lineas.length > 0 && (
+        <div className="tabla-scroll">
+          <table>
+            <thead><tr><th>Descripción</th><th>Total</th></tr></thead>
+            <tbody>
+              {/* Dos columnas: en el teléfono se lee entera sin correr la tabla. */}
+              {h.lineas.map((l) => (
+                <tr key={l.numero}><td>{l.descripcion}<span className="suave cantidad-linea">{l.cantidad} {l.unidad}</span></td><td>{dinero(l.total, h.moneda)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {h.total !== null && (
+        <p>Total: <strong>{dinero(h.total, h.moneda)}</strong>{h.moneda && h.moneda !== 'CRC' && h.totalCrc !== null ? <> ({colones.format(h.totalCrc)})</> : null}</p>
+      )}
+      {h.estadoHacienda && (
+        <p className={h.estadoHacienda === 'rechazado' ? 'error' : 'nota'}>
+          {h.estadoHacienda === 'aceptado' ? 'Aceptada por Hacienda.' : 'Rechazada por Hacienda.'}{h.detalleHacienda ? ` ${h.detalleHacienda}` : ''}
+        </p>
+      )}
+      <p className="suave">{h.registrada ? `Registrada el ${h.registrada.el} (${h.registrada.como}).` : h.clase === 'comprobante' ? 'Todavía no está registrada: pídale al agente que la registre.' : 'La factura de esta respuesta todavía no está registrada.'}</p>
+    </div>
+  );
+}
 
 const TIPOS_PEQ: Record<string, string> = { compras: 'Compra', gastos: 'Gasto', insumo_compras: 'Compra de insumo', ventas_lotes: 'Venta' };
 
 /** Ver un documento y lo que se puede hacer con él: bajar, compartir, mandar a alguien, usarlo en el chat, ir a la conversación, borrar. */
 export function VisorDocumento({ empresaId, documento, onVolver, onBorrado, onUsarEnChat, puedeIrA, onIrA }: {
-  empresaId: string; documento: DocumentoResumen; onVolver(): void; onBorrado(): void; onUsarEnChat(d: { id: string; nombre: string }): void;
+  empresaId: string; documento: DocumentoResumen; onVolver(): void; onBorrado(): void; onUsarEnChat(d: { id: string; nombre: string; xml?: boolean }): void;
   puedeIrA?: (c: string) => boolean; onIrA?: (c: string) => void;
 }) {
   const [detalle, setDetalle] = useState<DetalleDocumento | null>(null);
@@ -87,6 +123,7 @@ export function VisorDocumento({ empresaId, documento, onVolver, onBorrado, onUs
 
   const esImagen = documento.mime.startsWith('image/');
   const esPdf = documento.mime === 'application/pdf';
+  const esXml = documento.mime === 'application/xml';
 
   return (
     <section className="catalogo visor" aria-label={documento.nombre}>
@@ -98,7 +135,8 @@ export function VisorDocumento({ empresaId, documento, onVolver, onBorrado, onUs
         {!archivo && !error && <p className="suave">Abriendo…</p>}
         {archivo && esImagen && <img src={archivo.url} alt={documento.nombre} />}
         {archivo && esPdf && <iframe src={archivo.url} title={documento.nombre} />}
-        {archivo && !esImagen && !esPdf && <p className="suave">Este archivo se abre al descargarlo.</p>}
+        {esXml && detalle?.hacienda && <FacturaHacienda h={detalle.hacienda} />}
+        {archivo && !esImagen && !esPdf && !(esXml && detalle?.hacienda) && <p className="suave">Este archivo se abre al descargarlo.</p>}
       </div>
       {detalle?.vinculos.length ? (
         <div className="vinculos">
@@ -112,7 +150,7 @@ export function VisorDocumento({ empresaId, documento, onVolver, onBorrado, onUs
         <button type="button" className="boton" onClick={descargar} disabled={!archivo}>Descargar</button>
         <button type="button" className="boton secundario" onClick={() => void compartir()} disabled={!archivo}>Compartir</button>
         <button type="button" className="boton secundario" onClick={() => void abrirLista()}>Mandar a…</button>
-        <button type="button" className="boton secundario" onClick={() => onUsarEnChat({ id: documento.id, nombre: documento.nombre })}>Usar en el chat</button>
+        <button type="button" className="boton secundario" onClick={() => onUsarEnChat({ id: documento.id, nombre: documento.nombre, ...(esXml ? { xml: true } : {}) })}>Usar en el chat</button>
         {documento.conversacion && onIrA && puedeIrA?.(documento.conversacion) && (
           <button type="button" className="boton secundario" onClick={() => onIrA(documento.conversacion!)}>Ir a la conversación</button>
         )}

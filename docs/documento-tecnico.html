@@ -84,15 +84,15 @@
 <div class="portada">
   <h1>El agente de la finca</h1>
   <p class="bajada">Qué hace y cómo está construido, explicado para quien construye agentes</p>
-  <p class="lead">Un asistente por chat para fincas ganaderas de engorde en Costa Rica. El dueño, el administrador, el contador y los peones le cuentan lo que pasó en la finca, escrito, dictado por voz o con la foto de una factura, y el agente lo deja registrado. Cada quien ve solo lo de su puesto, y nada se guarda sin que la persona lo confirme en una tarjeta.</p>
+  <p class="lead">Un asistente por chat para fincas ganaderas de engorde en Costa Rica. El dueño, el administrador, el contador y los peones le cuentan lo que pasó en la finca, escrito, dictado por voz, con la foto de una factura o con su XML de Hacienda, y el agente lo deja registrado. Cada quien ve solo lo de su puesto, y nada se guarda sin que la persona lo confirme en una tarjeta.</p>
   <dl class="datos">
     <dt>Modelo</dt><dd>Claude Sonnet 5.5 con razonamiento adaptativo; pasa a Haiku 5.5 si la finca llega a su tope mensual de IA</dd>
     <dt>Marco del agente</dt><dd>eve 1.4 (Vercel) sobre el AI SDK 7, en TypeScript</dd>
-    <dt>Herramientas</dt><dd>71, en un servidor MCP propio: 32 de lectura y 39 que escriben (2 de ellas borran)</dd>
+    <dt>Herramientas</dt><dd>73, en un servidor MCP propio: 33 de lectura y 40 que escriben (2 de ellas borran)</dd>
     <dt>Conocimiento</dt><dd>Un prompt base, 13 guías que se cargan según el tema y el perfil de la finca</dd>
-    <dt>Datos</dt><dd>Postgres en Supabase: 44 tablas con seguridad por fila y auditoría de cada cambio</dd>
+    <dt>Datos</dt><dd>Postgres en Supabase: 48 tablas con seguridad por fila y auditoría de cada cambio</dd>
     <dt>Interfaz</dt><dd>App web instalable en el teléfono (React 19 + Vite), con modo sin señal para pesar y anotar en el campo</dd>
-    <dt>Pruebas</dt><dd>734 automáticas (MCP 524, agente 59, app 151) más scripts de conversación de punta a punta</dd>
+    <dt>Pruebas</dt><dd>797 automáticas (MCP 580, agente 61, app 156) más scripts de conversación de punta a punta</dd>
   </dl>
   <div class="pie">
     <svg viewBox="0 0 700 120" width="100%" aria-hidden="true">
@@ -134,6 +134,7 @@
     </ul>
     <ul>
       <li><strong>Mandar fotos y PDF:</strong> lee facturas, libretas y guías, arma la tabla y deja el archivo vinculado al registro.</li>
+      <li><strong>Facturas electrónicas (XML de Hacienda):</strong> las lee con los datos exactos, las registra en una sola tarjeta (bodega, gasto u omitir), recuerda cómo se clasificó cada producto del proveedor, aplica notas de crédito y débito y no deja registrar la misma factura dos veces.</li>
       <li><strong>Generar documentos:</strong> los Excel de la app vieja y PDF de compras, inventario, estado de la finca y la carpeta del contador.</li>
       <li><strong>Recibir avisos</strong> sin pedirlos: cada mañana a las 6 y un resumen los lunes, que al dueño le dice quién anotó qué en la semana.</li>
       <li><strong>Pronósticos:</strong> cuándo llega cada animal al peso de venta (con la recta de sus últimas pesas) y cuándo se acaba cada insumo, sin IA.</li>
@@ -182,13 +183,13 @@
       <text x="482" y="108" font-size="10.5" fill="#5D6B61">Vercel, proyecto finca-mcp</text>
       <rect x="484" y="120" width="194" height="132" rx="8" fill="#fff" stroke="#17301F" stroke-width="1.4"/>
       <text x="496" y="142" font-size="12.5" font-weight="600" fill="#17301F">Servidor MCP de la finca</text>
-      <g font-size="10.5" fill="#1D231F"><text x="496" y="162">71 herramientas por puesto</text><text x="496" y="179">cálculos en código</text><text x="496" y="196">PDF (pdfkit) y Excel</text><text x="496" y="213">rutas HTTP para la app</text><text x="496" y="230">y rutas de servicio</text></g>
+      <g font-size="10.5" fill="#1D231F"><text x="496" y="162">73 herramientas por puesto</text><text x="496" y="179">cálculos en código</text><text x="496" y="196">PDF (pdfkit) y Excel</text><text x="496" y="213">rutas HTTP para la app</text><text x="496" y="230">y rutas de servicio</text></g>
       <!-- Supabase -->
       <rect x="470" y="312" width="222" height="132" rx="10" fill="none" stroke="#8FA393" stroke-dasharray="5 4"/>
       <text x="482" y="330" font-size="10.5" fill="#5D6B61">Supabase</text>
       <rect x="484" y="340" width="94" height="94" rx="8" fill="#EEF2EC" stroke="#3F6B3A" stroke-width="1.4"/>
       <text x="496" y="360" font-size="12" font-weight="600" fill="#17301F">Postgres</text>
-      <g font-size="10.2" fill="#1D231F"><text x="496" y="379">44 tablas</text><text x="496" y="395">RLS por fila</text><text x="496" y="411">auditoría</text></g>
+      <g font-size="10.2" fill="#1D231F"><text x="496" y="379">48 tablas</text><text x="496" y="395">RLS por fila</text><text x="496" y="411">auditoría</text></g>
       <rect x="588" y="340" width="90" height="94" rx="8" fill="#EEF2EC" stroke="#3F6B3A" stroke-width="1.4"/>
       <text x="600" y="360" font-size="12" font-weight="600" fill="#17301F">Storage</text>
       <g font-size="10.2" fill="#1D231F"><text x="600" y="379">facturas</text><text x="600" y="395">fotos</text><text x="600" y="411">generados</text></g>
@@ -316,8 +317,8 @@
       <tr><td class="id">estabulado</td><td>Receta del mixer, existencias y costo por cabeza por día.</td></tr>
       <tr><td class="id">ventas</td><td>Vender un lote en subasta, precio mínimo, documentos y liquidación.</td></tr>
       <tr><td class="id">identificar-animal</td><td>Encontrar un animal por cómo lo describen («el toretillo gris de Limonal»).</td></tr>
-      <tr><td class="id">documentos</td><td>Leer facturas y fotos, vincularlas al registro, generar Excel y PDF.</td></tr>
-      <tr><td class="id">contador</td><td>La carpeta del mes con compras, ventas y sus facturas.</td></tr>
+      <tr><td class="id">documentos</td><td>Leer facturas (foto, PDF o XML de Hacienda) y fotos, registrarlas, notas de crédito, generar Excel y PDF.</td></tr>
+      <tr><td class="id">contador</td><td>La carpeta del mes con compras, ventas, facturas electrónicas y sus PDF y XML.</td></tr>
       <tr><td class="id">planilla, liquidacion</td><td>Planilla con tasas de la CCSS e INS vigentes; liquidaciones estimadas del Código de Trabajo.</td></tr>
       <tr><td class="id">costa-rica</td><td>Épocas por región, El Niño, SENASA y trazabilidad.</td></tr>
     </tbody>
@@ -398,6 +399,14 @@ server.registerTool(nombre, def, <span class="k">async</span> (args) =&gt; {
   </ol>
   <h3>Por qué una sandbox propia</h3>
   <p>eve guarda los adjuntos en una sandbox para reenviárselos al modelo en cada llamada. En Vercel cada paso puede correr en otra máquina y el disco no dura, y la sandbox de archivos por defecto no existía en producción: los adjuntos le llegaban al modelo como «could not be stored». Prender una sandbox de Vercel por conversación solo para guardar archivos era caro. La solución fue un <strong>proveedor de sandbox mínimo</strong> que no ejecuta nada: cada archivo es un objeto del almacén de la finca (vía el MCP), en una carpeta con el hash del id de la conversación.</p>
+  <h3>Facturas electrónicas (XML de Hacienda)</h3>
+  <p>El XML trae los datos exactos que se le mandaron a Hacienda, así que <strong>el modelo no lo ve</strong>: la app lo sube al catálogo y al agente le llega solo una línea con el <code>documentoId</code>. El MCP lo lee con un lector propio sin dependencias, que rechaza <code>DOCTYPE</code> y entidades (bombas de entidades, lectura de archivos del servidor). Entiende factura, tiquete, nota de crédito y de débito y la respuesta de Hacienda, en las versiones 4.4 y 4.3, y revisa que la clave de 50 dígitos cuadre con el consecutivo, el tipo de comprobante y la cédula del emisor: un XML alterado no entra.</p>
+  <ul>
+    <li><code>leer_factura_electronica</code> devuelve las líneas con CABYS, cantidad, unidad, impuesto y total, y con lo que se hizo la vez pasada con ese producto del proveedor (tabla <code>clasificacion_proveedor</code>).</li>
+    <li><code>registrar_factura_electronica</code> registra la factura entera en <strong>una tarjeta</strong>, todo o nada, reutilizando las mismas funciones de <code>registrar_gasto</code> y <code>registrar_entrada_insumo</code>. Cada línea de la tarjeta trae su descripción y su monto en colones, y el servidor revisa que cuadren con el XML: lo que la persona confirma es lo que se guarda. Montos con IVA; dólares al tipo de cambio de la factura.</li>
+    <li>Una factura por clave y por finca (<code>facturas_electronicas</code>, clave única); <code>facturas_lineas</code> dice a qué registro fue cada línea. Las notas de crédito y débito ajustan esos registros (gasto y su reparto, costo de bodega o compra de ganado). Si se borra todo lo que salió de una factura, queda libre para registrarla de nuevo.</li>
+    <li>El XML siempre se descarga como archivo y con <code>Content-Security-Policy: sandbox</code>: la app y el MCP comparten dominio, y un XML puede traer un script que el navegador correría si lo abriera en línea.</li>
+  </ul>
   <h3>Lo que el agente genera</h3>
   <p><code>generar_documento</code> produce los Excel de la app vieja (ingreso, gastos, ventas, salidas, defunciones) y PDF con pdfkit: compra con su número de factura, inventario sin montos (sirve para el peón), estado de la finca y la carpeta del mes para el contador. Quedan en el catálogo, donde se pueden abrir, compartir por WhatsApp o mandar a otro miembro.</p>
 </section>
@@ -447,9 +456,9 @@ server.registerTool(nombre, def, <span class="k">async</span> (args) =&gt; {
   <table>
     <thead><tr><th style="width:22mm">Parte</th><th style="width:20mm">Pruebas</th><th>Cómo</th></tr></thead>
     <tbody>
-      <tr><td><strong>MCP</strong></td><td>524</td><td>Vitest contra Postgres embebido (PGlite) con las mismas migraciones que Supabase: permisos por puesto, RLS, cálculos, cada herramienta y las rutas.</td></tr>
-      <tr><td><strong>Agente</strong></td><td>59</td><td>Instrucciones (que no traigan nada que cambie con el día), autenticación, dueño de sesión, consumo, adjuntos y opciones del modelo. No llama a Claude.</td></tr>
-      <tr><td><strong>App</strong></td><td>151</td><td>Testing Library sobre jsdom: chat, recuperación de sesiones muertas, tarjetas, compositor, manga, anotar en el campo, la cola (varios tipos, orden, reintentos, fotos) y los rechazados.</td></tr>
+      <tr><td><strong>MCP</strong></td><td>580</td><td>Vitest contra Postgres embebido (PGlite) con las mismas migraciones que Supabase: permisos por puesto, RLS, cálculos, cada herramienta y las rutas. Las facturas electrónicas se prueban con XML de cada tipo armados con la regla de la clave de Hacienda y datos inventados: dólares, duplicados, notas, alterados y maliciosos.</td></tr>
+      <tr><td><strong>Agente</strong></td><td>61</td><td>Instrucciones (que no traigan nada que cambie con el día), autenticación, dueño de sesión, consumo, adjuntos y opciones del modelo. No llama a Claude.</td></tr>
+      <tr><td><strong>App</strong></td><td>156</td><td>Testing Library sobre jsdom: chat, recuperación de sesiones muertas, tarjetas, compositor (incluido el XML), catálogo y visor de facturas electrónicas, manga, anotar en el campo, la cola (varios tipos, orden, reintentos, fotos) y los rechazados.</td></tr>
     </tbody>
   </table>
   <ul>

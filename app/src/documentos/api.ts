@@ -59,8 +59,26 @@ export function aDataUrl(b: Blob): Promise<string> {
   });
 }
 
+/** Lo que dice una factura electrónica (XML de Hacienda), armado por el MCP: el visor lo muestra en vez del archivo. */
+export interface ResumenHacienda {
+  clase: 'comprobante' | 'respuesta';
+  tipo: string;
+  consecutivo: string;
+  fecha: string | null;
+  emisor: string | null;
+  moneda: string | null;
+  total: number | null;
+  totalCrc: number | null;
+  lineas: { numero: number; descripcion: string; cantidad: number; unidad: string; total: number }[];
+  estadoHacienda: 'aceptado' | 'rechazado' | null;
+  detalleHacienda: string | null;
+  registrada: { el: string; como: string } | null;
+}
+
 export interface DetalleDocumento extends DocumentoResumen {
   nota: string | null;
+  /** Solo en los XML de Hacienda (null si el archivo ya no se puede leer). */
+  hacienda?: ResumenHacienda | null;
   vinculos: { tabla: string; id: string; texto: string }[];
   envios: { para: string; email: string; creadoEn: string }[];
 }

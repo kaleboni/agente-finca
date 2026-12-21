@@ -30,3 +30,15 @@ describe('documento demasiado grande para el modelo', () => {
     expect(l).toBe(`Documento guardado en la finca: escaneo.pdf (documentoId ${ID}). Es muy grande para leerlo aquí: pídale a la persona los datos que necesite.`);
   });
 });
+
+describe('factura electrónica (XML de Hacienda)', () => {
+  it('le dice al agente que la lea con su herramienta, no como foto', () => {
+    const [l] = contextoDeAdjuntos({ documentos: [{ id: ID, nombre: 'FE-123.xml', xml: true }] });
+    expect(l).toBe(`Factura electrónica (XML de Hacienda) guardada en la finca: FE-123.xml (documentoId ${ID}). Léala con leer_factura_electronica y siga la guía de documentos.`);
+  });
+
+  it('la marca tiene que ser true, no un texto', () => {
+    const [l] = contextoDeAdjuntos({ documentos: [{ id: ID, nombre: 'f.xml', xml: 'sí' }] });
+    expect(l).toMatch(/^Documento adjunto guardado/);
+  });
+});

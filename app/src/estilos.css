@@ -591,6 +591,15 @@ td { font-variant-numeric: tabular-nums; }
 .vista { background: var(--papel); border: 1px solid var(--linea); border-radius: 16px; min-height: 12rem; display: grid; place-items: center; overflow: hidden; }
 .vista img { max-width: 100%; max-height: 70vh; object-fit: contain; }
 .vista iframe { width: 100%; height: 70vh; border: 0; }
+/* La factura electrónica se lee como factura: arriba quién y cuándo, las líneas y el total. */
+.vista .factura-xml { width: 100%; align-self: start; padding: 0.9rem 1rem; display: grid; gap: 0.5rem; }
+.vista .factura-xml p { margin: 0; }
+.vista .factura-xml td:last-child, .vista .factura-xml th:last-child { text-align: right; white-space: nowrap; }
+/* En el teléfono la descripción se parte en renglones (con la cantidad abajo) y el total queda a la derecha. */
+.vista .factura-xml td:first-child { white-space: normal; width: 100%; }
+.vista .factura-xml .cantidad-linea { display: block; font-size: 0.85rem; }
+.vista .factura-xml th, .vista .factura-xml td { padding: 0.45rem 0.5rem; }
+.vista .factura-xml table { font-size: 0.9rem; }
 .vinculos ul { margin: 0.2rem 0 0; padding-left: 1.2rem; }
 .acciones-visor { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .acciones-visor .boton { margin: 0; flex: 1 1 9rem; }

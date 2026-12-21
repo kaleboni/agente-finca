@@ -44,7 +44,7 @@ Los avisos aparecen en la campana de la app. No gastan IA.
 
 ## Documentos
 
-- **Adjuntar:** en el chat, 📎 → Cámara o Foto o PDF. Las fotos se reducen en el teléfono antes de subir (1600 px) y el
+- **Adjuntar:** en el chat, 📎 → Cámara o Foto, PDF o XML. Las fotos se reducen en el teléfono antes de subir (1600 px) y el
   agente las ve: lee la factura, arma la tabla, marca lo dudoso y, al confirmar, la deja vinculada al registro.
 - **Catálogo (📁):** Documentos, Fotos, Generados y Recibidos. Cada quien ve lo que subió o generó, lo que le mandaron y
   lo vinculado a registros que su puesto puede ver (el peón nunca ve facturas ni montos). Desde el visor: descargar,
@@ -52,6 +52,50 @@ Los avisos aparecen en la campana de la app. No gastan IA.
 - **Generar:** pídale al agente «el Excel de ventas» (o ingreso, gastos, salidas, defunciones, todo) o «el PDF de la
   compra F-100», «el estado de la finca», «el inventario». Quedan en Generados.
 - **Dónde se guardan:** en desarrollo, en `.datos-dev/archivos`; en producción, en Supabase Storage (vea `mcp/LEAME.md`).
+
+## Facturas electrónicas (XML de Hacienda)
+
+El XML de una factura electrónica trae los datos exactos que se le mandaron a Hacienda: no hay que leer una foto ni
+transcribir nada.
+
+- **Subir:** por el 📎 del chat (o `POST /api/documentos`). El MCP reconoce el XML por sus bytes y lo lee antes de
+  guardarlo: factura, tiquete, nota de crédito y nota de débito, **versiones 4.4 y 4.3**, y la respuesta de Hacienda
+  (`MensajeHacienda`). Revisa que la clave (50 dígitos) cuadre con el consecutivo, el tipo y la cédula del emisor: un XML
+  alterado no entra. Rechaza los XML con `DOCTYPE` o entidades (bombas de entidades, lectura de archivos del servidor) y
+  los que no son de Hacienda. Lo suben el dueño, el administrador y el contador; el peón no.
+- **El modelo no ve el XML.** La app lo sube y le manda al agente solo una línea con el documentoId; el agente lo lee
+  con `leer_factura_electronica` (LECTURA): emisor, cédula, fecha, líneas con CABYS, cantidad, unidad, precio, descuento e
+  impuesto, totales, moneda y tipo de cambio. Avisa si esa factura ya se registró o si hay una entrada anotada a mano con
+  el mismo número.
+- **Una tarjeta por factura:** `registrar_factura_electronica` (REGISTRO, dueño y administrador) registra todas las líneas
+  juntas, o nada: cada una va a **insumo** (entrada de bodega con su costo por unidad), **gasto** (con su categoría y
+  reparto general, por zona o por animales) u **omitir**. La tarjeta trae la descripción y el monto de cada línea, y el
+  servidor revisa que cuadren con el XML (±₡1). Los montos van **con IVA incluido**; una factura en dólares se pasa a
+  colones con el tipo de cambio de la misma factura.
+- **Una vez por clave:** la misma factura reenviada por WhatsApp o subida de nuevo no se registra dos veces (clave única
+  por finca). `registrar_gasto` y `registrar_entrada_insumo` no aceptan un XML: así no hay dos caminos.
+- **Lo aprendido:** cada línea guarda proveedor + CABYS → insumo o categoría (`clasificacion_proveedor`). La próxima
+  factura del mismo proveedor llega con la columna «La vez pasada» llena; si es otro proveedor con el mismo CABYS, lo dice.
+- **Notas de crédito y débito:** se registran sin líneas. Se busca la factura original por la clave de referencia y se
+  resta (o suma) en el gasto (y en su reparto por animal), en el costo de la entrada de bodega o en la compra de ganado
+  (repartido entre los animales). Si una nota anula un gasto entero, el gasto se borra. Si la original no está
+  registrada, lo dice y no guarda nada.
+- **Compras de ganado:** la factura de la subasta se registra con `registrar_compra` y el documentoId del XML; el número
+  de factura sale del consecutivo y avisa si el total del XML no cuadra con los animales.
+- **Respuesta de Hacienda:** si se sube después de registrar la factura, queda guardada con ella (aceptada o rechazada, con
+  el detalle). Si viene antes, se pasa como `respuestaId` al registrar; una factura rechazada no se registra.
+- **Borrar:** si con `eliminar_registro` se borra todo lo que salió de una factura, la factura queda libre para
+  registrarla otra vez.
+- **Catálogo:** el XML se ve con 🧾 y el visor muestra la factura (líneas, total, estado de Hacienda, si ya se registró),
+  no el XML crudo. El archivo siempre se **descarga** (`Content-Disposition: attachment`) y con
+  `Content-Security-Policy: sandbox`: un XML con un script no puede correr en el dominio de la app.
+- **Carpeta del contador:** `pdf_carpeta_mes` trae una sección con las facturas electrónicas del mes y lista sus XML (y la
+  respuesta de Hacienda) para bajarlos aparte, junto a los PDF.
+- **Tablas:** `facturas_electronicas` (una por clave), `facturas_lineas` (a qué registro fue cada línea) y
+  `clasificacion_proveedor`; las tres con RLS (las ve quien ve plata, las escribe quien administra) y auditoría.
+- **Prueba de punta a punta:** con el MCP corriendo, `cd agente; node scripts/probar-facturas-xml.mjs`. Sube XML buenos,
+  malos y alterados, registra una factura, prueba el duplicado, la respuesta de Hacienda, la segunda factura ya
+  clasificada, una nota de crédito y una factura en dólares, y revisa los puestos. No gasta IA.
 
 ## Tiempo de retiro
 
