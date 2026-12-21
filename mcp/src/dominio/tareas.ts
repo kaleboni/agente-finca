@@ -1,5 +1,6 @@
 import { textoActividadSemanal } from '../calculos/actividad.js';
 import { redondear2 } from '../calculos/numeros.js';
+import { paresDeLaFinca, tendencias, textoPreciosResumen, type PrecioSubasta } from '../calculos/precios-subasta.js';
 import { sumarDias } from '../calculos/retiro.js';
 import {
   agruparPorAnimal, claveRecordatorio, destinatarios, recordatoriosPlanilla, pesasPendientes, semanaIso, textoPesa, textoResumenSemanal, type TipoRecordatorio, type ZonaParaPesa,
@@ -9,6 +10,9 @@ import { actividadDeEmpresa } from './actividad.js';
 import { avisosDeEmpresa, gananciaDe } from './avisos.js';
 import { cargarAnimales } from './cargar.js';
 import { aplicarRecetasPendientes } from './estabulado.js';
+import { cargarPreciosSubasta, guardarPreciosSubasta, sinRepetidos, ultimoPrecioSubasta } from './precios-subasta.js';
+import { pedirPagina, textoSeguro, type FallaFuente, type FuentePrecios, type Pedir } from '../precios/fuentes.js';
+import { subastasGanaderas } from '../precios/subastas-ganaderas.js';
 
 interface Nueva {
   usuarioId: string;
@@ -121,6 +125,10 @@ export async function ejecutarResumenSemanal(db: Db, hoy: string): Promise<{ emp
   const { total: notificaciones, fallidas } = await porEmpresa(empresas, (id) =>
     db.transaccion(async (tx) => {
       const enFinca = (await cargarAnimales(tx, id, true, hoy)).filter((a) => a.estado === 'en_finca');
+      // Cómo van los precios de subasta de lo que más hay en la finca (últimas 4 semanas).
+      const subastas = await cargarPreciosSubasta(tx, id, sumarDias(hoy, -28), hoy);
+      const precios = textoPreciosResumen(tendencias(subastas,
+        paresDeLaFinca(enFinca.map((a) => ({ categoria: a.categoriaSubasta, pesoKg: a.pesoActualKg })), subastas), hoy)) ?? undefined;
       const gastosMes = (await tx.query<{ total: number }>(
         `select coalesce(sum(monto), 0) as total from gastos where empresa_id = $1 and fecha between $2 and $3`,
         [id, `${hoy.slice(0, 7)}-01`, hoy])).rows[0].total;
@@ -131,6 +139,7 @@ export async function ejecutarResumenSemanal(db: Db, hoy: string): Promise<{ emp
         valorMercado: redondear2(enFinca.reduce((s, a) => s + gananciaDe(a, hoy).valorMercado, 0)),
         gastosMes: redondear2(gastosMes),
         avisos: (await avisosDeEmpresa(tx, id, hoy, true)).avisos.length,
+        precios,
         actividad: textoActividadSemanal(await actividadDeEmpresa(tx, id, sumarDias(hoy, -7), sumarDias(hoy, -1)), sumarDias(hoy, -7), sumarDias(hoy, -1)),
       });
       const clave = claveRecordatorio('resumen_semanal', id, hoy);
@@ -139,4 +148,59 @@ export async function ejecutarResumenSemanal(db: Db, hoy: string): Promise<{ emp
       return insertarNotificaciones(tx, id, nuevas);
     }));
   return { empresas: empresas.length, notificaciones, fallidas };
+}
+
+/** Las fuentes de precios de subasta que usa la tarea semanal (una por ahora; CORFOGA podría sumarse). */
+export const FUENTES_PRECIOS: FuentePrecios[] = [subastasGanaderas];
+
+/** Para avisar al dueño: qué no se pudo leer, en palabras de la finca. */
+function textoFallas(fallas: FallaFuente[], hayPrecios: boolean): string {
+  const donde = fallas.map((f) => `${f.donde} (${f.error})`).join('; ');
+  return hayPrecios
+    ? `Esta semana no pude leer los precios de subasta de: ${donde}. Las demás subastas quedaron al día.`
+    : `No pude traer los precios de subasta de esta semana: ${donde}. No se guardó nada nuevo. Mientras tanto, el valor del ganado `
+      + 'usa el último precio que haya; si quiere, pídale al agente que fije el precio de mercado a mano.';
+}
+
+/**
+ * La tarea semanal de precios de subasta (domingo en la noche, sin IA): trae los precios de cada fuente y los guarda en
+ * cada finca (los precios de subasta son los mismos para todas). La primera vez trae las últimas 5 semanas; después,
+ * desde una semana antes del último día guardado (por si una subasta publicó tarde). Correrla dos veces no duplica.
+ * Si una fuente o una subasta falla, al dueño de cada finca le llega un aviso (uno por semana).
+ */
+export async function ejecutarPreciosSubasta(
+  db: Db, hoy: string, o: { fuentes?: FuentePrecios[]; pedir?: Pedir } = {},
+): Promise<{ desde: string; precios: number; nuevos: number; actualizados: number; fallas: FallaFuente[]; empresas: number; avisos: number; fallidas: Fallida[] }> {
+  const ultimo = await db.transaccion((tx) => ultimoPrecioSubasta(tx));
+  const desde = ultimo && ultimo >= sumarDias(hoy, -35) ? sumarDias(ultimo < hoy ? ultimo : hoy, -7) : sumarDias(hoy, -35);
+  const precios: PrecioSubasta[] = [];
+  const fallas: FallaFuente[] = [];
+  for (const fuente of o.fuentes ?? FUENTES_PRECIOS) {
+    try {
+      const r = await fuente.traer(desde, o.pedir ?? pedirPagina);
+      precios.push(...r.precios.filter((p) => p.fecha >= desde && p.fecha <= hoy));
+      fallas.push(...r.fallas.map((x) => ({ donde: textoSeguro(x.donde, 60), error: textoSeguro(x.error) })));
+    } catch (e) {
+      fallas.push({ donde: fuente.nombre, error: textoSeguro((e as Error).message) });
+    }
+  }
+  const lista = sinRepetidos(precios);
+  if (fallas.length) console.error('[precios-subasta] fallas:', JSON.stringify(fallas));
+  const empresas = await idsDeEmpresas(db);
+  let nuevos = 0;
+  let actualizados = 0;
+  let avisos = 0;
+  const { fallidas } = await porEmpresa(empresas, (id) => db.transaccion(async (tx) => {
+    const g = await guardarPreciosSubasta(tx, id, lista);
+    nuevos += g.nuevos;
+    actualizados += g.actualizados;
+    if (!fallas.length) return 0;
+    const clave = claveRecordatorio('precios_subasta', id, semanaIso(hoy));
+    const texto = textoFallas(fallas, lista.length > 0);
+    const n = await insertarNotificaciones(tx, id, destinatarios('precios_subasta', true, await miembrosDe(tx, id))
+      .map((usuarioId): Nueva => ({ usuarioId, tipo: 'precios_subasta', clave, texto, dinero: true })));
+    avisos += n;
+    return n;
+  }));
+  return { desde, precios: lista.length, nuevos, actualizados, fallas, empresas: empresas.length, avisos, fallidas };
 }

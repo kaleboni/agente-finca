@@ -32,12 +32,13 @@ tarjeta para confirmar antes de guardar) y, como peón, "¿cuánto costó D09?" 
 
 ## Recordatorios a mano
 
-En la nube corren solos (todos los días a las 6 a. m. y el resumen los lunes a las 7 a. m.). En desarrollo, con el
-agente corriendo:
+En la nube corren solos (todos los días a las 6 a. m., el resumen los lunes a las 7 a. m. y los precios de subasta los
+domingos a las 8 p. m.). En desarrollo, con el agente corriendo:
 
 ```bash
 curl -X POST http://localhost:2000/eve/v1/dev/schedules/recordatorios
 curl -X POST http://localhost:2000/eve/v1/dev/schedules/resumen-semanal
+curl -X POST http://localhost:2000/eve/v1/dev/schedules/precios-subasta
 ```
 
 Los avisos aparecen en la campana de la app. No gastan IA.
@@ -96,6 +97,50 @@ transcribir nada.
 - **Prueba de punta a punta:** con el MCP corriendo, `cd agente; node scripts/probar-facturas-xml.mjs`. Sube XML buenos,
   malos y alterados, registra una factura, prueba el duplicado, la respuesta de Hacienda, la segunda factura ya
   clasificada, una nota de crédito y una factura en dólares, y revisa los puestos. No gasta IA.
+
+## Precios de subasta
+
+Cada domingo a las 8 p. m. (antes del resumen del lunes) una tarea **sin IA** trae los precios que publican las subastas
+y los guarda en cada finca. Así el valor del ganado y el resumen del lunes no dependen de que alguien anote el precio.
+
+- **Fuente:** «Subastas Ganaderas» (aurora-applnx.com), donde publican 8 subastas: Sancarleña, El Progreso (Barranca,
+  Nicoya, Parrita, Limonal y Puriscal), Maleco y Montecillos (Upala). Se leen solo sus páginas públicas de historial, por
+  GET, con una pausa entre cada una y un tope de 40 s. No tiene robots.txt ni términos de uso. No se usa el formulario de
+  búsqueda ni la vista «Precios actuales», que a veces viene atrasada. CORFOGA publica un Excel mensual (de FESUGAN, uno
+  o dos meses atrasado) que podría ser un segundo adaptador. Los grupos de Facebook no se pueden leer de forma automática.
+- **Adaptadores intercambiables:** cada fuente (`mcp/src/precios/`) devuelve fecha, subasta, categoría, rango de peso y
+  ₡/kg mínimo, promedio y máximo. Si una página cambia de forma (otras columnas, sin tabla), el adaptador lo dice en vez
+  de leer mal.
+- **Categorías:** las de la subasta, **sexo × tipo racial** (macho o hembra; cebú, lechero, europeo o búfalo) y **rango
+  de peso** (0–100, 101–200, 201–300, 301–400, 401–600, 601–800 y 801–1000 kg), en vez de ternero, novillo o vaca. Un
+  animal de la finca cae en la suya por su sexo (o su tipo: Novillo es macho, Vaca hembra) y su raza (Holstein, Jersey o
+  Pardo es lechero; Angus, Charolais o Simmental sin sangre cebú es europeo; si no dice, cebú). Si no se sabe el sexo,
+  no se le pone precio de subasta. Equinos y ovejas no se guardan.
+- **Primera corrida:** trae las últimas 5 semanas. Después, desde una semana antes del último día guardado (por si una
+  subasta publicó tarde). Correrla otra vez no duplica nada, y si una subasta corrigió un precio, se actualiza.
+- **Si falla:** si una subasta no se pudo leer, al dueño le llega un aviso (uno por semana) que dice cuál y por qué; las
+  demás quedan al día. Si falla todo, no se guarda nada, y el aviso dice que se puede seguir con `fijar_precio_mercado`.
+- **Consultar:** `precios_subasta` (LECTURA; la ven el dueño, el administrador y el contador; el peón no). Filtra por
+  categoría, peso, subasta y fechas (por defecto las últimas 4 semanas). Muestra un resumen por categoría y rango: de
+  cada subasta su día más reciente, el promedio, el mínimo, el máximo y cuánto subió o bajó. Con un arete usa el sexo,
+  la raza y el último peso del animal, y dice a qué precio se valora hoy.
+- **Valor del ganado** (`rentabilidad`, `historial_animal`, el resumen del lunes, los avisos de «en pérdida»): gana el
+  precio fijado a mano. Si no hay, el promedio de subasta de su categoría y peso de las últimas 3 semanas (marcado
+  «(subasta)»). Si tampoco hay, el de compra.
+- **Lote de venta:** `crear_lote_venta` sigue avisando por debajo del precio mínimo (el de no perder) y además avisa
+  quién va **por debajo del promedio de subasta** de su categoría y peso.
+- **Resumen del lunes:** suma una línea con las categorías y rangos que más hay en la finca: el promedio de la última
+  semana y cuánto se movió en las últimas 4.
+- **Tabla:** los precios van en `referencias_precio` (la misma de las anotadas a mano), con `origen` = `automatico`, su
+  categoría, rango y ₡/kg mínimo y máximo. Solo la tarea los escribe: la base no deja que una persona guarde o cambie uno
+  automático. Los automáticos no van a la auditoría (son copia de datos públicos y taparían en `historial_cambios` lo que
+  anotó la gente); lo anotado a mano y los borrados sí. `referencias_precio` (la herramienta) sigue mostrando solo las
+  anotadas a mano.
+- **Cuidados con el sitio:** cada página se lee con tope de 3 MB y 15 s, sin seguir redirecciones. Los nombres de subasta
+  y los errores se limpian (solo letras, números y signos comunes) antes de llegar a un aviso o al agente.
+- **Prueba de punta a punta:** con el MCP corriendo, `cd agente; node scripts/probar-precios-subasta.mjs`. Corre la
+  tarea contra las páginas reales (unas 10–20 consultas), revisa que no duplique, consulta la herramienta y revisa los
+  puestos. No gasta IA.
 
 ## Tiempo de retiro
 

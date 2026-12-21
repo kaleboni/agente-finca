@@ -1,3 +1,4 @@
+import type { Pedir } from '../precios/fuentes.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Almacen } from '../documentos/almacen.js';
 import { resolverIdentidad } from '../auth/identidad.js';
@@ -19,6 +20,8 @@ export interface OpcionesApp {
   tareasSecreto?: string;
   /** Dónde se guardan los archivos de los documentos. */
   almacen?: Almacen;
+  /** Cómo se piden las páginas de precios de subasta (en las pruebas, páginas guardadas). */
+  pedirPagina?: Pedir;
 }
 
 export class ErrorPedido extends Error {
