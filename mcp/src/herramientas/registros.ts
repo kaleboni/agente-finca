@@ -25,6 +25,7 @@ export const EDITABLES: Record<string, readonly string[]> = {
   pesajes: ['fecha', 'nota'],
   insumo_movimientos: ['fecha', 'cantidad', 'nota'],
   insumo_compras: ['costo_unitario', 'proveedor', 'numero_factura'],
+  lecturas_comedero: ['fecha', 'lectura', 'sobra_pct', 'nota'],
   gastos: ['fecha', 'categoria', 'descripcion'],
   precios_mercado: ['fecha', 'precio_kg'],
   ventas: ['id_venta', 'peso_venta_kg', 'precio_kg', 'flete', 'obs'],

@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { armar, formularioDe, formularioVacio, normalizar, productoVacio, UNIDADES, type Formulario, type ProductoForm, type Unidad } from '../campo/armar.js';
+import {
+  armar, formularioDe, formularioVacio, LECTURAS_COMEDERO, normalizar, productoVacio, tieneEstabulado, UNIDADES, zonasComedero,
+  type ComederoForm, type Formulario, type ProductoForm, type Unidad,
+} from '../campo/armar.js';
 import { bajarDatosCampo, type DatosCampo } from '../campo/datos.js';
 import { reducirImagen } from '../documentos/reducir.js';
 import { guardarCorregido, type Cola, type FotoPendiente, type RegistroPendiente, type TipoRegistro } from '../manga/cola.js';
@@ -10,6 +13,7 @@ const TIPOS: { tipo: TipoRegistro; icono: string; ayuda: string }[] = [
   { tipo: 'movimiento', icono: '🔀', ayuda: 'Pasar animales a otra zona' },
   { tipo: 'muerte', icono: '✝️', ayuda: 'Un animal que murió' },
   { tipo: 'nota', icono: '📝', ayuda: 'Algo que hay que recordar' },
+  { tipo: 'comedero', icono: '🥣', ayuda: 'Cómo quedó el comedero del estabulado' },
 ];
 
 const nuevaClave = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -24,7 +28,7 @@ export function ahoraCR(d: Date): { fecha: string; hora: string } {
 type Paso = { paso: 'elegir' } | { paso: 'formulario'; tipo: TipoRegistro } | { paso: 'confirmar'; tipo: TipoRegistro };
 
 /**
- * Anotar en el campo, con o sin señal: tratamientos, movimientos, muertes y notas con formularios simples, sin IA.
+ * Anotar en el campo, con o sin señal: tratamientos, movimientos, muertes, notas y la lectura de comedero, con formularios simples, sin IA.
  * Antes de guardar se muestra lo que se va a mandar (esa es la confirmación de la persona). Se guarda en la cola del
  * teléfono, la misma de la manga, y la manda el chat en orden cuando hay señal.
  */
@@ -65,6 +69,9 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
   const armado = useMemo(() => (tipo ? armar(tipo, f, datos, ahora()) : null), [tipo, f, datos, ahora]);
   const poner = <K extends keyof Formulario>(k: K, v: Formulario[K]) => setF((x) => ({ ...x, [k]: v }));
   const ponerProducto = (i: number, cambio: Partial<ProductoForm>) => setF((x) => ({ ...x, productos: x.productos.map((p, j) => (j === i ? { ...p, ...cambio } : p)) }));
+  const ponerComedero = (zona: string, cambio: Partial<ComederoForm>) => setF((x) => ({
+    ...x, comedero: { ...x.comedero, [zona]: { ...(x.comedero[zona] ?? { lectura: '', sobra: '' }), ...cambio } },
+  }));
   const catalogo = useMemo(() => new Map((datos?.medicamentos ?? []).map((m) => [normalizar(m.nombre), m.retiroDias])), [datos]);
 
   function empezar(t: TipoRegistro) {
@@ -141,7 +148,8 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
           <>
             {guardado && <p className="aviso-guardado" role="status">{guardado}</p>}
             <ul className="lista-docs">
-              {TIPOS.map((t) => (
+              {/* Sin estabulado no hay comedero que leer (si el teléfono no sabe, se ofrece y la finca decide). */}
+              {TIPOS.filter((t) => t.tipo !== 'comedero' || tieneEstabulado(datos) !== false).map((t) => (
                 <li key={t.tipo}><button type="button" className="fila-doc" onClick={() => empezar(t.tipo)}>
                   <span className="icono-doc" aria-hidden="true">{t.icono}</span><span className="nombre-doc">{NOMBRE_TIPO[t.tipo]}</span><span className="meta-doc suave">{t.ayuda}</span>
                 </button></li>
@@ -198,6 +206,33 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
                 <label className="campo-form">Arete<input aria-label="Arete" list="aretes-campo" autoCapitalize="characters" value={f.arete} onChange={(e) => poner('arete', e.target.value)} /></label>
                 <label className="campo-form">Motivo<input aria-label="Motivo" value={f.motivo} onChange={(e) => poner('motivo', e.target.value)} placeholder="Culebra, timpanismo…" /></label>
                 <label className="campo-form">Lugar<input aria-label="Lugar" value={f.lugar} onChange={(e) => poner('lugar', e.target.value)} /></label>
+              </>
+            )}
+            {paso.tipo === 'comedero' && (
+              <>
+                <p className="suave">Antes de servir el mixer: ¿cómo quedó lo de ayer?</p>
+                {zonasComedero(datos).map((zona) => {
+                  const nombre = zona || 'Estabulado';
+                  const l = f.comedero[zona];
+                  return (
+                    <fieldset key={zona} className="producto-campo">
+                      <legend>{nombre}</legend>
+                      <div className="opciones-modo" role="radiogroup" aria-label={`Comedero de ${nombre}`}>
+                        {LECTURAS_COMEDERO.map((o) => (
+                          <label key={o.valor} title={o.ayuda}>
+                            <input type="radio" name={`comedero-${zona}`} checked={l?.lectura === o.valor} onChange={() => ponerComedero(zona, { lectura: o.valor })} /> {o.nombre}
+                          </label>
+                        ))}
+                      </div>
+                      {l?.lectura === 'sobra' && (
+                        <label className="campo-form">Cuánto sobró, a ojo (% de lo servido, opcional)
+                          <input aria-label={`Cuánto sobró en ${nombre}`} inputMode="numeric" value={l.sobra} onChange={(e) => ponerComedero(zona, { sobra: e.target.value })} placeholder="25" />
+                        </label>
+                      )}
+                    </fieldset>
+                  );
+                })}
+                <p className="suave">Vacío: no quedó nada. Justo: migajas o una capa delgada. Sobró: un cuarto o más.</p>
               </>
             )}
             {paso.tipo === 'nota' && (

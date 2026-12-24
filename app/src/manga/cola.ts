@@ -27,7 +27,7 @@ export interface PesaPendiente extends Comun {
   desconocidos?: string[];
 }
 
-export type TipoRegistro = 'tratamiento' | 'movimiento' | 'muerte' | 'nota';
+export type TipoRegistro = 'tratamiento' | 'movimiento' | 'muerte' | 'nota' | 'comedero';
 
 /** Una foto tomada sin señal, ya reducida (1600 px) con su miniatura. */
 export interface FotoPendiente { archivo: Blob; miniatura: Blob }

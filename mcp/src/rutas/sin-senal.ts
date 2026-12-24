@@ -19,6 +19,7 @@ export const HERRAMIENTA_DE = {
   movimiento: 'mover_animales',
   muerte: 'registrar_muerte',
   nota: 'anotar_nota',
+  comedero: 'anotar_lectura_comedero',
 } as const;
 export type TipoSinSenal = keyof typeof HERRAMIENTA_DE;
 const TIPOS = Object.keys(HERRAMIENTA_DE) as TipoSinSenal[];
@@ -65,8 +66,9 @@ export async function atenderSinSenal(ruta: string, req: IncomingMessage, res: S
   // Lo que el teléfono guarda para llenar los formularios sin señal: zonas, medicamentos con su retiro y aretes en finca.
   if (ruta === '/sin-senal/datos' && metodo === 'GET') {
     const datos = await comoUsuario(o.db, quien, async (tx) => {
-      const zonas = (await tx.query<{ id: string; nombre: string }>(
-        `select id, nombre from zonas where empresa_id = $1 and activa order by nombre`, [quien.empresaId])).rows;
+      // El tipo dice cuáles son del estabulado (la lectura de comedero es solo para esas).
+      const zonas = (await tx.query<{ id: string; nombre: string; tipo: string }>(
+        `select id, nombre, tipo from zonas where empresa_id = $1 and activa order by nombre`, [quien.empresaId])).rows;
       const medicamentos = [...(await cargarMedicamentos(tx, quien.empresaId)).values()].map((m) => ({ nombre: m.nombre, retiroDias: m.retiroDias }));
       const donde = ubicacionActual(await cargarMovimientos(tx, quien.empresaId), hoy);
       const animales = (await tx.query<{ id: string; arete: string; tipo: string }>(
@@ -111,7 +113,12 @@ export async function atenderSinSenal(ruta: string, req: IncomingMessage, res: S
       // Dos envíos del mismo registro a la vez: el segundo choca con la clave y devuelve lo que guardó el primero.
       if ((e as { code?: string }).code === '23505' && /registros_sin_senal/.test((e as Error).message ?? '')) r = await guardar();
       else if ((e as { code?: string }).code === '42501') throw new ErrorPedido(403, 'No tiene permiso para eso.');
-      else {
+      else if ((e as { code?: string }).code === '42P01') {
+        // El servidor todavía no tiene la tabla (la migración no se ha aplicado). Con un 500 el teléfono pararía y todo lo
+        // anotado después se quedaría esperando; con un rechazo este queda en «rechazados» y lo demás se sigue mandando.
+        throw new ErrorPedido(400, 'No se guardó: el servidor todavía no tiene lista esta parte (falta actualizar la base de datos). '
+          + 'Déjelo aquí y mándelo otra vez con Corregir cuando ya esté; lo demás se sigue mandando.');
+      } else {
         // Reglas de la finca (animal que ya se movió, que murió, arete que no existe…): el teléfono lo deja en «rechazados».
         const m = mensajeError(e);
         if (m) throw new ErrorPedido(400, m);

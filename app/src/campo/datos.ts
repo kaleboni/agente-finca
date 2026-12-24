@@ -3,7 +3,8 @@ import { ErrorSinConexion, tokenVigente } from '../sesion.js';
 
 /** Lo que el teléfono guarda para llenar los formularios del campo sin señal. */
 export interface DatosCampo {
-  zonas: { id: string; nombre: string }[];
+  /** tipo: potrero, corral, estabulado u otro (los datos bajados antes de la lectura de comedero no lo traen). */
+  zonas: { id: string; nombre: string; tipo?: string }[];
   medicamentos: { nombre: string; retiroDias: number }[];
   animales: { arete: string; tipo: string; zonaId: string | null }[];
   bajada: string;
