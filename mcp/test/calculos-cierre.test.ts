@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cierreAnimal, comidaDelMixer, diasEnZonas, motivoSinConversion, promedioLotes, totalesCierre,
-  type ComidaAnimal, type DatosCierreAnimal, type MezclaDelDia,
+  cierreAnimal, comidaDelMixer, diasEnZonas, motivoSinConversion, promedioLotes, puntoDePartida, totalesCierre,
+  type ComidaAnimal, type DatosCierreAnimal, type DatosPartida, type MezclaDelDia,
 } from '../src/calculos/cierre.js';
 import type { Mov } from '../src/calculos/ganado.js';
 
@@ -115,6 +115,84 @@ describe('cierreAnimal', () => {
 
   it('sin línea de compra', () => {
     expect(cierreAnimal(datos({ totalCompra: 0 })).sinCompra).toBe(true);
+  });
+});
+
+describe('puntoDePartida', () => {
+  const base = (d: Partial<DatosPartida> = {}): DatosPartida => ({
+    fechaIngreso: '2026-08-01', pesoIngresoKg: 400, fechaVenta: '2026-12-01', cargado: false, fechaCarga: '2026-08-01',
+    migrado: false, lineaCompra: { monto: 400_000, precioKg: 1000 }, pesas: [], ...d,
+  });
+
+  it('comprado: el peso y la fecha de ingreso', () => {
+    expect(puntoDePartida(base({ fechaCarga: '2026-11-20' }))).toEqual({ partida: { fecha: '2026-08-01', pesoKg: 400, origen: 'ingreso' }, sinPartida: null });
+  });
+
+  it('cargado el mismo día que entró: como si se hubiera comprado ese día', () => {
+    expect(puntoDePartida(base({ cargado: true, lineaCompra: null })).partida).toEqual({ fecha: '2026-08-01', pesoKg: 400, origen: 'ingreso' });
+  });
+
+  it('cargado después de entrar: desde el día que se cargó, con el peso de ese día', () => {
+    expect(puntoDePartida(base({ cargado: true, lineaCompra: null, fechaCarga: '2026-11-01' })))
+      .toEqual({ partida: { fecha: '2026-11-01', pesoKg: 400, origen: 'carga' }, sinPartida: null });
+  });
+
+  it('cargado el día de la venta o después: no hay peso de partida', () => {
+    for (const fechaCarga of ['2026-12-01', '2026-12-24']) {
+      const r = puntoDePartida(base({ cargado: true, lineaCompra: null, fechaCarga }));
+      expect(r.partida).toBeNull();
+      expect(r.sinPartida).toMatch(/se cargó con cargar_inventario el día de la venta o después/);
+    }
+  });
+
+  it('migrado con otro peso en la ficha: el de la compra (monto ÷ ₡/kg)', () => {
+    expect(puntoDePartida(base({ migrado: true, pesoIngresoKg: 380, lineaCompra: { monto: 300_000, precioKg: 1000 } })).partida)
+      .toEqual({ fecha: '2026-08-01', pesoKg: 300, origen: 'app_vieja' });
+  });
+
+  it('migrado con la compra igual a la ficha y una pesa igual: desde la última pesa antes de la venta', () => {
+    const pesas = [{ fecha: '2026-09-15', pesoKg: 360 }, { fecha: '2026-10-20', pesoKg: 400 }, { fecha: '2026-12-05', pesoKg: 420 }];
+    expect(puntoDePartida(base({ migrado: true, pesas })).partida).toEqual({ fecha: '2026-10-20', pesoKg: 400, origen: 'pesa' });
+    // Si la última pesa no es igual, la ficha se toma como la de compra.
+    expect(puntoDePartida(base({ migrado: true, pesas: [{ fecha: '2026-10-20', pesoKg: 410 }] })).partida?.origen).toBe('ingreso');
+  });
+
+  it('migrado sin ₡/kg: la ficha', () => {
+    expect(puntoDePartida(base({ migrado: true, lineaCompra: { monto: 155_000, precioKg: 0 } })).partida?.origen).toBe('ingreso');
+    expect(puntoDePartida(base({ migrado: true, lineaCompra: null })).partida?.origen).toBe('ingreso');
+  });
+});
+
+describe('cierreAnimal desde un punto de partida', () => {
+  it('kilos, kg por día, costo por kilo y conversión desde la carga; días en finca y ganancia por día desde el ingreso', () => {
+    // Entró el 1 de agosto, se cargó el 1 de noviembre con 400 kg y se vendió el 1 de diciembre con 433 kg.
+    const c = cierreAnimal(datos({
+      fechaIngreso: '2026-08-01', desde: '2026-11-01', origenPeso: 'carga', pesoIngresoKg: 400, pesoVentaKg: 433,
+      costos: 244_000, alimento: 244_000, costosDesde: 60_000, comida: comida({ kg: 300, diasEstabulado: 30, diasConMixer: 30 }),
+    }));
+    expect(c).toMatchObject({
+      dias: 122, diasMedidos: 30, desde: '2026-11-01', origenPeso: 'carga', kgGanados: 33, kgPorDia: 1.1,
+      costosFinca: 244_000, costosDesde: 60_000, costoKgGanado: 1818.18, conversion: 9.09, gananciaPorDia: 705.74,
+    });
+  });
+
+  it('sin punto de partida: no se mide lo que ganó, la ganancia sí', () => {
+    const c = cierreAnimal(datos({ pesoIngresoKg: 0, sinPartida: 'se cargó con cargar_inventario el día de la venta o después: no hay un peso de antes' }));
+    expect(c).toMatchObject({ pesoIngresoKg: null, kgGanados: null, costoKgGanado: null, conversion: null, ganancia: 86_100 });
+    expect(c.sinPartida).toMatch(/cargar_inventario/);
+  });
+
+  it('un peso de entrada de 1 kg (precio por cabeza) no se cree', () => {
+    const c = cierreAnimal(datos({ pesoIngresoKg: 1 }));
+    expect(c).toMatchObject({ pesoIngresoKg: null, kgGanados: null, sinPartida: 'el peso de entrada (1 kg) no parece real' });
+  });
+
+  it('los totales cuentan los días y los costos desde cada punto de partida', () => {
+    const liq = { monto: 0, comision: 0, adelanto: 0, flete: 0, neto: 0 };
+    const cargado = cierreAnimal(datos({ fechaIngreso: '2026-08-01', desde: '2026-11-01', pesoIngresoKg: 400, pesoVentaKg: 433, costos: 244_000, costosDesde: 60_000 }));
+    const comprado = cierreAnimal(datos({ arete: 'T2', costos: 30_000 })); // 60 kg en 30 días
+    const t = totalesCierre([cargado, comprado], liq);
+    expect(t).toMatchObject({ kgGanados: 93, kgPorDia: 1.55, costoKgGanado: 967.74, costosFinca: 274_000, diasPromedio: 76 }); // 93 ÷ 60; 90.000 ÷ 93
   });
 });
 
