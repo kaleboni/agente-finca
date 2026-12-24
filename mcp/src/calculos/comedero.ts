@@ -21,8 +21,10 @@ import { sumarDias } from './retiro.js';
  *   Con sobra 2 días seguidos (uno solo puede ser la lluvia o el calor) se sugiere bajar: lo que dijeron que sobró, entre
  *   5 y 10 %; si no lo dijeron, 5 %.
  * - La receta del mixer es el total del día, no por animal: si entran o salen animales, lo que come cada uno cambia aunque
- *   la receta no. Por eso, si el número de cabezas cambió desde que empezó la receta, lo primero es ajustarla por cabeza;
- *   y la racha se corta el día en que cambia el número de cabezas (como cuando cambia la receta).
+ *   la receta no. Por eso, si el número de cabezas cambió 5 % o más desde que empezó la receta (PCT_CABEZAS), lo primero
+ *   es ajustarla por cabeza; y la racha se corta el día en que el número de cabezas cambia en esa misma medida (como
+ *   cuando cambia la receta). Un cambio menor (50 → 49 es 2 %) queda dentro de lo que ya se mueve el comedero de un día
+ *   a otro: mandan las lecturas y el cambio se menciona de paso.
  * - Un día con la mezcla anulada no se sirvió la receta (o no quedó anotada): la lectura del día siguiente no dice cómo
  *   comen con ella, así que no cuenta y corta la racha.
  */
@@ -39,6 +41,20 @@ export const PCT_SUBIR = 5;
 /** Cuánto bajar: lo que sobró, entre estos dos (OSU: más de 10 % solo a veces). */
 export const PCT_BAJAR_MIN = 5;
 export const PCT_BAJAR_MAX = 10;
+/**
+ * Desde qué cambio en el número de cabezas (en %) se ajusta primero por cabeza y se corta la racha. Igual que PCT_SUBIR:
+ * si cambian menos animales que lo que se subiría de una vez, ajustar por cabeza movería la receta menos que la lectura,
+ * y las lecturas (que ya miden a esos animales) dicen mejor si falta o sobra. Con 50 cabezas, desde 3 animales (6 %).
+ */
+export const PCT_CABEZAS = 5;
+/** Cuánto cambió el número de cabezas, en % (de `desde` a `hasta`). */
+export const pctCabezas = (desde: number, hasta: number) => redondear2((hasta / desde - 1) * 100);
+/** Si de `desde` a `hasta` cambiaron bastantes cabezas para ajustar por cabeza (o cortar la racha). Sin dato en uno solo, sí. */
+export function cambioDeCabezas(desde: number | undefined, hasta: number | undefined): boolean {
+  if (desde === undefined || hasta === undefined) return desde !== hasta;
+  if (desde === hasta) return false;
+  return desde <= 0 || Math.abs(pctCabezas(desde, hasta)) >= PCT_CABEZAS;
+}
 /** Cuántos días se muestran por defecto (OSU: al menos 4). */
 export const DIAS_A_MOSTRAR = 10;
 /**
@@ -137,21 +153,36 @@ const sinCambio = (o: Omit<Sugerencia, 'pct' | 'factor'>): Sugerencia => ({ ...o
 /**
  * La sugerencia para la receta. Solo cuentan las lecturas de después del día en que empezó la receta de ahora: la
  * lectura de la mañana dice cómo comieron el día anterior. La última lectura tiene que ser de hoy o de ayer.
- * Con el contexto del mixer: si las cabezas cambiaron desde que empezó la receta, primero se ajusta por cabeza; la racha
- * se corta donde cambia el número de cabezas, y un día con la mezcla anulada no cuenta.
+ * Con el contexto del mixer: si las cabezas cambiaron PCT_CABEZAS o más desde que empezó la receta, primero se ajusta por
+ * cabeza; si cambiaron menos, mandan las lecturas y se menciona de paso. La racha se corta donde el número de cabezas
+ * cambia en esa misma medida, y un día con la mezcla anulada no cuenta.
  */
 export function sugerirAjuste(lecturas: LecturaComedero[], recetaDesde: string, hoy: string, mixer: ContextoMixer = {}): Sugerencia {
   const { cabezasReceta: antes, cabezasHoy: ahora } = mixer;
-  if (antes && ahora && antes !== ahora) {
+  if (!antes || !ahora || antes === ahora) return segunLecturas(lecturas, recetaDesde, hoy, mixer);
+  const pct = pctCabezas(antes, ahora);
+  if (cambioDeCabezas(antes, ahora)) {
     const factor = ahora / antes;
     return {
-      tipo: 'por_cabeza', pct: redondear2((factor - 1) * 100), factor, diasSeguidos: 0, lectura: null, cabezas: { receta: antes, hoy: ahora },
+      tipo: 'por_cabeza', pct, factor, diasSeguidos: 0, lectura: null, cabezas: { receta: antes, hoy: ahora },
       motivo: `La receta del ${fechaCR(recetaDesde)} empezó con ${plural(antes, 'cabeza', 'cabezas')} y hoy hay ${ahora} en el estabulado: `
         + `la receta es para todo el estabulado, así que a cada animal le toca ${ahora > antes ? 'menos' : 'más'} que antes. `
         + `Para dar lo mismo por animal, primero hay que ajustarla por cabeza (× ${ahora} ÷ ${antes}). `
         + 'Después de ajustarla, las lecturas del comedero vuelven a contar.',
     };
   }
+  // Cambio pequeño: no tapa las lecturas (con 49 en vez de 50 y el comedero vacío, falta comida, no sobra).
+  const s = segunLecturas(lecturas, recetaDesde, hoy, mixer);
+  return {
+    ...s,
+    motivo: `${s.motivo} De paso: la receta empezó con ${plural(antes, 'cabeza', 'cabezas')} y hoy hay ${ahora} `
+      + `(${String(Math.abs(pct)).replace('.', ',')} % ${pct > 0 ? 'más' : 'menos'}); es menos de ${PCT_CABEZAS} %, así que no hace falta ajustarla por cabeza: `
+      + 'mandan las lecturas.',
+  };
+}
+
+/** La sugerencia solo por las lecturas (las cabezas solo cortan la racha si cambian PCT_CABEZAS o más). */
+function segunLecturas(lecturas: LecturaComedero[], recetaDesde: string, hoy: string, mixer: ContextoMixer): Sugerencia {
   const todos = porDia(lecturas.filter((l) => l.fecha <= hoy));
   if (!todos.length) {
     return sinCambio({ tipo: 'sin_lecturas', diasSeguidos: 0, lectura: null, motivo: 'Todavía no hay lecturas del comedero.' });
@@ -178,12 +209,13 @@ export function sugerirAjuste(lecturas: LecturaComedero[], recetaDesde: string, 
     });
   }
   const cabezas = (f: string) => mixer.cabezasDeLectura?.[f];
-  // Días seguidos (sin saltarse ninguno) con la misma lectura que el último, con las mismas cabezas y sin mezcla anulada.
+  // Días seguidos (sin saltarse ninguno) con la misma lectura que el último, sin mezcla anulada y sin un cambio de cabezas
+  // de PCT_CABEZAS o más respecto del último (comparar con el último también corta si salen de a poco: 50, 49, 48, 47).
   const ultima = dias[0].lectura;
   const mismaRacha = (i: number) => dias[i].lectura === ultima && dias[i].fecha === sumarDias(dias[i - 1].fecha, -1);
   let seguidos = 1;
   while (seguidos < dias.length && mismaRacha(seguidos) && !anuladas.has(dias[seguidos].fecha)
-    && cabezas(dias[seguidos].fecha) === cabezas(dias[0].fecha)) seguidos++;
+    && !cambioDeCabezas(cabezas(dias[seguidos].fecha), cabezas(dias[0].fecha))) seguidos++;
   const cortoCabezas = seguidos < dias.length && mismaRacha(seguidos) && !anuladas.has(dias[seguidos].fecha);
   const desde = cortoCabezas
     ? ' (desde que cambió el número de animales)'

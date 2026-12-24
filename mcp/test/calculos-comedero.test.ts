@@ -104,6 +104,43 @@ describe('lectura de comedero: la sugerencia', () => {
     expect(sugerirAjuste(lecturas, RECETA, HOY, { cabezasReceta: 10, cabezasHoy: 10 })).toMatchObject({ tipo: 'subir', factor: 1.05 });
   });
 
+  it('un cambio pequeño de cabezas (menos de 5 %) no tapa las lecturas; se menciona de paso', () => {
+    // 50 → 49 (−2 %) y el comedero vacío 5 días: falta comida; nunca bajar.
+    const vacio = seguidas(['vacio', 'vacio', 'vacio', 'vacio', 'vacio']);
+    const menos = sugerirAjuste(vacio, RECETA, HOY, { cabezasReceta: 50, cabezasHoy: 49 });
+    expect(menos).toMatchObject({ tipo: 'subir', pct: 5, diasSeguidos: 5 });
+    expect(menos.cabezas).toBeUndefined();
+    expect(menos.motivo).toMatch(/De paso: la receta empezó con 50 cabezas y hoy hay 49 \(2 % menos\); es menos de 5 %/);
+    expect(sugerirAjuste(seguidas(['vacio', 'vacio', 'vacio']), RECETA, HOY, { cabezasReceta: 50, cabezasHoy: 49 })).toMatchObject({ tipo: 'subir' });
+    // Con 2 días vacío todavía no sube, pero tampoco baja.
+    expect(sugerirAjuste(seguidas(['vacio', 'vacio']), RECETA, HOY, { cabezasReceta: 50, cabezasHoy: 49 })).toMatchObject({ tipo: 'mantener', pct: 0 });
+    // 50 → 51 (+2 %) con sobra 2 días: sobra comida; nunca subir.
+    const sobra = seguidas(['sobra', 'sobra'], { sobraPct: 8 });
+    const mas = sugerirAjuste(sobra, RECETA, HOY, { cabezasReceta: 50, cabezasHoy: 51 });
+    expect(mas).toMatchObject({ tipo: 'bajar', pct: -8, diasSeguidos: 2 });
+    expect(mas.motivo).toMatch(/hoy hay 51 \(2 % más\)/);
+    expect(sugerirAjuste(seguidas(['sobra', 'sobra', 'sobra']), RECETA, HOY, { cabezasReceta: 50, cabezasHoy: 51 }).pct).toBeLessThan(0);
+    // El umbral: de 5 % para arriba, por cabeza (20 → 21 y 100 → 95); 4 de 100, todavía las lecturas.
+    expect(sugerirAjuste(vacio, RECETA, HOY, { cabezasReceta: 20, cabezasHoy: 21 })).toMatchObject({ tipo: 'por_cabeza', pct: 5 });
+    expect(sugerirAjuste(vacio, RECETA, HOY, { cabezasReceta: 100, cabezasHoy: 95 })).toMatchObject({ tipo: 'por_cabeza', pct: -5 });
+    expect(sugerirAjuste(vacio, RECETA, HOY, { cabezasReceta: 100, cabezasHoy: 96 })).toMatchObject({ tipo: 'subir' });
+  });
+
+  it('un cambio pequeño de cabezas no corta la racha; uno de 5 % o más sí, también si salen de a poco', () => {
+    const vacio = seguidas(['vacio', 'vacio', 'vacio', 'vacio', 'vacio']);
+    // El 18 salió uno (50 → 49): la racha sigue.
+    const uno = { '2026-12-16': 50, '2026-12-17': 50, '2026-12-18': 50, '2026-12-19': 49, '2026-12-20': 49 };
+    expect(sugerirAjuste(vacio, RECETA, HOY, { cabezasDeLectura: uno, cabezasReceta: 50, cabezasHoy: 49 })).toMatchObject({ tipo: 'subir', diasSeguidos: 5 });
+    const sobra = seguidas(['sobra', 'sobra']);
+    expect(sugerirAjuste(sobra, RECETA, HOY, { cabezasDeLectura: { '2026-12-19': 50, '2026-12-20': 51 }, cabezasReceta: 50, cabezasHoy: 51 }))
+      .toMatchObject({ tipo: 'bajar', diasSeguidos: 2 });
+    // Salen de a uno (50, 49, 48, 47, 46): de 47 a 46 es 2 % y de 48 a 46, 4 %; de 49 a 46 ya es 6 %: corta ahí.
+    const deAPoco = { '2026-12-16': 50, '2026-12-17': 49, '2026-12-18': 48, '2026-12-19': 47, '2026-12-20': 46 };
+    const s = sugerirAjuste(vacio, RECETA, HOY, { cabezasDeLectura: deAPoco });
+    expect(s).toMatchObject({ tipo: 'subir', diasSeguidos: 3 });
+    expect(s.motivo).toMatch(/desde que cambió el número de animales/);
+  });
+
   it('la racha se corta el día en que cambia el número de cabezas', () => {
     const lecturas = seguidas(['vacio', 'vacio', 'vacio', 'vacio']);
     // Las lecturas del 17 y 18 midieron lo que comieron 10; las del 19 y 20, lo que comieron 12.

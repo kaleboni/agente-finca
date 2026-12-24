@@ -297,16 +297,20 @@ bajar la receta: lo que sobra en el comedero es alimento que se bota, y el alime
     de cada 10, y no subir más seguido que cada 3 a 5 días. Nebraska: después de subir 4 a 6 %, esperar tres días.
   - Sobra **2 días seguidos** → **bajar lo que sobró, entre 5 y 10 %** (5 % si no se dijo cuánto). Ohio State: no más de
     10 % de una vez; un solo día con sobra puede ser el calor o la lluvia.
-  - **Si cambió el número de cabezas** desde que empezó la receta (entraron, se vendieron o murieron animales), lo
-    primero es **ajustarla por cabeza**: receta × cabezas de hoy ÷ cabezas con que empezó (el primer día con animales
-    desde que rige). La receta es el total del estabulado: con 10 animales más, 5 % no alcanza. Las cabezas son las
-    mismas que cuenta el mixer. Ya ajustada (o vuelta a guardar con la fecha de hoy), las lecturas cuentan otra vez.
+  - **Si cambió el número de cabezas 5 % o más** desde que empezó la receta (entraron, se vendieron o murieron
+    animales), lo primero es **ajustarla por cabeza**: receta × cabezas de hoy ÷ cabezas con que empezó (el primer día
+    con animales desde que rige). La receta es el total del estabulado: con 10 animales más, 5 % no alcanza. Las cabezas
+    son las mismas que cuenta el mixer. Ya ajustada (o vuelta a guardar con la fecha de hoy), las lecturas cuentan otra
+    vez. **Con un cambio menor** (50 → 49 es 2 %) mandan las lecturas y el cambio se menciona de paso: si el comedero
+    sigue vacío con un animal menos, falta comida, y bajar por cabeza sería al revés. El umbral (`PCT_CABEZAS`) es el
+    mismo 5 % que se sube de una vez.
   - Cualquier otra cosa → mantener. Si las zonas no quedaron igual, lo dice zona por zona y según la combinación: vacío
     y sobra es el reparto del mixer; vacío y justo, revisar esa zona antes de subir; justo y sobra, el reparto antes de
     bajar.
   - Solo cuentan las lecturas de **después** del día en que empezó la receta actual (la de la mañana dice cómo comieron
     el día anterior), un día sin lectura corta la racha y la última tiene que ser de hoy o de ayer. La racha también se
-    corta **el día en que cambia el número de cabezas**, y **un día con la mezcla anulada no cuenta** (la lectura del día
+    corta **el día en que el número de cabezas cambia 5 % o más** respecto del último (también si salen de a poco; un
+    animal de 50 no la corta), y **un día con la mezcla anulada no cuenta** (la lectura del día
     siguiente no midió la receta; si es la última, lo dice y pide la de mañana).
   - Trae la cantidad sugerida de cada insumo de la receta vigente. **Nunca la cambia sola:** para aplicarla se usa
     `cambiar_receta_mixer`, con su tarjeta. Sin receta o sin animales en el estabulado, lo dice en vez de sugerir.

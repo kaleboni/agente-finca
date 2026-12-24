@@ -162,6 +162,17 @@ describe('lectura de comedero', () => {
     expect(r.texto).toMatch(/\| Coquito \| 50 kg \| 25 kg \| -25 kg \|/);
   });
 
+  it('sale un animal (50 → 49) y el comedero sigue vacío: sugiere subir 5 %, no bajar por cabeza', async () => {
+    const ids = await conAnimales(50);
+    await moverEnBase(db, ids[0], null, '2026-12-15');
+    for (const f of ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19']) await anotar('admin', f, [{ lectura: 'vacio' }]);
+    const r = await anotar('admin', HOY, [{ lectura: 'vacio' }]);
+    expect(r.datos.sugerencia).toMatchObject({ cabezas: 49, cabezasReceta: 50, sugerencia: { tipo: 'subir', pct: 5, diasSeguidos: 5 } });
+    expect(r.texto).toMatch(/Sugerencia: subir la receta del mixer 5 %/);
+    expect(r.texto).toMatch(/hoy hay 49 \(2 % menos\); es menos de 5 %/);
+    expect(r.texto).toMatch(/\| Coquito \| 50 kg \| 52,5 kg \| \+2,5 kg \|/);
+  });
+
   it('la racha se corta el día en que cambia el número de cabezas', async () => {
     // La receta empezó con 4 y hoy hay 4, pero el 18 hubo 6 (dos se fueron el 19): la lectura del 19 midió a 6.
     await conReceta();
