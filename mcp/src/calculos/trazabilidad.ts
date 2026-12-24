@@ -1,3 +1,4 @@
+import { fechaCR } from './numeros.js';
 import type { RetiroAnimal } from './retiro.js';
 import { textoRetiro } from './retiro.js';
 import { sexoDe } from './senas.js';
@@ -55,15 +56,27 @@ export interface AnimalParaGuia {
 /**
  * Lo que le falta a un animal para ir en la guía. Lo que pide la guía sale del Decreto 44336 (art. 9 del reglamento, como lo
  * reforma el art. 26): el CIIO de cada animal (f), su sexo (g) y el cumplimiento del retiro de medicamentos (u).
- * `fueraDeFinca`: el animal ya no está (vendido o muerto) y no viene de un lote que se está preparando.
+ * `fueraDeFinca`: el animal ya no está (vendido o muerto) y no sale en esta movilización. `vendidoEl`: si se vendió, cuándo.
  */
-export function faltaParaGuia(a: AnimalParaGuia, fueraDeFinca = false): string[] {
+export function faltaParaGuia(a: AnimalParaGuia, fueraDeFinca = false, vendidoEl: string | null = null): string[] {
   const falta: string[] = [];
-  if (fueraDeFinca) falta.push(a.estado === 'muerto' ? 'murió' : 'ya no está en finca');
+  if (fueraDeFinca) falta.push(a.estado === 'muerto' ? 'murió' : `ya no está en finca${vendidoEl ? ` (se vendió el ${fechaCR(vendidoEl)})` : ''}`);
   if (!esAreteSenasa(a.arete)) falta.push(a.arete ? 'arete que no es de SENASA' : 'sin arete');
   if (!sexoDe({ sexo: a.sexo, tipo: a.tipo })) falta.push('sexo');
   if (a.retiro.estado !== 'libre') falta.push(textoRetiro(a.retiro));
   return falta;
+}
+
+/**
+ * Un animal que salió en una venta va en la guía de esa salida (no es un faltante) si la venta cae a una semana o menos del día
+ * de salida. La salida se notifica en Trazar-Agro hasta 5 días antes y la guía digital vence en 24 horas (protocolo,
+ * FUENTES.protocolo): una semana cubre armar la guía antes o después de anotar el lote. Una venta más lejana es otra salida.
+ */
+export const DIAS_VENTA_DENTRO_DE_SALIDA = 7;
+
+export function saleEnEstaVenta(vendidoEl: string, fechaSalida: string): boolean {
+  const dias = Math.abs(Date.parse(`${vendidoEl}T00:00:00Z`) - Date.parse(`${fechaSalida}T00:00:00Z`)) / 86_400_000;
+  return dias <= DIAS_VENTA_DENTRO_DE_SALIDA;
 }
 
 /** «Macho», «Hembra» o null si no se sabe (ni por el sexo anotado ni por el tipo). */
@@ -86,13 +99,19 @@ export const LLENA_USTED = [
   'si es ganado puro registrado',
 ];
 
-/** Recordatorios cortos con su fuente. */
-export const RECORDATORIOS: { texto: string; fuente: string }[] = [
-  { texto: 'La guía se tramita antes de mover los animales y se le entrega al transportista al cargar (Decreto 44336, reglamento arts. 7 y 22).', fuente: FUENTES.decreto44336 },
-  { texto: 'La salida se notifica en Trazar-Agro (web, app o teléfono) hasta 5 días antes; la guía digital vence en 24 horas.', fuente: FUENTES.protocolo },
-  { texto: 'Para dar guías, la finca necesita su CVO al día (Decreto 37918, art. 17); todo establecimiento con ganado debe tener CVO (Decreto 44336, art. 6).', fuente: FUENTES.decreto37918 },
-  { texto: 'Un animal que no está en la autorización de salida no puede salir; sin notificar la salida en el sistema hay sanción.', fuente: FUENTES.protocolo },
+/**
+ * Recordatorios cortos con su fuente. `enTexto`: «siempre» van en la respuesta; «sinCvo», solo si la finca no tiene el CVO
+ * anotado; «no», solo en los datos (para que la respuesta sea corta en el teléfono).
+ */
+export const RECORDATORIOS: { texto: string; fuente: string; enTexto: 'siempre' | 'sinCvo' | 'no' }[] = [
+  { texto: 'La guía se tramita antes de mover los animales y se le entrega al transportista al cargar (Decreto 44336, reglamento arts. 7 y 22).', fuente: FUENTES.decreto44336, enTexto: 'siempre' },
+  { texto: 'La salida se notifica en Trazar-Agro (web, app o teléfono) hasta 5 días antes; la guía digital vence en 24 horas.', fuente: FUENTES.protocolo, enTexto: 'siempre' },
+  { texto: 'Para dar guías, la finca necesita su CVO al día (Decreto 37918, art. 17); todo establecimiento con ganado debe tener CVO (Decreto 44336, art. 6).', fuente: FUENTES.decreto37918, enTexto: 'sinCvo' },
+  { texto: 'Un animal que no está en la autorización de salida no puede salir; sin notificar la salida en el sistema hay sanción.', fuente: FUENTES.protocolo, enTexto: 'no' },
 ];
+
+/** Cuántos animales salen en la tabla de la respuesta; el resto va en los datos. */
+export const MAX_FILAS_GUIA = 30;
 
 /** Datos de la finca que pide la guía (Decreto 44336, reglamento art. 9 c y h; protocolo: CUE) y si faltan. */
 export function faltaFinca(f: { cue: string | null; cvo: string | null; marcaGanado: string | null }): string[] {

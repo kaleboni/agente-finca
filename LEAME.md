@@ -208,18 +208,25 @@ para llenar la guía en Trazar-Agro (app, web u oficina de SENASA). La autoridad
   entre zonas no avisa: la app no sabe si se cruza un camino público. El reglamento permite una guía permanente de un año
   entre terrenos del mismo establecimiento a no más de 5 km (art. 14 del reglamento).
 - **`guia_movilizacion`** (LECTURA; todos los puestos): para unos aretes (sirve el final, «el 9413»), una zona o un lote
-  de venta ya creado (id, número de liquidación o fecha). Trae:
+  de venta ya creado: su fecha (todos los puestos) o su id o número de liquidación (quien ve plata). Trae:
   - **Origen:** la finca con su CUE, CVO y marca (fierro), o «(falta)».
   - **Destino:** el que se diga; con un lote, su subasta.
-  - **Cada animal:** arete, sexo, tipo, raza, ingreso, peso de la última pesa y retiro.
-  - **Lo que le falta a cada uno:** arete de SENASA, sexo o retiro de medicamentos. Pedido por arete, también dice si ya
-    no está en finca.
+  - **Cada animal:** arete, sexo, tipo, raza, ingreso y peso de la última pesa. La tabla trae los primeros 30 y dice
+    cuántos más hay y cuáles de ellos tienen algo pendiente; los datos traen todos, con su retiro.
+  - **Lo que le falta a cada uno:** arete de SENASA, sexo o retiro de medicamentos (también «sin dato de retiro»). Un
+    animal muerto sale con «murió».
+  - **Vendidos:** un animal que salió en una venta a una semana o menos del día de salida va en esa guía y no es un
+    faltante (se reconoce por su movimiento de venta, que el peón sí ve; los lotes no). Uno vendido en otra fecha sale con
+    «ya no está en finca (se vendió el …)». Pedida por aretes sin fecha, si todos salieron en la venta del mismo día, la
+    salida es ese día.
   - **Lo que la persona llena en Trazar-Agro:** dueño y su cédula, hora, transportista, vehículo, destino, cambio de dueño
     y si es puro registrado.
-  - **Recordatorios con su fuente.**
+  - **Recordatorios:** dos en la respuesta (y el del CVO si falta), con un solo enlace; los cuatro, con su fuente, en los
+    datos.
 
-  El retiro se revisa el día de salida (por defecto hoy; con un lote, su fecha). No lleva montos. El lote solo lo pide
-  quien ve plata: el peón no ve las ventas, pero sí arma la guía por aretes o por zona.
+  El retiro se revisa el día de salida (por defecto hoy; con un lote, su fecha). No lleva montos. El peón no ve las ventas
+  ni los lotes: arma la guía por aretes, por zona o por la fecha de la venta (salen todos los vendidos ese día; si fueron
+  a lugares distintos, una guía por destino, pedida por aretes). Dos lotes el mismo día: quien ve plata dice cuál.
 - **Lo que pide la guía** (Decreto 44336, art. 9 del reglamento, reformado por el art. 26): número de guía y de
   autorización, código del establecimiento de origen y de destino, dueño y su cédula, el CIIO y el sexo de cada animal, la
   marca de ganado, totales por sexo, fecha y hora de salida, transportista y vehículo, cambio de dueño, si es puro
@@ -230,15 +237,22 @@ para llenar la guía en Trazar-Agro (app, web u oficina de SENASA). La autoridad
   - Sin CVO al día no se dan guías (Decreto 37918, art. 17), y todo establecimiento con ganado debe tener CVO (Decreto
     44336, art. 6).
 - **Perfil de la finca:** el dueño anota con `actualizar_perfil_empresa` el **CUE** (código único del establecimiento), el
-  número de **CVO** y la **marca de ganado**. Los tres salen en `ver_perfil_empresa` y los ven todos. La cédula del dueño
-  y la del transportista **no se guardan** a propósito: son datos personales que van solo en la guía.
+  número de **CVO** y la **marca de ganado**; con un texto vacío se borran. Los tres salen en `ver_perfil_empresa` y los
+  ven todos. La cédula del dueño y la del transportista **no se guardan** a propósito: son datos personales que van solo
+  en la guía.
+- **Antes de crear el lote:** la guía de ventas del agente le pide llamar `guia_movilizacion` con los aretes y la fecha de
+  la venta, para decir en la tarjeta del lote cuáles salen sin arete de SENASA antes de que confirmen.
 - **Por confirmar con SENASA:**
   - El formato del CUE y si coincide con el número de CVO. El protocolo los nombra por separado y no da formato.
   - El número completo del chip (con el 188 de Costa Rica): no se guarda, solo los 9 dígitos del arete visual.
   - La excepción de «machos de engorde que se sacrifican antes de los 18 meses» de las preguntas frecuentes del MAG: el
     decreto no la trae, así que no se usa.
 - **Tabla:** `empresas` suma `cue`, `cvo` y `marca_ganado` (migración `20261224000000_trazabilidad.sql`). Las ven todos los
-  miembros y las cambia solo el dueño (`empresas_editar`).
+  miembros y las cambia solo el dueño (`empresas_editar`). `empresas` no tiene disparador de auditoría (ya era así).
+- **Si el código llega antes que la migración:** `ver_perfil_empresa` y `guia_movilizacion` funcionan igual. Revisan en
+  `pg_attribute` si las columnas existen y, si no, leen los tres datos como vacíos (el perfil no muestra la línea de
+  SENASA y la guía dice que se escriben a mano). `actualizar_perfil_empresa` con `cue`, `cvo` o `marcaGanado` responde
+  que todavía no se pueden guardar y no guarda nada; con los datos de siempre funciona. Igual, la migración va primero.
 - **Fuentes** (consultadas el 21/12/2026):
   - [Decreto Ejecutivo 44336-MAG-S-SP-MOPT](https://mag.go.cr/download/65/sistema-nacional-de-trazabilidad-bovina-y-bufalina-en-costa-rica/3513/decreto-ejecutivo-no-44336-mag-s-sp-mopt.pdf)
   - [Protocolo de identificación individual](https://mag.go.cr/download/65/sistema-nacional-de-trazabilidad-bovina-y-bufalina-en-costa-rica/3518/protocolo-identificacion-individual-rastreabilidad-del-ganado-bovino.pdf)
