@@ -9,6 +9,7 @@ import { cargarAnimales } from './cargar.js';
 import { costoCabezaDiaEstabulado } from './estabulado.js';
 import { cargarPreciosSubasta } from './precios-subasta.js';
 import { pesosVentaDe } from './pronosticos.js';
+import { seriesDePeso } from './punto-de-partida.js';
 import { retirosDeEmpresa } from './retiro.js';
 import { cargarLotes, ventasLiquidadas } from './ventas.js';
 
@@ -69,12 +70,8 @@ export interface DatosVenta {
  */
 export async function datosVentaDeEmpresa(tx: Tx, empresaId: string, hoy: string): Promise<DatosVenta> {
   const enFinca = (await cargarAnimales(tx, empresaId, true, hoy)).filter((a) => a.estado === 'en_finca');
-  const pesas = new Map<string, { fecha: string; pesoKg: number }[]>();
-  for (const p of (await tx.query<{ animal_id: string; fecha: string; peso_kg: number }>(
-    `select pl.animal_id, p.fecha, pl.peso_kg from pesaje_lineas pl join pesajes p on p.id = pl.pesaje_id
-      where pl.empresa_id = $1 and p.fecha <= $2 order by p.fecha, p.creado_en`, [empresaId, hoy])).rows) {
-    pesas.set(p.animal_id, [...(pesas.get(p.animal_id) ?? []), { fecha: p.fecha, pesoKg: Number(p.peso_kg) }]);
-  }
+  // La primera pesa es el punto de partida: a un animal de cargar_inventario, el día en que se cargó (no el de ingreso).
+  const series = await seriesDePeso(tx, empresaId, enFinca, hoy);
   const estabulado = new Set((await tx.query<{ id: string }>(
     `select id from zonas where empresa_id = $1 and tipo = 'estabulado'`, [empresaId])).rows.map((z) => z.id));
   const alimentoDia = enFinca.some((a) => a.zonaId && estabulado.has(a.zonaId)) ? await costoCabezaDiaEstabulado(tx, empresaId, hoy) : null;
@@ -91,7 +88,7 @@ export async function datosVentaDeEmpresa(tx: Tx, empresaId: string, hoy: string
   const subastas = await cargarPreciosSubasta(tx, empresaId, sumarDias(hoy, -DIAS_VIGENCIA_SUBASTA), hoy);
 
   const animales = enFinca.map((a): AnimalVenta => {
-    const tendencia = tendenciaPeso([{ fecha: a.fechaIngreso, pesoKg: Number(a.pesoIngresoKg) }, ...(pesas.get(a.id) ?? [])], hoy);
+    const tendencia = tendenciaPeso(series.get(a.id)!, hoy);
     const engorda = tendencia.kgDia !== null && tendencia.kgDia > 0;
     const fijado = a.precioMercado !== undefined && FIJADO_A_MANO.has(a.precioMercado.fuente);
     const pesoHoyKg = redondear2(tendencia.ultimoPesoKg + (engorda ? tendencia.kgDia! * diasEntre(tendencia.ultimaFecha, hoy) : 0));

@@ -120,7 +120,7 @@ describe('cierreAnimal', () => {
 
 describe('puntoDePartida', () => {
   const base = (d: Partial<DatosPartida> = {}): DatosPartida => ({
-    fechaIngreso: '2026-08-01', pesoIngresoKg: 400, fechaVenta: '2026-12-01', cargado: false, fechaCarga: '2026-08-01',
+    fechaIngreso: '2026-08-01', pesoIngresoKg: 400, hasta: '2026-12-01', cargado: false, fechaCarga: '2026-08-01',
     migrado: false, lineaCompra: { monto: 400_000, precioKg: 1000 }, pesas: [], ...d,
   });
 

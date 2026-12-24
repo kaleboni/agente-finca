@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { PrecioSubasta } from '../src/calculos/precios-subasta.js';
 import { guardarPreciosSubasta } from '../src/dominio/precios-subasta.js';
 import type { Db } from '../src/tipos.js';
-import { crearDbPrueba, IDS, sembrar, sembrarAnimal } from './ayuda/db.js';
+import { crearDbPrueba, guardadoEl, IDS, sembrar, sembrarAnimal } from './ayuda/db.js';
 import { herramientasDe, llamar as llamarEn, type Usuario } from './ayuda/mcp.js';
 
 let db: Db;
@@ -207,5 +207,28 @@ describe('vender_o_engordar', () => {
     expect(r.datos.animales.map((a: { arete: string }) => a.arete)).toEqual(['E1']);
     expect(r.texto).toMatch(/En el peso de venta o a 30 días de llegar:/);
     expect(r.texto).toMatch(/\| E1 \| Estabulado \| 380,0 kg \| 1 kg\/día \| ₡1\s500 \| ₡550\s050 \| seguir 20 días \|/);
+  });
+});
+
+describe('vender_o_engordar: punto de partida del ritmo (segunda revisión)', () => {
+  const ENERO = '2027-01-23';
+
+  it('un animal de cargar_inventario con fecha de ingreso vieja: el ritmo se mide desde el día en que se cargó', async () => {
+    // Entró el 01/09/2026, se cargó el 24/12/2026 con 401 kg, pesó 433 kg el 22/01/2027: 1,1 kg/día, no 0,22 desde el ingreso.
+    await llamarEn(db, 'admin', 'cargar_inventario', {
+      zona: 'Estabulado', fechaIngreso: '2026-09-01', animales: [{ arete: 'C1', tipo: 'Novillo', pesoKg: 401 }],
+    }, ENERO);
+    await guardadoEl(db, 'C1', '2026-12-24');
+    const c1 = (await db.transaccion((tx) => tx.query<{ id: string }>(`select id from animales where arete = 'C1'`))).rows[0].id;
+    await pesar(c1, [['2027-01-22', 433]]);
+
+    // En el estabulado a ₡600 por día y ₡1.500/kg: seguir 60 días más deja ₡59.535 más (desde el ingreso diría «vender ya»).
+    const r = await llamarEn(db, 'dueno', 'vender_o_engordar', { aretes: ['C1'], costoDia: 600, precioKg: 1500 }, ENERO);
+    expect(r.error).toBe(false);
+    const [a] = r.datos.animales;
+    expect(a).toMatchObject({ arete: 'C1', kgDia: 1.1, pesoHoyKg: 434.1, estado: 'seguir', confianza: 'baja' });
+    expect(a.mejor).toMatchObject({ dias: 60 });
+    expect(a.ganaEsperar).toBeCloseTo(59_535, -1);
+    expect(r.texto).toMatch(/\*\*C1\*\*.*Le conviene seguir 60 días más/);
   });
 });

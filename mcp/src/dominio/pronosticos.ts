@@ -1,6 +1,7 @@
 import { avisosLleganAlPeso, pesoVentaDe, pronosticoAnimal, type AnimalPronostico, type PesoVenta } from '../calculos/pronosticos.js';
 import type { Tx } from '../tipos.js';
 import { cargarAnimales } from './cargar.js';
+import { seriesDePeso } from './punto-de-partida.js';
 
 export interface AnimalConZona extends AnimalPronostico {
   zonaId: string | null;
@@ -20,12 +21,8 @@ export async function pesosVentaDe(tx: Tx, empresaId: string): Promise<PesoVenta
 export async function pronosticosDeEmpresa(tx: Tx, empresaId: string, hoy: string): Promise<{ pesos: PesoVenta[]; animales: AnimalConZona[]; sinPeso: string[] }> {
   const pesos = await pesosVentaDe(tx, empresaId);
   const enFinca = (await cargarAnimales(tx, empresaId, false, hoy)).filter((a) => a.estado === 'en_finca');
-  const pesas = new Map<string, { fecha: string; pesoKg: number }[]>();
-  for (const p of (await tx.query<{ animal_id: string; fecha: string; peso_kg: number }>(
-    `select pl.animal_id, p.fecha, pl.peso_kg from pesaje_lineas pl join pesajes p on p.id = pl.pesaje_id
-      where pl.empresa_id = $1 and p.fecha <= $2 order by p.fecha, p.creado_en`, [empresaId, hoy])).rows) {
-    pesas.set(p.animal_id, [...(pesas.get(p.animal_id) ?? []), { fecha: p.fecha, pesoKg: Number(p.peso_kg) }]);
-  }
+  // La primera pesa es el punto de partida: a un animal de cargar_inventario, el día en que se cargó (no el de ingreso).
+  const series = await seriesDePeso(tx, empresaId, enFinca, hoy);
   const animales: AnimalConZona[] = [];
   const sinPeso = new Set<string>();
   for (const a of enFinca) {
@@ -34,10 +31,9 @@ export async function pronosticosDeEmpresa(tx: Tx, empresaId: string, hoy: strin
       sinPeso.add(a.tipo);
       continue;
     }
-    const serie = [{ fecha: a.fechaIngreso, pesoKg: Number(a.pesoIngresoKg) }, ...(pesas.get(a.id) ?? [])];
     animales.push({
       id: a.id, arete: a.arete, tipo: a.tipo, zona: a.zona, zonaId: a.zonaId, avisoDias: peso.avisoDias,
-      pronostico: pronosticoAnimal(serie, peso.pesoKg, hoy),
+      pronostico: pronosticoAnimal(series.get(a.id)!, peso.pesoKg, hoy),
     });
   }
   return { pesos, animales, sinPeso: [...sinPeso].sort() };
