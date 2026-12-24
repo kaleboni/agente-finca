@@ -87,6 +87,17 @@ export async function sembrarAnimal(db: Db, a: AnimalSembrado): Promise<string> 
   });
 }
 
+/**
+ * Como si el animal se hubiera guardado ese día (a mediodía en Costa Rica), por ejemplo cargado con cargar_inventario.
+ * La base pone la hora de verdad y no deja cambiarla (sellar()), así que se apagan los disparadores solo en esta transacción.
+ */
+export async function guardadoEl(db: Db, arete: string, dia: string, empresa: string = IDS.biv): Promise<void> {
+  await db.transaccion(async (tx) => {
+    await tx.query(`set local session_replication_role = replica`);
+    await tx.query(`update animales set creado_en = $3::timestamptz where empresa_id = $1 and arete = $2`, [empresa, arete, `${dia}T12:00:00-06:00`]);
+  });
+}
+
 /** Traslada en la base (superusuario) un animal sembrado. `zona` nula = sale de la finca. */
 export async function moverEnBase(db: Db, animalId: string, zona: string | null, fecha: string, empresa: string = IDS.biv): Promise<void> {
   const destino = zona ? await zonaId(db, empresa, zona) : null;

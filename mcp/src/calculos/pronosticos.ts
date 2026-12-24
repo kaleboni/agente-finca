@@ -6,9 +6,9 @@ import { normalizarTexto } from './salud.js';
 /**
  * Pronóstico de venta: a qué ritmo engorda cada animal y cuándo llega al peso al que vende la finca. Sin IA.
  *
- * El ritmo sale de las últimas pesas (el peso de ingreso cuenta como la primera): con 3 o más, la recta que mejor
- * pasa por ellas (regresión lineal simple), que no se deja llevar por una sola pesa mala; con 2, la diferencia entre
- * las dos; con 1, todavía no hay ritmo. Se usan las últimas 4 porque lo que importa es cómo engorda ahora, no hace meses.
+ * El ritmo sale de las últimas pesas (el punto de partida cuenta como la primera: ver punto-de-partida.ts): con 3 o
+ * más, la recta que mejor pasa por ellas (regresión lineal simple), que no se deja llevar por una sola pesa mala; con 2,
+ * la diferencia entre las dos; con 1, todavía no hay ritmo. Se usan las últimas 4 porque lo que importa es cómo engorda ahora, no hace meses.
  */
 
 const ULTIMAS = 4;

@@ -234,7 +234,8 @@ nuevas. Solo para quien ve plata (dueño, administrador y contador).
   liquidados y lo que falta.
 - **Cómo cuenta:**
   - Kilos ganados = peso de venta − peso de partida; por día, ÷ los días desde el peso de partida hasta la venta. El peso de
-    partida es el de ingreso, salvo:
+    partida es el de ingreso (`puntoDePartida`, en `mcp/src/calculos/punto-de-partida.ts`; lo usan también Pronósticos y
+    Vender o seguir engordando), salvo:
     - Cargados con `cargar_inventario` (sin compra ni línea de compra): la fecha es la de ingreso a la finca, pero el peso es
       el del día en que se cargaron (`animales.creado_en`, que la base sella y no deja cambiar). Se mide desde ese día. Si se
       cargaron el día de la venta o después, no se mide lo que ganaron (no cuentan en kilos, costo por kilo ni conversión).
@@ -278,6 +279,63 @@ Solo para el dueño. Sale de la auditoría que la base ya guardaba, sin IA y sin
   pregunta como dueño y como administrador, y corre el resumen del lunes con la fecha de mañana. El secreto de tareas
   lo toma de `mcp/.env`.
 
+## Vender o seguir engordando
+
+¿Vender hoy o dejarlo unos días más? Junta el ritmo de engorde, el precio de subasta por rango de peso, lo que cuesta
+tener al animal y el tiempo de retiro, sin IA. Como el simulador de venta de JetBov, pero con los datos que la finca ya
+tiene.
+
+- **Consultar:** `vender_o_engordar` (LECTURA; la ven el dueño, el administrador y el contador; el peón no). Con aretes
+  (hasta 3 sale cada plazo de cada uno; más, una fila por animal) o una zona (los más pesados primero). La tabla tiene a
+  lo sumo 30 animales y dice «…y N más»; los totales de arriba cuentan a todos. Sin nada, un resumen por zona (cuántos
+  conviene vender ya, seguir, da casi lo mismo, falta el costo por día, en retiro y sin datos) y los que están en el peso
+  de venta o a 30 días de llegar; si la finca no tiene peso de venta, los que conviene vender ya.
+- **Plazos:** 15, 30, 45 y 60 días (o los que se pidan con `dias`), más el día en que sale de retiro, el día en que llega
+  al peso de venta (si es en 90 días o menos) y, si el rango siguiente se paga menos, el último día en su rango.
+- **La cuenta, para cada plazo:** peso = peso de hoy (estimado, como en Pronósticos) + kg/día × días. El kg/día sale de
+  las pesas desde el peso de partida, como en Pronósticos: a un animal de `cargar_inventario`, desde el día en que se
+  cargó; a uno de la app vieja, desde el peso de su compra o la pesa igual a su ficha. Valor neto = kilos ×
+  ₡/kg × (1 − comisión) − flete. Diferencia = valor neto del plazo − costo por día × días − valor neto de hoy. Gana el
+  plazo con la mayor diferencia entre los que se pueden vender.
+- **Retiro:** lee los tratamientos con la misma regla que `crear_lote_venta` y `animales_en_retiro`
+  (`retirosDeEmpresa`). Los plazos antes del día en que el animal queda libre salen «en retiro», no se pueden vender y no
+  cuentan como mejor plazo; ese día se suma como plazo y esperar más se compara contra venderlo ese día. A un animal en
+  retiro nunca le sale «Conviene vender ya»: sale «No se puede vender hasta el …». Con un producto sin dato de retiro no
+  se sabe cuándo queda libre y no se recomienda nada: hay que anotar los días con `configurar_medicamento`.
+- **El ₡/kg:** el que se pregunta con `precioKg` («¿y si me pagan ₡1 500?»); si no, el fijado a mano
+  (`fijar_precio_mercado`) si es de los últimos 21 días (`DIAS_VIGENCIA_SUBASTA`, la misma vigencia de la subasta); si no,
+  el promedio de subasta de su categoría y del **rango de peso que tendría ese día** (últimas 3 semanas). Un precio
+  fijado más viejo no apaga los rangos de subasta: se usan y se dice; solo sin subasta se usa el viejo, con confianza
+  baja. Con el fijado a mano reciente se dice que no se ve el salto de rango. El ₡/kg cambia de un rango al siguiente
+  (casi siempre baja en el más pesado): la herramienta dice la fecha en que pasa de rango y cuánto cambia el kilo. Se
+  supone que el precio de hoy se mantiene: no adivina precios. Un plazo cuyo peso no tiene precio queda sin valor.
+- **Costo por día:** en el estabulado, el alimento por cabeza de los últimos 7 días (el de `pronostico_venta`); para
+  todos, los gastos anotados al animal (`costos_animal`, concepto gasto). Esos gastos son de una sola vez (vacunas,
+  desparasitante): no se cuentan como diarios, sino repartidos en todos los días que lleva en la finca, y al menos en 90,
+  para que un gasto de la entrada en un animal recién llegado no parezca de todos los días. Es lo que se le ha gastado en
+  promedio por día de estadía. Los gastos generales, la planilla y el alquiler no entran.
+- **Sin el costo por día completo no se recomienda esperar:** en potrero (el pasto, la planilla y el alquiler no se
+  anotan) y en el estabulado sin mezclas del mixer en 7 días. Lo anotado es solo una parte del costo, así que con eso la
+  cuenta siempre empujaría a seguir engordando. Entonces sale «Sin el costo por día no se puede recomendar esperar», con
+  cuánto sube el valor en cada plazo y hasta qué costo por día pagaría esperar. Si ni a ese costo parcial esperar paga
+  (el salto de rango llega ya, no engorda), sí puede decir «Conviene vender ya». Con `costoDia` («¿y si me cuesta ₡1 000
+  al día?») se usa ese costo para todos los animales de la consulta y se recomienda con él.
+- **Comisión y flete:** los de las últimas ventas liquidadas, como el precio mínimo; si no hay, 3,5 % y ₡0, y la nota dice
+  que son los de por defecto.
+- **Recomendación:** «Conviene vender ya» (ningún plazo deja más, no engorda o baja de peso), «Le conviene seguir N días
+  más (hasta el …)», «Da casi lo mismo» (seguir deja menos del 1 % del valor), «Sin el costo por día no se puede
+  recomendar esperar» o «No se puede vender hasta el …», con la razón verdadera: si lo que engorda en un día, al ₡/kg de
+  hoy, no paga el costo de ese día, la razón es el costo (y el salto de rango se menciona de paso); si sí lo paga, el
+  salto de rango; si no, cuánto sube y cuánto cuesta.
+- **Confianza baja:** con 2 pesas o la última de hace más de 45 días, sin el costo por día completo, un precio fijado
+  viejo sin subasta, o un plazo sin precio. Nunca es alta sin el costo por día. Sin sexo anotado no hay categoría de
+  subasta y no se compara (se puede fijar el precio a mano o preguntar con `precioKg`); con solo el peso de entrada
+  tampoco: hay que pesarlo.
+- **Tipo de cambio:** no se usa. Los precios de subasta, los costos y las ventas están en colones; nada de la cuenta está
+  en dólares.
+- **Sin tablas nuevas** ni migración: lee pesas, precios de subasta, precios fijados, mezclas, `costos_animal`,
+  tratamientos y ventas.
+
 ## Pronósticos
 
 Cuándo llega cada animal al peso de venta y cuándo se acaba cada insumo. Sale de las pesas y de la bodega, sin IA.
@@ -286,9 +344,18 @@ Cuándo llega cada animal al peso de venta y cuándo se acaba cada insumo. Sale 
   Lo guardan el dueño y el administrador con `configurar_peso_venta`, con los días de anticipación del aviso
   (15 si no se dicen). El tipo se reconoce en singular o plural. Si no hay peso, el pronóstico lo pide en vez de
   inventar fechas.
-- **Ritmo de engorde:** con las últimas 4 pesas, contando el peso de entrada. Con 3 o más es la recta que mejor pasa por
+- **Ritmo de engorde:** con las últimas 4 pesas, contando el peso de partida. Con 3 o más es la recta que mejor pasa por
   ellas (regresión lineal simple), así una pesa mala no lo mueve tanto. Con 2 es la diferencia simple. Con 1 no hay
   ritmo. La confianza es baja con 2 pesas o si la última tiene más de 45 días.
+- **Peso de partida** (la primera pesa de la serie): la misma regla del cierre por lote (`puntoDePartida`, en
+  `mcp/src/calculos/punto-de-partida.ts`). Casi siempre es la fecha y el peso de ingreso, salvo:
+  - Cargados con `cargar_inventario` después de entrar a la finca: el peso es el del día en que se cargaron
+    (`animales.creado_en`), así que se cuenta desde ese día y no desde la fecha de ingreso. Un animal que entró el
+    01/09/2026, se cargó el 24/12/2026 con 401 kg y pesó 433 kg el 22/01/2027 engorda 1,1 kg/día, no 0,22. Cargado hoy,
+    el peso de partida es el de hoy.
+  - Migrados de la app vieja: el peso de su compra si la ficha traía otro; si la ficha trae su última pesa, desde esa
+    pesa.
+  Lo usan `pronostico_venta`, el aviso de «llegan al peso» y `vender_o_engordar`.
 - **Fecha de llegada:** el peso de hoy se estima desde la última pesa, a su ritmo. El que ya pasó el peso queda
   «ya está». Al que bajó de peso o no engorda no se le pone fecha: hay que revisarlo.
 - **Consultar:** `pronostico_venta`. Sin nada da un resumen por zona: cabezas, cuántos ya están, cuántos llegan dentro

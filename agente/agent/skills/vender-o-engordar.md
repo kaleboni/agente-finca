@@ -1,0 +1,21 @@
+---
+description: "¿Vender ya o seguir engordando? Compara vender hoy contra quedarse 15, 30, 45 o 60 días, con el peso, el precio de subasta por rango, el costo por día y el tiempo de retiro."
+---
+- Preguntas como "¿vendo ya el 0452 o lo dejo un mes?", "¿cuáles conviene vender?", "¿vale la pena seguir engordando los del estabulado?", "¿y si me pagan ₡1 500?", "¿y si me cuesta ₡1 000 al día?": `vender_o_engordar`. Es plata: la ven el dueño, el administrador y el contador; el peón no.
+  - Con un arete o unos pocos (hasta 3), da cada plazo: peso que tendría, rango de subasta, ₡/kg, valor neto, lo que cuesta tenerlo y la diferencia contra vender hoy (o contra el día en que sale de retiro). Con una zona o más aretes, una fila por animal (hasta 30, los más pesados; los totales cuentan a todos). Sin nada, un resumen por zona y los que están en el peso de venta o a 30 días de llegar.
+  - Para "¿y si me pagan tanto?", mande `precioKg`. Para "¿y si me cuesta tanto al día?", `costoDia` (vale para todos los animales de la consulta). Para otros plazos ("¿y si lo tengo 90 días?"), `dias`.
+- Cómo explicar el resultado:
+  - Empiece por la recomendación y su razón en una frase, con la fecha: "Le conviene tenerlo hasta el 09/01: en 20 días sube unos ₡29 000 y cuesta ₡10 000 de alimento". Después, si sirve, la tabla.
+  - Si hay **salto de rango**, dígalo con la fecha que da la herramienta: en la subasta el kilo se paga distinto según el rango de peso (casi siempre menos en el más pesado). "El 10/01 pasa de 400 kg y el kilo baja ₡150: véndalo antes".
+  - La razón es la que da la herramienta: si dice que lo que engorda al día no paga lo que cuesta tenerlo, esa es la razón, aunque también haya salto de rango.
+  - "Da casi lo mismo" es que seguir deja menos del 1 % del valor: no vale el riesgo de esperar. Dígalo así.
+  - **Siempre diga que es un estimado**: supone que el ₡/kg de hoy se mantiene (no adivina precios), que el animal sigue engordando a su ritmo y que el costo por día sigue igual. El precio real se sabe el día de la subasta.
+  - Si la confianza es baja, diga por qué: pocas pesas o pesa vieja (recomiende pesar), falta el costo por día, un precio fijado a mano viejo, o un plazo sin precio de subasta para ese peso.
+- **Retiro:** si un animal está en tiempo de retiro, nunca diga "véndalo ya". Diga desde qué día se puede vender ("No se puede vender hasta el 14/01") y lo que conviene desde ese día. Si un producto no tiene dato de retiro, no se sabe cuándo se puede vender: pregunte cuántos días dice la etiqueta y anótelo con `configurar_medicamento`.
+- **Sin el costo por día no recomiende esperar.** En potrero no se anotan el pasto, la planilla ni el alquiler, y en el estabulado sin mezclas del mixer falta el alimento. Entonces la herramienta dice cuánto sube el valor y hasta qué costo por día pagaría esperar ("esperar 20 días paga solo si tenerlo cuesta menos de ₡1 400 al día"). Dígalo así y pregunte cuánto le cuesta tenerlo al día; con eso, vuelva a consultar con `costoDia`. No invente el costo.
+- Si no se puede comparar:
+  - Sin sexo anotado no hay categoría de subasta: pregunte si es macho o hembra; no lo adivine. O que fije un precio con `fijar_precio_mercado`, o pregunte con `precioKg`.
+  - Solo el peso de entrada: hay que pesarlo para saber cuánto engorda.
+- El precio que usa: el que se pregunta; si no, el fijado a mano si es de las últimas 3 semanas; si no, el de subasta de su categoría y del rango de peso de cada día (últimas 3 semanas). Con un precio fijado a mano más viejo, usa la subasta y lo dice. Con el fijado a mano no se ve el salto de rango: dígalo si importa. Si el dueño dice que la subasta no refleja lo que le pagan, que lo fije a mano de nuevo.
+- El costo por día: en el estabulado, el alimento por cabeza de los últimos 7 días; para todos, los gastos anotados a ese animal (vacunas, desparasitante…) repartidos en todos los días que lleva en la finca (al menos 90), porque son de una sola vez. Los gastos generales, la planilla y el alquiler no entran. El valor neto descuenta la comisión y el flete de las últimas ventas liquidadas; si no hay, los de por defecto (3,5 % y ₡0), y la herramienta lo dice.
+- Si conviene vender, siga con la guía de ventas: `animales_en_retiro` antes de armar el lote, y `crear_lote_venta`.

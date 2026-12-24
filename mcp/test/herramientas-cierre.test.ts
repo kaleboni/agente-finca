@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { migrarBiv, type RespaldoGbiv } from '../src/migracion/biv.js';
 import type { Db } from '../src/tipos.js';
-import { crearDbPrueba, IDS, sembrar, sembrarAnimal } from './ayuda/db.js';
+import { crearDbPrueba, guardadoEl as guardadoElEn, IDS, sembrar, sembrarAnimal } from './ayuda/db.js';
 import { herramientasDe, llamar as llamarEn, type Usuario } from './ayuda/mcp.js';
 
 let db: Db;
@@ -10,14 +10,7 @@ const llamar = (u: Usuario, h: string, args: Record<string, unknown> = {}, hoy =
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const animal = (r: { datos: any }, arete: string) => r.datos.animales.find((a: { arete: string }) => a.arete === arete);
 
-/**
- * Como si el animal se hubiera guardado ese día (a mediodía en Costa Rica). La base pone la hora de verdad y no deja
- * cambiarla (sellar()), así que la prueba apaga los disparadores solo en esta transacción.
- */
-const guardadoEl = (arete: string, dia: string) => db.transaccion(async (tx) => {
-  await tx.query(`set local session_replication_role = replica`);
-  await tx.query(`update animales set creado_en = $3::timestamptz where empresa_id = $1 and arete = $2`, [IDS.biv, arete, `${dia}T12:00:00-06:00`]);
-});
+const guardadoEl = (arete: string, dia: string) => guardadoElEn(db, arete, dia);
 /** Filas de la tabla por animal en el texto (sin el encabezado ni la raya). */
 const filasTabla = (texto: string) => texto.split('\n').filter((l) => l.startsWith('| ')).length - 2;
 

@@ -4,6 +4,7 @@ import {
 import type { Mov } from '../calculos/ganado.js';
 import type { Tx } from '../tipos.js';
 import { cargarMovimientos } from './cargar.js';
+import { origenesDePeso } from './punto-de-partida.js';
 import { cargarLotes, type LoteCargado } from './ventas.js';
 
 export interface CierreDeLote {
@@ -47,15 +48,9 @@ export async function cierresDeLotes(tx: Tx, empresaId: string): Promise<CierreD
     porId.get(s.mezcla_id)?.lineas.push({ insumo: s.insumo, unidad: s.unidad, cantidad: Number(s.cantidad) });
   }
 
-  // De dónde sale el peso de partida de cada animal vendido: cargado con cargar_inventario (sin compra ni línea de compra),
-  // migrado de la app vieja (su compra lo dice) o comprado. La fecha de carga es el día en que se guardó, en Costa Rica.
-  const origen = new Map((await tx.query<{ animal_id: string; cargado: boolean; migrado: boolean; fecha_carga: string; monto: number | null; precio_kg: number | null }>(
-    `select a.id as animal_id, (a.compra_id is null and cl.id is null) as cargado,
-            coalesce(c.obs like 'Migrada de la app vieja%', false) as migrado,
-            to_char(a.creado_en at time zone 'America/Costa_Rica', 'YYYY-MM-DD') as fecha_carga, cl.monto, cl.precio_kg
-       from animales a left join compra_lineas cl on cl.animal_id = a.id left join compras c on c.id = a.compra_id
-      where a.empresa_id = $1 and a.id in (select animal_id from ventas where empresa_id = $1)`, [empresaId])).rows.map((r) => [r.animal_id, r]));
-  const migrados = [...origen.values()].filter((o) => o.migrado).map((o) => o.animal_id);
+  // De dónde sale el peso de partida de cada animal vendido (ver origenesDePeso).
+  const origen = await origenesDePeso(tx, empresaId, [...new Set(lotes.flatMap((l) => l.ventas.map((v) => v.animalId)))]);
+  const migrados = [...origen].filter(([, o]) => o.migrado).map(([id]) => id);
   const pesas = new Map<string, { fecha: string; pesoKg: number }[]>();
   if (migrados.length) {
     for (const p of (await tx.query<{ animal_id: string; fecha: string; peso_kg: number }>(
@@ -69,10 +64,9 @@ export async function cierresDeLotes(tx: Tx, empresaId: string): Promise<CierreD
     for (const v of lote.ventas) {
       const o = origen.get(v.animalId);
       partidas.set(v.id, puntoDePartida({
-        fechaIngreso: v.fechaIngreso, pesoIngresoKg: Number(v.pesoCompraKg), fechaVenta: lote.fecha,
-        cargado: o?.cargado ?? false, fechaCarga: o?.fecha_carga ?? v.fechaIngreso, migrado: o?.migrado ?? false,
-        lineaCompra: o && o.monto !== null && o.precio_kg !== null ? { monto: Number(o.monto), precioKg: Number(o.precio_kg) } : null,
-        pesas: pesas.get(v.animalId) ?? [],
+        fechaIngreso: v.fechaIngreso, pesoIngresoKg: Number(v.pesoCompraKg), hasta: lote.fecha,
+        cargado: o?.cargado ?? false, fechaCarga: o?.fechaCarga ?? v.fechaIngreso, migrado: o?.migrado ?? false,
+        lineaCompra: o?.lineaCompra ?? null, pesas: pesas.get(v.animalId) ?? [],
       }));
     }
   }

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ejecutarTareasDiarias } from '../src/dominio/tareas.js';
+import { migrarBiv, type RespaldoGbiv } from '../src/migracion/biv.js';
 import type { Db } from '../src/tipos.js';
-import { crearDbPrueba, IDS, moverEnBase, sembrar, sembrarAnimal } from './ayuda/db.js';
+import { crearDbPrueba, guardadoEl, IDS, moverEnBase, sembrar, sembrarAnimal } from './ayuda/db.js';
 import { herramientasDe, llamar as llamarEn, type Usuario } from './ayuda/mcp.js';
 
 let db: Db;
@@ -196,5 +197,69 @@ describe('días de inventario de los insumos', () => {
     const r = await llamar('dueno', 'configurar_aviso_insumo', { avisoDias: 3, insumo: 'Melaza' });
     expect(r.error).toBe(true);
     expect(r.texto).toMatch(/No encontré el insumo Melaza, así que no guardé nada\. Insumos: Sal/);
+  });
+});
+
+describe('punto de partida del ritmo (segunda revisión)', () => {
+  const ENERO = '2027-01-23';
+
+  it('un animal de cargar_inventario con fecha de ingreso vieja: el ritmo se mide desde el día en que se cargó', async () => {
+    // Entró a la finca el 01/09/2026, se cargó el 24/12/2026 con 401 kg y se pesó 433 kg el 22/01/2027: 32 kg en 29 días.
+    // Desde el ingreso daría 0,22 kg/día y llegaría a los 450 kg en más de dos meses.
+    const carga = await llamar('admin', 'cargar_inventario', {
+      zona: 'Estabulado', fechaIngreso: '2026-09-01', animales: [{ arete: 'C1', tipo: 'Novillo', pesoKg: 401 }],
+    }, ENERO);
+    expect(carga.error).toBe(false);
+    await guardadoEl(db, 'C1', '2026-12-24');
+    const c1 = (await db.transaccion((tx) => tx.query<{ id: string }>(`select id from animales where arete = 'C1'`))).rows[0].id;
+    await pesar(c1, [['2027-01-22', 433]]);
+    await llamar('dueno', 'configurar_peso_venta', { pesoKg: 450, avisoDias: 20 }, ENERO);
+
+    const r = await llamar('admin', 'pronostico_venta', { aretes: ['C1'] }, ENERO);
+    const [a] = r.datos.animales;
+    expect(a.tendencia).toMatchObject({ kgDia: 1.1, pesas: 2, confianza: 'baja', motivo: 'solo 2 pesas' });
+    expect(a).toMatchObject({ estado: 'en_camino', pesoHoyKg: 434.1, dias: 15, fecha: '2027-02-07' });
+
+    // El aviso de las 6 a. m. sale porque llega en menos de 20 días (desde el ingreso no saldría).
+    await ejecutarTareasDiarias(db, ENERO);
+    expect((await db.transaccion((tx) => tx.query<{ texto: string }>(
+      `select texto from notificaciones where usuario_id = $1 and tipo = 'llega_al_peso'`, [IDS.dueno]))).rows)
+      .toEqual([{ texto: 'Estabulado: C1 llega al peso el 07/02/2027.' }]);
+  });
+
+  it('cargado el mismo día que entró: cuenta desde el ingreso, como siempre', async () => {
+    await llamar('admin', 'cargar_inventario', { zona: 'Estabulado', fechaIngreso: '2026-11-20', animales: [{ arete: 'C2', tipo: 'Novillo', pesoKg: 400 }] });
+    await guardadoEl(db, 'C2', '2026-11-20');
+    const c2 = (await db.transaccion((tx) => tx.query<{ id: string }>(`select id from animales where arete = 'C2'`))).rows[0].id;
+    await pesar(c2, [['2026-12-20', 430]]);
+    await llamar('dueno', 'configurar_peso_venta', { pesoKg: 450 });
+    const [a] = (await llamar('admin', 'pronostico_venta', { aretes: ['C2'] })).datos.animales;
+    expect(a.tendencia).toMatchObject({ kgDia: 1, pesas: 2 });
+  });
+
+  it('migrados de la app vieja: el peso de su compra, o desde la pesa igual al peso de la ficha', async () => {
+    // M1: la ficha trae 380 kg, pero se compró en 300 kg (₡300.000 a ₡1.000/kg) el 01/10/2026; pesa 380 el 15/11: 80 kg en 45 días.
+    // M2: la ficha trae su última pesa (350 kg el 15/11); antes pesó 320 el 16/10: 30 kg en 30 días.
+    const respaldo: RespaldoGbiv = {
+      animales: [
+        { id: 'm1', fecha: '2026-10-01', arete: 'M1', tipo: 'Toro', peso: 380, precioKg: 1000, flete: 5000, totalCompra: 305_000 },
+        { id: 'm2', fecha: '2026-10-01', arete: 'M2', tipo: 'Toro', peso: 350, precioKg: 1000, totalCompra: 350_000 },
+      ],
+      ventas: [], gastos: [], defunciones: [],
+      pesajes: [
+        { id: 'p1', animalId: 'm1', fecha: '2026-11-15', peso: 380 },
+        { id: 'p2', animalId: 'm2', fecha: '2026-10-16', peso: 320 },
+        { id: 'p3', animalId: 'm2', fecha: '2026-11-15', peso: 350 },
+      ],
+      ubicaciones: [{ zoneId: 'bajo1', animals: ['m1', 'm2'] }],
+    };
+    await db.transaccion((tx) => migrarBiv(tx, IDS.biv, respaldo));
+    await llamar('dueno', 'configurar_peso_venta', { pesoKg: 500 });
+    const r = await llamar('admin', 'pronostico_venta', { aretes: ['M1', 'M2'] });
+    const de = (arete: string) => r.datos.animales.find((a: { arete: string }) => a.arete === arete);
+    expect(de('M1').tendencia).toMatchObject({ kgDia: 1.78, pesas: 2 }); // desde la ficha: 0 kg/día, «no engorda»
+    expect(de('M1').estado).toBe('en_camino');
+    expect(de('M2').tendencia).toMatchObject({ kgDia: 1, pesas: 2 }); // sin el ingreso de 350 kg del 01/10
+    expect(de('M2').estado).toBe('en_camino');
   });
 });

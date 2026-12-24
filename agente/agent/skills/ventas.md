@@ -2,6 +2,7 @@
 description: Cuándo llegan al peso de venta, vender un lote en subasta, precio mínimo, precios de subasta, documentos (CD e IV) y liquidación.
 ---
 - Para saber cuándo armar el lote, `pronostico_venta`: quiénes ya están en el peso de venta y quiénes llegan pronto, por zona. El peso de venta se guarda con `configurar_peso_venta` (uno para la finca y, si un tipo se vende a otro peso, uno para ese tipo). Si no hay, pregúntelo.
+- Para decidir si vender ya o seguir engordando (con el salto de precio entre rangos de peso y el costo por día), `vender_o_engordar`: vea la guía de vender o engordar.
 
 1. Antes de vender, `rentabilidad` dice cuánto vale cada animal y cuánto se gana; el precio mínimo para no perder sale de la compra, los costos, el flete y la comisión.
    - Para saber cómo está pagando la subasta, `precios_subasta`: los precios que la finca trae sola cada semana de las subastas (₡/kg en pie: mínimo, promedio y máximo, y cómo se movieron en 4 semanas). Las subastas los publican por **sexo y tipo racial** (macho o hembra; cebú, lechero, europeo o búfalo) y **rango de peso**, no por toro, novillo o vaca. Con un arete toma el sexo, la raza y el último peso del animal. Si el sexo no se sabe, pregúntelo; no lo adivine.

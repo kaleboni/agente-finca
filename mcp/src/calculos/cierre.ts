@@ -1,5 +1,6 @@
 import { diasEntre, type Mov } from './ganado.js';
 import { redondear2 } from './numeros.js';
+import type { OrigenPeso } from './punto-de-partida.js';
 
 // Cierre de un lote vendido: cuánto ganó cada animal en kilos, cuánto costó cada kilo ganado, cuánto alimento del mixer
 // se comió por kilo ganado (conversión) y cuánto dejó la venta. La ganancia es la misma de la liquidación (liquidarLote):
@@ -76,59 +77,9 @@ export function comidaDelMixer(diasEstabulado: string[], mezclas: Map<string, Me
 /** Peso de entrada más bajo que se cree: menos que eso suele ser un precio por cabeza anotado como 1 kg. */
 export const PESO_MINIMO_KG = 20;
 
-/**
- * De dónde sale el peso con que se empieza a medir lo que ganó el animal:
- * - ingreso: el peso y la fecha con que entró (compra o carga el mismo día que entró);
- * - carga: se cargó con cargar_inventario después de entrar a la finca: el peso anotado ese día y desde ese día;
- * - app_vieja: migrado de la app vieja, con el peso de su compra (monto ÷ ₡/kg) porque la ficha traía otro;
- * - pesa: migrado de la app vieja con el peso de entrada igual a su última pesa: desde esa pesa.
- */
-export type OrigenPeso = 'ingreso' | 'carga' | 'app_vieja' | 'pesa';
-
-export interface PuntoDePartida {
-  fecha: string;
-  pesoKg: number;
-  origen: OrigenPeso;
-}
-
-export interface DatosPartida {
-  fechaIngreso: string;
-  pesoIngresoKg: number;
-  fechaVenta: string;
-  /** Cargado con cargar_inventario: sin compra ni línea de compra. */
-  cargado: boolean;
-  /** El día (en Costa Rica) en que se guardó el animal. */
-  fechaCarga: string;
-  /** Migrado de la app vieja (su compra dice «Migrada de la app vieja»). */
-  migrado: boolean;
-  lineaCompra: { monto: number; precioKg: number } | null;
-  /** Sus pesas, de cualquier fecha. */
-  pesas: { fecha: string; pesoKg: number }[];
-}
-
-/**
- * Desde cuándo y con qué peso se mide lo que ganó el animal (kilos, kg por día, costo por kilo y conversión).
- * `cargar_inventario` guarda la fecha en que el animal entró a la finca, pero el peso del día en que se carga; la app
- * vieja guardaba en la ficha su último peso. Con eso se cuenta desde donde de verdad se conoce el peso, o no se cuenta.
- */
-export function puntoDePartida(d: DatosPartida): { partida: PuntoDePartida | null; sinPartida: string | null } {
-  const ingreso: PuntoDePartida = { fecha: d.fechaIngreso, pesoKg: d.pesoIngresoKg, origen: 'ingreso' };
-  if (d.cargado) {
-    if (d.fechaCarga <= d.fechaIngreso) return { partida: ingreso, sinPartida: null };
-    if (d.fechaCarga >= d.fechaVenta) {
-      return { partida: null, sinPartida: 'se cargó con cargar_inventario el día de la venta o después: no hay un peso de antes' };
-    }
-    return { partida: { fecha: d.fechaCarga, pesoKg: d.pesoIngresoKg, origen: 'carga' }, sinPartida: null };
-  }
-  if (d.migrado) {
-    const l = d.lineaCompra;
-    const deCompra = l && l.precioKg > 0 ? redondear2(l.monto / l.precioKg) : null;
-    if (deCompra !== null && Math.abs(deCompra - d.pesoIngresoKg) >= 0.5) return { partida: { ...ingreso, pesoKg: deCompra, origen: 'app_vieja' }, sinPartida: null };
-    const ultima = d.pesas.filter((p) => p.fecha > d.fechaIngreso && p.fecha < d.fechaVenta).sort((a, b) => a.fecha.localeCompare(b.fecha)).pop();
-    if (ultima && Math.abs(ultima.pesoKg - d.pesoIngresoKg) < 0.5) return { partida: { fecha: ultima.fecha, pesoKg: ultima.pesoKg, origen: 'pesa' }, sinPartida: null };
-  }
-  return { partida: ingreso, sinPartida: null };
-}
+// El punto de partida (desde cuándo y con qué peso se mide) vive en punto-de-partida.ts: lo usan también el pronóstico
+// de venta y vender o seguir engordando.
+export { puntoDePartida, type DatosPartida, type OrigenPeso, type PuntoDePartida } from './punto-de-partida.js';
 
 export interface DatosCierreAnimal {
   arete: string;
