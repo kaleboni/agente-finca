@@ -6,7 +6,8 @@
 --   https://extension.sdstate.edu/feed-bunk-management
 --
 -- Una lectura por zona y por día: una segunda del mismo día la reemplaza (se corrige lo que se vio; la auditoría
--- guarda la de antes). La anotan quienes operan (dueño y administrador; el peón solo mira), la ve toda la finca.
+-- guarda la de antes), salvo que sea de más temprano que la guardada (ocurrido_en): una lectura vieja mandada sin señal
+-- no pisa una más nueva. La anotan quienes operan (dueño y administrador; el peón solo mira), la ve toda la finca.
 create table lecturas_comedero (
   id uuid primary key default gen_random_uuid(),
   empresa_id uuid not null references empresas on delete cascade,
@@ -39,6 +40,31 @@ begin
 end $$;
 create trigger lecturas_comedero_zona before insert or update of zona_id on lecturas_comedero
   for each row execute function lecturas_comedero_zona();
+
+-- Las mismas reglas de anotar_lectura_comedero, también para editar_registro, con el mensaje en palabras de la finca
+-- (la restricción de arriba queda de respaldo, pero su mensaje sale en inglés):
+-- vacío no lleva sobra (pasar a vacío borra lo que sobró), sobra es de 5 % para arriba (menos es una capa delgada, «justo»
+-- en la escala de SDSU) y la fecha no puede ser futura («hoy» es el de la finca: app.hoy, o el de Costa Rica).
+create function lecturas_comedero_valores() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and new.lectura = 'vacio' and old.lectura <> 'vacio' and new.sobra_pct is not distinct from old.sobra_pct then
+    new.sobra_pct := null;
+  end if;
+  if new.lectura = 'vacio' and coalesce(new.sobra_pct, 0) > 0 then
+    raise exception 'Si el comedero quedó vacío, no sobró nada: revise la lectura.';
+  end if;
+  if new.lectura = 'sobra' and new.sobra_pct < 5 then
+    raise exception 'Si sobró menos de 5 %%, eso es «justo» (migajas o una capa delgada), no sobra.';
+  end if;
+  if (tg_op = 'INSERT' or new.fecha is distinct from old.fecha)
+     and new.fecha > coalesce(nullif(current_setting('app.hoy', true), '')::date, (now() at time zone 'America/Costa_Rica')::date) then
+    raise exception 'La fecha de la lectura es futura.';
+  end if;
+  return new;
+end $$;
+create trigger lecturas_comedero_valores before insert or update on lecturas_comedero
+  for each row execute function lecturas_comedero_valores();
 
 select preparar_tabla('lecturas_comedero');
 select politicas('lecturas_comedero', 'es_miembro', 'opera');

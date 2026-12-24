@@ -27,6 +27,8 @@ export function mensajeError(e: unknown): string | null {
   if (codigo === '23503') return 'No se puede borrar: otros registros dependen de este (por ejemplo, movimientos de esa zona).';
   // Reglas de la finca que frena la base (raise exception en las migraciones): ya vienen en palabras de la finca.
   if (codigo === 'P0001') return `${(e as Error).message} No se guardó nada.`;
+  // Una tabla que no existe: el código nuevo llegó antes que su migración. Es un rechazo, no una caída: lo demás sigue.
+  if (codigo === '42P01') return 'Esto todavía no está listo en el servidor: falta actualizar la base de datos. No se guardó nada.';
   return null;
 }
 

@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { DIAS_A_MOSTRAR, DIAS_SOBRA, DIAS_VACIO, LECTURA_LEGIBLE, LECTURAS, PCT_SUBIR, type Lectura } from '../calculos/comedero.js';
+import { DIAS_A_MOSTRAR, DIAS_SOBRA, DIAS_VACIO, LECTURA_LEGIBLE, LECTURAS, PCT_SOBRA_MIN, PCT_SUBIR, type Lectura } from '../calculos/comedero.js';
 import { sumarDias } from '../calculos/retiro.js';
 import { lecturasDesde, sugerenciaComedero, zonasEstabulado, type EstadoComedero, type ZonaEstabulado } from '../dominio/comedero.js';
 import { ErrorFinca } from '../errores.js';
@@ -17,8 +17,10 @@ export function textoSugerencia(e: EstadoComedero): string {
   const s = e.sugerencia;
   if (s.tipo === 'sin_lecturas') return s.motivo;
   if (s.tipo === 'mantener') return `**Mantener la receta.** ${s.motivo}`;
-  const pct = Math.abs(s.pct);
-  return `**Sugerencia: ${s.tipo} la receta del mixer ${pct} %.** ${s.motivo}\n\n`
+  const titulo = s.tipo === 'por_cabeza' && s.cabezas
+    ? `${s.cabezas.hoy > s.cabezas.receta ? 'subir' : 'bajar'} la receta del mixer por cabeza, de ${s.cabezas.receta} a ${s.cabezas.hoy} cabezas`
+    : `${s.tipo} la receta del mixer ${Math.abs(s.pct)} %`;
+  return `**Sugerencia: ${titulo}.** ${s.motivo}\n\n`
     + tabla(['Insumo', 'Hoy por día', 'Sugerido por día', 'Diferencia'], e.lineas.map((l) => [
       l.insumo, `${numero(l.cantidadDiaria)} ${l.unidad}`, `${numero(l.sugerida)} ${l.unidad}`,
       `${l.diferencia > 0 ? '+' : ''}${numero(l.diferencia)} ${l.unidad}`]))
@@ -27,8 +29,8 @@ export function textoSugerencia(e: EstadoComedero): string {
 
 const legible = (l: Lectura, sobraPct: number | null) => `${LECTURA_LEGIBLE[l]}${sobraPct ? ` (${sobraPct} %)` : ''}`;
 
-/** La zona del estabulado por nombre; sin nombre, la única que haya. */
-function zonaDeLectura(zonas: ZonaEstabulado[], nombre: string | undefined, todas: { nombre: string; tipo: string }[]): ZonaEstabulado {
+/** La zona activa del estabulado por nombre; sin nombre, la única que haya. */
+function zonaDeLectura(zonas: ZonaEstabulado[], nombre: string | undefined, todas: { nombre: string; tipo: string; activa: boolean }[]): ZonaEstabulado {
   if (!zonas.length) throw new ErrorFinca('La finca no tiene zonas de estabulado: la lectura de comedero es para el estabulado.');
   const lista = zonas.map((z) => z.nombre).join(', ');
   if (!nombre?.trim()) {
@@ -38,6 +40,7 @@ function zonaDeLectura(zonas: ZonaEstabulado[], nombre: string | undefined, toda
   const z = zonas.find((x) => normalizar(x.nombre) === normalizar(nombre));
   if (z) return z;
   const otra = todas.find((x) => normalizar(x.nombre) === normalizar(nombre));
+  if (otra?.tipo === 'estabulado' && !otra.activa) throw new ErrorFinca(`${otra.nombre} está inactiva. La lectura de comedero es para: ${lista}.`);
   if (otra) throw new ErrorFinca(`${otra.nombre} no es del estabulado. La lectura de comedero es para: ${lista}.`);
   throw new ErrorFinca(`No encontré la zona ${nombre}. Zonas del estabulado: ${lista}.`);
 }
@@ -49,8 +52,10 @@ export function registrarHerramientasComedero(server: McpServer, ctx: Contexto):
 
   agregar(server, ctx, 'anotar_lectura_comedero', {
     description: 'Anota cómo quedó el comedero del estabulado en la mañana, antes del mixer: vacío (no quedó nada), justo (migajas o una capa '
-      + 'delgada) o sobra (un cuarto o más de lo servido). Si sobró, puede llevar cuánto, a ojo, en % de lo servido. Una lectura por zona y por día: '
-      + 'si ya había una de ese día, la reemplaza. Si hay varias zonas de estabulado, una lectura por cada una. Devuelve la sugerencia para la receta.',
+      + 'delgada) o sobra (un cuarto o más de lo servido). Si sobró, puede llevar cuánto, a ojo, en % de lo servido (de 5 % para arriba; menos es justo). '
+      + 'Una lectura por zona y por día: si ya había una de ese día, la reemplaza, salvo que la guardada se haya visto más tarde. '
+      + 'Si hay varias zonas de estabulado, una lectura por cada una. Devuelve la sugerencia para la receta (si cambió el número de animales, '
+      + 'primero el ajuste por cabeza).',
     inputSchema: {
       fecha: zFecha,
       lecturas: z.array(z.object({
@@ -65,37 +70,58 @@ export function registrarHerramientasComedero(server: McpServer, ctx: Contexto):
     const hoy = ctx.hoy();
     if (args.fecha > hoy) throw new ErrorFinca('No se guardó nada: la fecha es futura.');
     const zonas = await zonasEstabulado(tx, empresaId);
-    const todas = (await tx.query<{ nombre: string; tipo: string }>(`select nombre, tipo from zonas where empresa_id = $1`, [empresaId])).rows;
+    const todas = (await tx.query<{ nombre: string; tipo: string; activa: boolean }>(
+      `select nombre, tipo, activa from zonas where empresa_id = $1`, [empresaId])).rows;
     const pedidas = args.lecturas.map((l) => ({ ...l, z: zonaDeLectura(zonas, l.zona, todas) }));
     const repetida = pedidas.find((p, i) => pedidas.findIndex((q) => q.z.id === p.z.id) !== i);
     if (repetida) throw new ErrorFinca(`${repetida.z.nombre} viene dos veces: una lectura por zona y por día.`);
     const raras = pedidas.filter((p) => p.lectura === 'vacio' && (p.sobraPct ?? 0) > 0);
     if (raras.length) throw new ErrorFinca(`Si el comedero de ${raras.map((p) => p.z.nombre).join(', ')} quedó vacío, no sobró nada: revise la lectura.`);
+    const poquita = pedidas.filter((p) => p.lectura === 'sobra' && p.sobraPct !== undefined && p.sobraPct < PCT_SOBRA_MIN);
+    if (poquita.length) {
+      throw new ErrorFinca(`En ${poquita.map((p) => p.z.nombre).join(', ')} sobró menos de ${PCT_SOBRA_MIN} %: eso es «justo» (migajas o una capa `
+        + 'delgada), no sobra. Anótelo como justo.');
+    }
 
     const filas: (string | null)[][] = [];
     const reemplazos: string[] = [];
+    const masNuevas: string[] = [];
     for (const p of pedidas) {
-      const previa = (await tx.query<{ id: string; lectura: Lectura; sobra_pct: number | null }>(
-        `select id, lectura, sobra_pct from lecturas_comedero where empresa_id = $1 and zona_id = $2 and fecha = $3`,
+      const previa = (await tx.query<{ lectura: Lectura; sobra_pct: number | null; nota: string | null }>(
+        `select lectura, sobra_pct, nota from lecturas_comedero where empresa_id = $1 and zona_id = $2 and fecha = $3`,
         [empresaId, p.z.id, args.fecha])).rows[0];
       const valores = [p.lectura, p.lectura === 'vacio' ? null : p.sobraPct ?? null, p.nota?.trim() || null];
-      if (previa) {
-        await tx.query(`update lecturas_comedero set lectura = $3, sobra_pct = $4, nota = $5 where empresa_id = $1 and id = $2`,
-          [empresaId, previa.id, ...valores]);
-        reemplazos.push(`${p.z.nombre} (antes: ${legible(previa.lectura, previa.sobra_pct)})`);
-      } else {
-        await tx.query(`insert into lecturas_comedero (empresa_id, fecha, zona_id, lectura, sobra_pct, nota) values ($1, $2, $3, $4, $5, $6)`,
-          [empresaId, args.fecha, p.z.id, ...valores]);
+      // Una sola sentencia: si llegan dos envíos a la vez de la misma zona y día, el segundo no choca con la regla de una por
+      // día. Vale la que se vio más tarde (la hora que trae lo anotado sin señal, o ahora): una lectura vieja mandada sin
+      // señal no pisa una más nueva anotada en el chat.
+      const guardada = (await tx.query<{ nueva: boolean }>(
+        `insert into lecturas_comedero (empresa_id, fecha, zona_id, lectura, sobra_pct, nota) values ($1, $2, $3, $4, $5, $6)
+         on conflict (empresa_id, zona_id, fecha) do update
+           set lectura = excluded.lectura, sobra_pct = excluded.sobra_pct, nota = excluded.nota,
+               ocurrido_en = coalesce(excluded.ocurrido_en, excluded.creado_en)
+         where coalesce(lecturas_comedero.ocurrido_en, lecturas_comedero.creado_en) <= coalesce(excluded.ocurrido_en, excluded.creado_en)
+         returning (xmax = 0) as nueva`,
+        [empresaId, args.fecha, p.z.id, ...valores])).rows[0];
+      if (!guardada) {
+        // Había una anotada después de esta: se queda esa.
+        const queda = previa ?? (await tx.query<{ lectura: Lectura; sobra_pct: number | null; nota: string | null }>(
+          `select lectura, sobra_pct, nota from lecturas_comedero where empresa_id = $1 and zona_id = $2 and fecha = $3`,
+          [empresaId, p.z.id, args.fecha])).rows[0];
+        masNuevas.push(`${p.z.nombre} (se quedó: ${legible(queda.lectura, queda.sobra_pct)}; la que llegó decía: ${legible(p.lectura, valores[1] as number | null)})`);
+        filas.push([p.z.nombre, legible(queda.lectura, queda.sobra_pct), queda.nota]);
+        continue;
       }
+      if (!guardada.nueva) reemplazos.push(previa ? `${p.z.nombre} (antes: ${legible(previa.lectura, previa.sobra_pct)})` : `${p.z.nombre} (llegó otra al mismo tiempo)`);
       filas.push([p.z.nombre, legible(p.lectura, (valores[1] as number | null)), (valores[2] as string | null)]);
     }
     const estado = await sugerenciaComedero(tx, empresaId, hoy);
     return {
       texto: `Comedero del ${fecha(args.fecha)}:\n\n${tabla(['Zona', 'Comedero', 'Nota'], filas)}`
         + (reemplazos.length ? `\n\nReemplacé la lectura que ya había de ese día: ${reemplazos.join(', ')}.` : '')
+        + (masNuevas.length ? `\n\nNo cambié la lectura de ${masNuevas.join(', ')}: ya había una anotada más tarde ese día, y vale la más nueva.` : '')
         + `\n\n${textoSugerencia(estado)}`,
       datos: { fecha: args.fecha, lecturas: pedidas.map((p) => ({ zona: p.z.nombre, lectura: p.lectura, sobraPct: p.lectura === 'vacio' ? null : p.sobraPct ?? null })),
-        reemplazadas: reemplazos.length, sugerencia: estado },
+        reemplazadas: reemplazos.length, noReemplazadas: masNuevas.length, sugerencia: estado },
     };
   });
 

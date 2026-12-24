@@ -277,13 +277,17 @@ Cada mañana, antes de servir el mixer, se mira cómo quedó el comedero del est
 bajar la receta: lo que sobra en el comedero es alimento que se bota, y el alimento es lo que más cuesta en el estabulado.
 
 - **Tres palabras:** **vacío** (no quedó nada), **justo** (migajas o una capa delgada) y **sobra** (un cuarto o más de lo
-  servido; si se quiere, con cuánto sobró a ojo, en %). Son la escala de 0 a 4 de South Dakota State University llevada a
-  palabras de la finca: vacío = 0, justo = ½ a 1, sobra = 2 a 4.
+  servido; si se quiere, con cuánto sobró a ojo, en %, de 5 % para arriba: menos es una capa delgada, «justo»). Son la
+  escala de 0 a 4 de South Dakota State University llevada a palabras de la finca: vacío = 0, justo = ½ a 1, sobra = 2 a 4.
 - **Anotar:** `anotar_lectura_comedero` (REGISTRO, con tarjeta). Una lectura por zona del estabulado y por día; si hay
-  varias zonas, van todas en la misma tarjeta, y si hay una sola no hace falta decirla. **Una segunda lectura del mismo
-  día reemplaza a la primera** (se corrigió lo que se vio) y lo dice; la de antes queda en la auditoría. No acepta fechas
-  futuras, zonas que no son del estabulado ni «vacío» con sobra. Para corregir o borrar otro día: `editar_registro` y
-  `eliminar_registro` en `lecturas_comedero`.
+  varias zonas, van todas en la misma tarjeta, y si hay una sola no hace falta decirla. Solo cuentan las zonas
+  **activas** del estabulado (las mismas que baja el teléfono). **Una segunda lectura del mismo día reemplaza a la
+  primera** (se corrigió lo que se vio) y lo dice; la de antes queda en la auditoría. **Vale la que se vio más tarde**
+  (`ocurrido_en`): una lectura vieja mandada sin señal no pisa una más nueva anotada en el chat, y lo dice. Se guarda con
+  `insert … on conflict do update`, así que dos envíos a la vez de la misma zona y día no chocan. No acepta fechas
+  futuras, zonas que no son del estabulado, «vacío» con sobra ni sobra de menos de 5 %. Para corregir o borrar otro día:
+  `editar_registro` y `eliminar_registro` en `lecturas_comedero`; la base revisa las mismas reglas, con el mensaje en
+  español (pasar a vacío borra lo que sobró).
 - **Quién:** la anotan el dueño y el administrador (los que operan). El peón y el contador la ven, sin montos (no lleva
   plata). El peón no anota, como en todo lo demás (decisión de Kalid, 2026-11-26).
 - **Consultar:** `lecturas_comedero` (LECTURA, todos los puestos): los últimos 10 días (o los que se pidan, hasta 60), una
@@ -293,13 +297,25 @@ bajar la receta: lo que sobra en el comedero es alimento que se bota, y el alime
     de cada 10, y no subir más seguido que cada 3 a 5 días. Nebraska: después de subir 4 a 6 %, esperar tres días.
   - Sobra **2 días seguidos** → **bajar lo que sobró, entre 5 y 10 %** (5 % si no se dijo cuánto). Ohio State: no más de
     10 % de una vez; un solo día con sobra puede ser el calor o la lluvia.
-  - Cualquier otra cosa → mantener. Si una zona quedó vacía y otra con sobra, es el reparto del mixer, no la receta.
+  - **Si cambió el número de cabezas** desde que empezó la receta (entraron, se vendieron o murieron animales), lo
+    primero es **ajustarla por cabeza**: receta × cabezas de hoy ÷ cabezas con que empezó (el primer día con animales
+    desde que rige). La receta es el total del estabulado: con 10 animales más, 5 % no alcanza. Las cabezas son las
+    mismas que cuenta el mixer. Ya ajustada (o vuelta a guardar con la fecha de hoy), las lecturas cuentan otra vez.
+  - Cualquier otra cosa → mantener. Si las zonas no quedaron igual, lo dice zona por zona y según la combinación: vacío
+    y sobra es el reparto del mixer; vacío y justo, revisar esa zona antes de subir; justo y sobra, el reparto antes de
+    bajar.
   - Solo cuentan las lecturas de **después** del día en que empezó la receta actual (la de la mañana dice cómo comieron
-    el día anterior), un día sin lectura corta la racha y la última tiene que ser de hoy o de ayer.
+    el día anterior), un día sin lectura corta la racha y la última tiene que ser de hoy o de ayer. La racha también se
+    corta **el día en que cambia el número de cabezas**, y **un día con la mezcla anulada no cuenta** (la lectura del día
+    siguiente no midió la receta; si es la última, lo dice y pide la de mañana).
   - Trae la cantidad sugerida de cada insumo de la receta vigente. **Nunca la cambia sola:** para aplicarla se usa
     `cambiar_receta_mixer`, con su tarjeta. Sin receta o sin animales en el estabulado, lo dice en vez de sugerir.
-- **Sin señal:** en Anotar en el campo (📋) está «Lectura de comedero», con una fila por zona del estabulado. Entra por
-  `/sin-senal/registro` como lo demás y corre la misma herramienta.
+- **Sin señal:** en Anotar en el campo (📋) está «Lectura de comedero», con una fila por zona del estabulado; en una finca
+  sin estabulado no sale. Entra por `/sin-senal/registro` como lo demás y corre la misma herramienta.
+- **Si el código llega antes que la migración:** una tabla que no existe (error 42P01) es un rechazo en español, no un
+  500. En el chat: «Esto todavía no está listo en el servidor…». En el teléfono, la lectura queda en «rechazados» y **lo
+  demás se sigue mandando** (antes, el 500 paraba la cola y todo lo anotado después esperaba). Igual, la migración va
+  primero.
 - **Sin aviso de las 6 a. m.:** la sugerencia sale en la misma respuesta al anotar la lectura, que la ven quienes la
   anotan (dueño y administrador): un aviso aparte repetiría lo mismo.
 - **Tabla:** `lecturas_comedero` (una por zona y día, con `canal` y `ocurrido_en`), con RLS (la ve la finca, la escriben
@@ -333,21 +349,23 @@ Dos botones del chat funcionan sin señal y sin IA. Los ven el dueño y el admin
 
 - **Manga (⚖️):** se elige la zona, se teclea el arete y los kilos con el teclado grande, y se ve la diferencia con la
   pesa anterior. Hay que abrir la zona una vez con señal para que quede bajada.
-- **Anotar en el campo (📋):** tratamientos, movimientos, muertes y notas, con formularios cortos: arete o zona, lo
-  mínimo, y la fecha y la hora en que pasó. Antes de guardar sale «Esto se va a guardar:» para revisar. Se pueden
-  sumar fotos, que se guardan reducidas a 1600 px. La lista de zonas, medicamentos y animales se baja cada vez que se
-  abre con señal y queda en el teléfono; se borra al salir.
+- **Anotar en el campo (📋):** tratamientos, movimientos, muertes, notas y la lectura de comedero (solo si la finca
+  tiene estabulado), con formularios cortos: arete o zona, lo mínimo, y la fecha y la hora en que pasó. Antes de
+  guardar sale «Esto se va a guardar:» para revisar. Se pueden sumar fotos, que se guardan reducidas a 1600 px. La
+  lista de zonas, medicamentos y animales se baja cada vez que se abre con señal y queda en el teléfono; se borra al
+  salir.
 - **Una sola cola:** pesas y registros esperan en el mismo lugar del teléfono (IndexedDB) y se mandan solos, en el
   orden en que se anotaron, en cuanto vuelve la señal. Las fotos suben primero al catálogo, con una nota que dice a qué
   registro pertenecen. Si la señal se cae a media subida, la foto que ya subió no se vuelve a subir.
 - **En el servidor:** cada registro entra por `POST /sin-senal/registro`, que corre **la misma herramienta del chat**
-  (`registrar_tratamiento`, `mover_animales`, `registrar_muerte`, `anotar_nota`). Valida y rechaza igual que el
-  chat, con el mismo texto. Guarda la hora en que pasó (`ocurrido_en`) y queda en la auditoría con canal
+  (`registrar_tratamiento`, `mover_animales`, `registrar_muerte`, `anotar_nota`, `anotar_lectura_comedero`). Valida
+  y rechaza igual que el chat, con el mismo texto. Guarda la hora en que pasó (`ocurrido_en`) y queda en la auditoría con canal
   `sin_senal` («sin señal» en el historial). La tabla `registros_sin_senal` guarda la clave de cada envío: si la
   señal se cae antes de la respuesta, reenviarlo no lo duplica.
 - **Rechazados:** lo que la finca no acepta (un arete que no existe, un animal que ya no está) queda arriba del chat con
   el motivo, para **Corregir** (se abre el formulario con lo que tenía y se manda con la misma clave) o **Descartar**.
-  Una pesa rechazada se corrige como antes.
+  Una pesa rechazada se corrige como antes. Si el servidor todavía no tiene la tabla de ese registro (la migración no se
+  ha aplicado), también es un rechazo: no para la cola.
 - **Prueba de punta a punta:** con el MCP corriendo, `cd agente; node scripts/probar-sin-senal.mjs`. Baja la lista,
   manda un movimiento y lo reenvía, sube una foto, prueba un rechazo y su corrección, y revisa que el peón y el
   contador no puedan. No gasta IA.

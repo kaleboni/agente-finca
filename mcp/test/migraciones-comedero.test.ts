@@ -47,11 +47,25 @@ describe('lecturas de comedero en la base', () => {
     const bajo1 = await zonaId(db, IDS.biv, 'Bajo 1');
     await expect(como(IDS.admin, (tx) => lectura(tx, bajo1, { fecha: '2026-12-19' }))).rejects.toThrow(/solo para zonas del estabulado/);
     await expect(como(IDS.admin, (tx) => tx.query(`update lecturas_comedero set zona_id = $1`, [bajo1]))).rejects.toThrow(/solo para zonas del estabulado/);
-    await expect(como(IDS.admin, (tx) => lectura(tx, estabulado, { fecha: '2026-12-18', sobra: 10 }))).rejects.toThrow(/lecturas_comedero_vacio_sin_sobra/);
+    await expect(como(IDS.admin, (tx) => lectura(tx, estabulado, { fecha: '2026-12-18', sobra: 10 }))).rejects.toThrow(/Si el comedero quedó vacío, no sobró nada/);
     await expect(como(IDS.admin, (tx) => lectura(tx, estabulado, { fecha: '2026-12-18', lectura: 'otra' }))).rejects.toThrow();
     // Una zona de otra finca no se puede usar.
     const otra = await zonaId(db, IDS.otra, 'Potrero Uno');
     await expect(db.transaccion((tx) => lectura(tx, otra))).rejects.toThrow();
+  });
+
+  it('las reglas de la herramienta también valen al editar, en español: sobra de 5 % para arriba, sin fecha futura', async () => {
+    const conHoy = (fn: (tx: Tx) => Promise<unknown>) => como(IDS.admin, async (tx) => {
+      await tx.query(`select set_config('app.hoy', '2026-12-20', true)`);
+      return fn(tx);
+    });
+    await expect(conHoy((tx) => lectura(tx, estabulado, { lectura: 'sobra', sobra: 4 }))).rejects.toThrow(/sobró menos de 5 %, eso es «justo»/);
+    await expect(conHoy((tx) => lectura(tx, estabulado, { fecha: '2026-12-21' }))).rejects.toThrow(/La fecha de la lectura es futura/);
+    await conHoy((tx) => lectura(tx, estabulado, { lectura: 'sobra', sobra: 25 }));
+    await expect(conHoy((tx) => tx.query(`update lecturas_comedero set fecha = '2026-12-22'`))).rejects.toThrow(/futura/);
+    // Pasar a vacío borra lo que sobró (una corrección de una sola columna).
+    await conHoy((tx) => tx.query(`update lecturas_comedero set lectura = 'vacio'`));
+    expect(await db.transaccion(async (tx) => (await tx.query(`select lectura, sobra_pct from lecturas_comedero`)).rows)).toEqual([{ lectura: 'vacio', sobra_pct: null }]);
   });
 
   it('quién y por qué canal los pone la base, y todo queda en la auditoría', async () => {

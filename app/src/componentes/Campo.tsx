@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  armar, formularioDe, formularioVacio, LECTURAS_COMEDERO, normalizar, productoVacio, UNIDADES, zonasComedero,
+  armar, formularioDe, formularioVacio, LECTURAS_COMEDERO, normalizar, productoVacio, tieneEstabulado, UNIDADES, zonasComedero,
   type ComederoForm, type Formulario, type ProductoForm, type Unidad,
 } from '../campo/armar.js';
 import { bajarDatosCampo, type DatosCampo } from '../campo/datos.js';
@@ -28,7 +28,7 @@ export function ahoraCR(d: Date): { fecha: string; hora: string } {
 type Paso = { paso: 'elegir' } | { paso: 'formulario'; tipo: TipoRegistro } | { paso: 'confirmar'; tipo: TipoRegistro };
 
 /**
- * Anotar en el campo, con o sin señal: tratamientos, movimientos, muertes y notas con formularios simples, sin IA.
+ * Anotar en el campo, con o sin señal: tratamientos, movimientos, muertes, notas y la lectura de comedero, con formularios simples, sin IA.
  * Antes de guardar se muestra lo que se va a mandar (esa es la confirmación de la persona). Se guarda en la cola del
  * teléfono, la misma de la manga, y la manda el chat en orden cuando hay señal.
  */
@@ -148,7 +148,8 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
           <>
             {guardado && <p className="aviso-guardado" role="status">{guardado}</p>}
             <ul className="lista-docs">
-              {TIPOS.map((t) => (
+              {/* Sin estabulado no hay comedero que leer (si el teléfono no sabe, se ofrece y la finca decide). */}
+              {TIPOS.filter((t) => t.tipo !== 'comedero' || tieneEstabulado(datos) !== false).map((t) => (
                 <li key={t.tipo}><button type="button" className="fila-doc" onClick={() => empezar(t.tipo)}>
                   <span className="icono-doc" aria-hidden="true">{t.icono}</span><span className="nombre-doc">{NOMBRE_TIPO[t.tipo]}</span><span className="meta-doc suave">{t.ayuda}</span>
                 </button></li>

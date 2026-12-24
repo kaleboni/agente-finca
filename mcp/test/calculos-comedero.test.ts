@@ -74,7 +74,53 @@ describe('lectura de comedero: la sugerencia', () => {
     expect(sugerirAjuste([...a, ...b], RECETA, HOY)).toMatchObject({ tipo: 'subir' });
     const mezcla = sugerirAjuste([...a, ...seguidas(['sobra', 'sobra', 'sobra'], { zona: 'Estabulado 2' })], RECETA, HOY);
     expect(mezcla).toMatchObject({ tipo: 'mantener', lectura: 'mixto' });
-    expect(mezcla.motivo).toMatch(/reparte el mixer/);
+    expect(mezcla.motivo).toMatch(/Estabulado 1: vacío; Estabulado 2: con sobra/);
+    expect(mezcla.motivo).toMatch(/En una falta y en otra sobra: .*reparte el mixer/);
+  });
+
+  it('mixto: el texto dice la combinación que de verdad hubo', () => {
+    const a = seguidas(['vacio'], { zona: 'Estabulado 1' });
+    const conJusto = sugerirAjuste([...a, ...seguidas(['justo'], { zona: 'Estabulado 2' })], RECETA, HOY);
+    expect(conJusto.motivo).toMatch(/Estabulado 1: vacío; Estabulado 2: justo/);
+    expect(conJusto.motivo).toMatch(/Ninguna sobró, pero en una no quedó nada/);
+    expect(conJusto.motivo).not.toMatch(/sobra/);
+    const justoSobra = sugerirAjuste([...seguidas(['justo'], { zona: 'Estabulado 1' }), ...seguidas(['sobra'], { zona: 'Estabulado 2' })], RECETA, HOY);
+    expect(justoSobra.motivo).toMatch(/Ninguna quedó vacía, pero en una sobró/);
+  });
+
+  it('el número de cabezas cambió desde que empezó la receta: primero se ajusta por cabeza', () => {
+    const lecturas = seguidas(['vacio', 'vacio', 'vacio']);
+    // 10 → 20: la receta de 50 kg para 10 pasa a 100 kg, no a 52,5 kg.
+    const mas = sugerirAjuste(lecturas, RECETA, HOY, { cabezasReceta: 10, cabezasHoy: 20 });
+    expect(mas).toMatchObject({ tipo: 'por_cabeza', factor: 2, pct: 100, cabezas: { receta: 10, hoy: 20 } });
+    expect(mas.motivo).toMatch(/empezó con 10 cabezas y hoy hay 20/);
+    expect(mas.motivo).toMatch(/a cada animal le toca menos/);
+    expect(recetaAjustada([{ insumo: 'Coquito', unidad: 'kg', cantidadDiaria: 50 }], mas.pct)[0].sugerida).toBe(100);
+    // 20 → 10 (se vendieron): bajar a la mitad, aunque el comedero sobre.
+    const menos = sugerirAjuste(seguidas(['sobra', 'sobra']), RECETA, HOY, { cabezasReceta: 20, cabezasHoy: 10 });
+    expect(menos).toMatchObject({ tipo: 'por_cabeza', factor: 0.5, pct: -50 });
+    expect(menos.motivo).toMatch(/a cada animal le toca más/);
+    // Iguales: la regla de siempre.
+    expect(sugerirAjuste(lecturas, RECETA, HOY, { cabezasReceta: 10, cabezasHoy: 10 })).toMatchObject({ tipo: 'subir', factor: 1.05 });
+  });
+
+  it('la racha se corta el día en que cambia el número de cabezas', () => {
+    const lecturas = seguidas(['vacio', 'vacio', 'vacio', 'vacio']);
+    // Las lecturas del 17 y 18 midieron lo que comieron 10; las del 19 y 20, lo que comieron 12.
+    const cabezasDeLectura = { '2026-12-17': 10, '2026-12-18': 10, '2026-12-19': 12, '2026-12-20': 12 };
+    const s = sugerirAjuste(lecturas, RECETA, HOY, { cabezasDeLectura });
+    expect(s).toMatchObject({ tipo: 'mantener', diasSeguidos: 2, lectura: 'vacio' });
+    expect(s.motivo).toMatch(/desde que cambió el número de animales/);
+    expect(sugerirAjuste(lecturas, RECETA, HOY, { cabezasDeLectura: { ...cabezasDeLectura, '2026-12-18': 12 } })).toMatchObject({ tipo: 'subir', diasSeguidos: 3 });
+  });
+
+  it('un día con la mezcla anulada no cuenta: corta la racha, y si es el último lo dice', () => {
+    const lecturas = seguidas(['vacio', 'vacio', 'vacio', 'vacio']);
+    // La lectura del 19 mide la mezcla del 18, que se anuló.
+    expect(sugerirAjuste(lecturas, RECETA, HOY, { anuladas: ['2026-12-19'] })).toMatchObject({ tipo: 'mantener', diasSeguidos: 1 });
+    const hoyAnulada = sugerirAjuste(lecturas, RECETA, HOY, { anuladas: [HOY] });
+    expect(hoyAnulada).toMatchObject({ tipo: 'mantener', diasSeguidos: 0 });
+    expect(hoyAnulada.motivo).toMatch(/La mezcla del 19\/12\/2026 está anulada: la lectura del 20\/12\/2026 no dice cómo comen/);
   });
 
   it('por día: de la más nueva a la más vieja, con el promedio de lo que sobró', () => {
@@ -84,8 +130,8 @@ describe('lectura de comedero: la sugerencia', () => {
       { fecha: '2026-12-19', zona: 'A', lectura: 'sobra', sobraPct: 20 },
     ]);
     expect(d).toEqual([
-      { fecha: '2026-12-20', lectura: 'justo', zonas: ['A'], sobraPct: null },
-      { fecha: '2026-12-19', lectura: 'sobra', zonas: ['A', 'B'], sobraPct: 15 },
+      { fecha: '2026-12-20', lectura: 'justo', zonas: ['A'], sobraPct: null, porZona: [{ zona: 'A', lectura: 'justo' }] },
+      { fecha: '2026-12-19', lectura: 'sobra', zonas: ['A', 'B'], sobraPct: 15, porZona: [{ zona: 'A', lectura: 'sobra' }, { zona: 'B', lectura: 'sobra' }] },
     ]);
   });
 

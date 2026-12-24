@@ -83,6 +83,19 @@ export function zonasComedero(datos: DatosCampo | null): string[] {
   return estabulado.length ? estabulado : [''];
 }
 
+/**
+ * Si la finca tiene estabulado según la lista del teléfono (solo trae zonas activas, como el servidor): true o false;
+ * null si no se sabe (sin lista, o una de antes que no trae el tipo). Sin estabulado no se ofrece la lectura de comedero.
+ */
+export function tieneEstabulado(datos: DatosCampo | null): boolean | null {
+  if (!datos) return null;
+  if (datos.zonas.some((z) => z.tipo === 'estabulado')) return true;
+  return datos.zonas.length === 0 || datos.zonas.some((z) => z.tipo !== undefined) ? false : null;
+}
+
+/** Lo mínimo para «sobró», como en el servidor: menos de 5 % es una capa delgada, «justo». */
+export const PCT_SOBRA_MIN = 5;
+
 /** Arma el registro de un formulario: los datos para la herramienta, el resumen y lo que falta o conviene revisar. */
 export function armar(tipo: TipoRegistro, f: Formulario, datos: DatosCampo | null, ahora: Date): Armado {
   const ocurridoEn = ocurridoDe(f.fecha, f.hora);
@@ -136,6 +149,7 @@ export function armar(tipo: TipoRegistro, f: Formulario, datos: DatosCampo | nul
       if (l.lectura === 'sobra' && l.sobra.trim()) {
         sobraPct = numero(l.sobra.replace('%', ''));
         if (!Number.isInteger(sobraPct) || sobraPct < 0 || sobraPct > 100) return fallar(`Lo que sobró en ${nombre} va de 0 a 100 %.`);
+        if (sobraPct < PCT_SOBRA_MIN) return fallar(`En ${nombre} sobró menos de ${PCT_SOBRA_MIN} %: eso es «Justo» (migajas o una capa delgada).`);
       }
       lecturas.push({ ...(zona ? { zona } : {}), lectura: l.lectura, ...(sobraPct !== undefined ? { sobraPct } : {}) });
       const palabra = LECTURAS_COMEDERO.find((x) => x.valor === l.lectura)!.nombre.toLowerCase();

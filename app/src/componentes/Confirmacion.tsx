@@ -13,7 +13,7 @@ const TABLAS: Record<string, string> = {
   pesaje_lineas: 'una pesa de un animal', pesajes: 'una pesa', insumo_movimientos: 'un movimiento de insumo',
   insumo_compras: 'una compra de insumo', gastos: 'un gasto', precios_mercado: 'un precio de mercado', ventas: 'una venta',
   ventas_lotes: 'un lote de venta', zonas: 'una zona', defunciones: 'una muerte', tratamientos: 'un tratamiento',
-  plan_sanitario: 'un plan sanitario',
+  plan_sanitario: 'un plan sanitario', lecturas_comedero: 'una lectura de comedero',
 };
 
 /** Borrar no es guardar: la tarjeta lo dice en rojo y avisa que no se deshace. */
@@ -34,7 +34,12 @@ const ETIQUETAS: Record<string, string> = {
   avisoDias: 'avisar con (días de anticipación)',
   tabla: 'qué', id: 'código', ids: 'códigos',
   respuestaId: 'respuesta de Hacienda', linea: 'línea', descripcion: 'descripción', categoria: 'categoría', asignacion: 'asignación',
+  // Lectura de comedero (en anotar_lectura_comedero y en editar_registro).
+  lectura: 'comedero', lecturas: 'lecturas', sobraPct: 'cuánto sobró (% de lo servido)', sobra_pct: 'cuánto sobró (% de lo servido)',
 };
+
+/** Cómo quedó el comedero, con tilde: la herramienta guarda «vacio». */
+const LECTURA_COMEDERO: Record<string, string> = { vacio: 'vacío', justo: 'justo', sobra: 'con sobra' };
 
 /** `pesoKg` → "peso (kg)"; `numeroFactura` → "numero factura". */
 export function etiqueta(clave: string): string {
@@ -51,6 +56,8 @@ function valor(v: unknown, clave?: string): string {
   // Lo que se borra o edita, dicho en palabras; el código largo solo en corto, para comparar si hace falta.
   if (clave === 'tabla' && typeof v === 'string') return TABLAS[v] ?? v.replace(/_/g, ' ');
   if ((clave === 'id' || clave === 'ids') && typeof v === 'string') return v.length > 12 ? `${v.slice(0, 8)}…` : v;
+  if (clave === 'lectura' && typeof v === 'string') return LECTURA_COMEDERO[v] ?? v;
+  if ((clave === 'sobraPct' || clave === 'sobra_pct') && typeof v === 'number') return `${v.toLocaleString('es-CR')} %`;
   if (typeof v === 'boolean') return v ? 'sí' : 'no';
   if (typeof v === 'number') return v.toLocaleString('es-CR', { maximumFractionDigits: 2 });
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return fechaLegible(v);

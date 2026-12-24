@@ -20,6 +20,22 @@ async function conReceta() {
   }
 }
 
+/** Receta de 50 kg de coquito desde el 1 de diciembre para `cuantos` animales en el Estabulado; devuelve sus ids. */
+async function conAnimales(cuantos: number, desde = '2026-12-01'): Promise<string[]> {
+  await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Coquito', unidad: 'kg', fecha: '2026-12-01', cantidad: 3000, costoUnitario: 250 });
+  expect((await llamar('dueno', 'cambiar_receta_mixer', { vigenteDesde: '2026-12-01', lineas: [{ insumo: 'Coquito', cantidadDiaria: 50 }] })).error).toBe(false);
+  return entran(cuantos, desde);
+}
+async function entran(cuantos: number, fecha: string, primero = 1): Promise<string[]> {
+  const ids: string[] = [];
+  for (let i = primero; i < primero + cuantos; i++) {
+    const id = await sembrarAnimal(db, { arete: `C${i}`, zona: 'Bajo 1', fecha: '2026-11-01' });
+    await moverEnBase(db, id, 'Estabulado', fecha);
+    ids.push(id);
+  }
+  return ids;
+}
+
 beforeEach(async () => {
   db = await crearDbPrueba();
   await sembrar(db);
@@ -120,6 +136,94 @@ describe('lectura de comedero', () => {
     const r = await llamar('dueno', 'lecturas_comedero', { dias: 4 });
     expect(r.texto).toMatch(/No hay lecturas del comedero en los últimos 4 días/);
     expect(r.texto).toMatch(/La última lectura es del 15\/12\/2026: anote la de hoy/);
+  });
+
+  it('entran animales a mitad de la receta: primero sugiere ajustar por cabeza (10 → 20), no 5 %', async () => {
+    await conAnimales(10);
+    await entran(10, '2026-12-17', 11);
+    for (const f of ['2026-12-18', '2026-12-19']) await anotar('admin', f, [{ lectura: 'vacio' }]);
+    const r = await anotar('admin', HOY, [{ lectura: 'vacio' }]);
+    expect(r.texto).toMatch(/Sugerencia: subir la receta del mixer por cabeza, de 10 a 20 cabezas/);
+    expect(r.texto).toMatch(/empezó con 10 cabezas y hoy hay 20/);
+    expect(r.texto).toMatch(/\| Coquito \| 50 kg \| 100 kg \| \+50 kg \|/);
+    expect(r.datos.sugerencia).toMatchObject({ cabezas: 20, cabezasReceta: 10, sugerencia: { tipo: 'por_cabeza', factor: 2 } });
+    // Con la receta ajustada (desde hoy), vuelve a contar el comedero desde ahí.
+    await llamar('dueno', 'cambiar_receta_mixer', { vigenteDesde: HOY, lineas: [{ insumo: 'Coquito', cantidadDiaria: 100 }] });
+    const despues = await llamar('dueno', 'lecturas_comedero');
+    expect(despues.texto).toMatch(/Mantener la receta\.\*\* La receta empezó el 20\/12\/2026/);
+  });
+
+  it('se venden animales: sugiere bajar por cabeza (20 → 10)', async () => {
+    const ids = await conAnimales(20);
+    for (const id of ids.slice(0, 10)) await moverEnBase(db, id, null, '2026-12-15');
+    await anotar('admin', '2026-12-19', [{ lectura: 'sobra', sobraPct: 30 }]);
+    const r = await anotar('admin', HOY, [{ lectura: 'sobra', sobraPct: 30 }]);
+    expect(r.texto).toMatch(/Sugerencia: bajar la receta del mixer por cabeza, de 20 a 10 cabezas/);
+    expect(r.texto).toMatch(/\| Coquito \| 50 kg \| 25 kg \| -25 kg \|/);
+  });
+
+  it('la racha se corta el día en que cambia el número de cabezas', async () => {
+    // La receta empezó con 4 y hoy hay 4, pero el 18 hubo 6 (dos se fueron el 19): la lectura del 19 midió a 6.
+    await conReceta();
+    const [a, b] = await entran(2, '2026-12-18', 50);
+    for (const id of [a, b]) await moverEnBase(db, id, null, '2026-12-19');
+    for (const f of ['2026-12-17', '2026-12-18', '2026-12-19']) await anotar('admin', f, [{ lectura: 'vacio' }]);
+    const r = await anotar('admin', HOY, [{ lectura: 'vacio' }]);
+    expect(r.datos.sugerencia.sugerencia).toMatchObject({ tipo: 'mantener', diasSeguidos: 1 });
+    expect(r.texto).toMatch(/desde que cambió el número de animales/);
+  });
+
+  it('un día con la mezcla anulada no cuenta como vacío', async () => {
+    await conReceta();
+    expect((await llamar('dueno', 'aplicar_recetas_pendientes')).error).toBe(false);
+    expect((await llamar('dueno', 'anular_mezcla', { fecha: '2026-12-19' })).error).toBe(false);
+    for (const f of ['2026-12-17', '2026-12-18', '2026-12-19']) await anotar('admin', f, [{ lectura: 'vacio' }]);
+    const r = await anotar('admin', HOY, [{ lectura: 'vacio' }]);
+    expect(r.texto).toMatch(/La mezcla del 19\/12\/2026 está anulada: la lectura del 20\/12\/2026 no dice cómo comen/);
+    expect(r.texto).not.toMatch(/Sugerencia: subir/);
+  });
+
+  it('sobra con menos de 5 % es «justo»: no se acepta', async () => {
+    await conReceta();
+    const r = await anotar('admin', HOY, [{ lectura: 'sobra', sobraPct: 2 }]);
+    expect(r.error).toBe(true);
+    expect(r.texto).toMatch(/sobró menos de 5 %: eso es «justo»/);
+    expect((await anotar('admin', HOY, [{ lectura: 'sobra', sobraPct: 5 }])).error).toBe(false);
+  });
+
+  it('un estabulado inactivo no cuenta, igual que en el teléfono', async () => {
+    await conReceta();
+    await db.transaccion((tx) => tx.query(`insert into zonas (empresa_id, nombre, tipo, activa) values ($1, 'Estabulado Viejo', 'estabulado', false)`, [IDS.biv]));
+    // Con una sola activa no hace falta decir cuál.
+    expect((await anotar('admin', HOY, [{ lectura: 'justo' }])).error).toBe(false);
+    expect((await anotar('admin', HOY, [{ zona: 'Estabulado Viejo', lectura: 'vacio' }])).texto).toMatch(/Estabulado Viejo está inactiva/);
+    await db.transaccion((tx) => tx.query(`update zonas set activa = false where empresa_id = $1 and nombre = 'Estabulado'`, [IDS.biv]));
+    expect((await llamar('peon', 'lecturas_comedero')).texto).toMatch(/no tiene zonas de estabulado/);
+  });
+
+  it('con editar_registro, los valores que la herramienta no acepta salen en español; pasar a vacío borra lo que sobró', async () => {
+    await conReceta();
+    await anotar('admin', HOY, [{ lectura: 'sobra', sobraPct: 25 }]);
+    const id = await db.transaccion(async (tx) => (await tx.query<{ id: string }>(`select id from lecturas_comedero`)).rows[0].id);
+    const editar = (cambios: Record<string, unknown>) => llamar('admin', 'editar_registro', { tabla: 'lecturas_comedero', id, cambios });
+    let r = await editar({ lectura: 'vacio', sobra_pct: 20 });
+    expect(r.error).toBe(true);
+    expect(r.texto).toBe('Si el comedero quedó vacío, no sobró nada: revise la lectura. No se guardó nada.');
+    r = await editar({ fecha: '2026-12-25' });
+    expect(r.texto).toBe('La fecha de la lectura es futura. No se guardó nada.');
+    r = await editar({ sobra_pct: 2 });
+    expect(r.texto).toBe('Si sobró menos de 5 %, eso es «justo» (migajas o una capa delgada), no sobra. No se guardó nada.');
+    r = await editar({ lectura: 'vacio' });
+    expect(r.error).toBe(false);
+    expect(await db.transaccion(async (tx) => (await tx.query(`select lectura, sobra_pct from lecturas_comedero`)).rows)).toEqual([{ lectura: 'vacio', sobra_pct: null }]);
+  });
+
+  it('sin la migración (la tabla no existe), el error sale en español y no se guarda nada', async () => {
+    await conReceta();
+    await db.transaccion((tx) => tx.query(`drop table lecturas_comedero cascade`));
+    const r = await anotar('admin', HOY, [{ lectura: 'vacio' }]);
+    expect(r.error).toBe(true);
+    expect(r.texto).toBe('Esto todavía no está listo en el servidor: falta actualizar la base de datos. No se guardó nada.');
   });
 
   it('se corrige y se borra con editar_registro y eliminar_registro, y cuenta en quién anotó qué', async () => {

@@ -57,7 +57,13 @@ type Datos = Awaited<ReturnType<typeof prepararDatos>>;
 
 /** Cuántos animales hay en el estabulado ese día (los mismos que cuenta la mezcla del mixer). */
 export async function cabezasEnEstabulado(tx: Tx, empresaId: string, dia: string): Promise<number> {
-  return (await prepararDatos(tx, empresaId)).animalesEn(dia).length;
+  return (await contadorCabezas(tx, empresaId))(dia);
+}
+
+/** Para contar las cabezas del estabulado de varios días leyendo la base una sola vez: (día) → cuántas hay. */
+export async function contadorCabezas(tx: Tx, empresaId: string): Promise<(dia: string) => number> {
+  const d = await prepararDatos(tx, empresaId);
+  return (dia) => d.animalesEn(dia).length;
 }
 
 /**

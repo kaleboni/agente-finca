@@ -54,6 +54,50 @@ describe('lectura de comedero sin señal', () => {
     expect(await filas(`select 1 from lecturas_comedero`)).toEqual([]);
   });
 
+  it('una lectura vieja mandada sin señal no pisa una más nueva; una más nueva sí reemplaza', async () => {
+    // A las 6 en el teléfono (sin señal) y a las 7 otra vez: vale la de las 7.
+    expect((await mandar('admin', comedero('c-6', [{ lectura: 'vacio' }]))).status).toBe(201);
+    const a7 = await mandar('admin', { ...comedero('c-7', [{ lectura: 'justo' }]), ocurridoEn: '2026-12-02T07:00:00-06:00' });
+    expect((await a7.json()).texto).toMatch(/Reemplacé la lectura que ya había de ese día: Estabulado \(antes: vacío\)/);
+    // La de las 6:30 llega tarde: no cambia nada y lo dice.
+    const tarde = await mandar('admin', { ...comedero('c-630', [{ lectura: 'sobra', sobraPct: 30 }]), ocurridoEn: '2026-12-02T06:30:00-06:00' });
+    expect(tarde.status).toBe(201);
+    expect((await tarde.json()).texto).toMatch(/No cambié la lectura de Estabulado \(se quedó: justo; la que llegó decía: con sobra \(30 %\)\): ya había una anotada más tarde/);
+    expect(await filas(`select lectura, to_char(ocurrido_en at time zone 'America/Costa_Rica', 'HH24:MI') as hora from lecturas_comedero`))
+      .toEqual([{ lectura: 'justo', hora: '07:00' }]);
+  });
+
+  it('lo anotado en el chat (más tarde) no lo pisa la lectura del teléfono que llega después', async () => {
+    // El chat anota «ahora» (después de las 6 de esa mañana); el teléfono manda la de las 6 cuando vuelve la señal.
+    await db.transaccion(async (tx) => {
+      const zona = (await tx.query<{ id: string }>(`select id from zonas where empresa_id = $1 and nombre = 'Estabulado'`, [IDS.biv])).rows[0].id;
+      await tx.query(`insert into lecturas_comedero (empresa_id, fecha, zona_id, lectura) values ($1, $2, $3, 'justo')`, [IDS.biv, HOY, zona]);
+    });
+    const r = await mandar('admin', comedero('c-8', [{ lectura: 'vacio' }]));
+    expect(r.status).toBe(201);
+    expect((await r.json()).texto).toMatch(/No cambié la lectura de Estabulado/);
+    expect(await filas(`select lectura from lecturas_comedero`)).toEqual([{ lectura: 'justo' }]);
+  });
+
+  it('dos envíos a la vez de la misma zona y día: ninguno queda rechazado, queda una sola lectura', async () => {
+    const [a, b] = await Promise.all([
+      mandar('admin', comedero('c-9', [{ lectura: 'vacio' }])),
+      mandar('dueno', { ...comedero('c-10', [{ lectura: 'justo' }]), ocurridoEn: '2026-12-02T06:05:00-06:00' }),
+    ]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect(await filas(`select lectura from lecturas_comedero`)).toEqual([{ lectura: 'justo' }]);
+  });
+
+  it('sin la migración: la lectura queda rechazada (400, no 500) y lo demás se sigue guardando', async () => {
+    await db.transaccion((tx) => tx.query(`drop table lecturas_comedero cascade`));
+    const r = await mandar('admin', comedero('c-11', [{ lectura: 'vacio' }]));
+    expect(r.status).toBe(400);
+    expect((await r.json()).error).toMatch(/^No se guardó: el servidor todavía no tiene lista esta parte .*lo demás se sigue mandando\.$/);
+    expect(await filas(`select 1 from registros_sin_senal`)).toEqual([]);
+    const nota = await mandar('admin', { clave: 'n-1', tipo: 'nota', ocurridoEn: A_LAS_6, datos: { texto: 'Revisar la cerca del Bajo 1' } });
+    expect(nota.status).toBe(201);
+  });
+
   it('los datos del campo dicen el tipo de cada zona, para saber cuáles son del estabulado', async () => {
     const d = await (await fetch(`${url}/sin-senal/datos`, { headers: await cabeceras('admin') })).json();
     expect(d.zonas.filter((z: { tipo: string }) => z.tipo === 'estabulado').map((z: { nombre: string }) => z.nombre)).toEqual(['Estabulado']);
