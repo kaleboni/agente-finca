@@ -221,6 +221,45 @@ Algunos productos (ivermectina, antibióticos, algunos baños) obligan a esperar
   - Lotes que el dueño mandó con animales en retiro (solo para quien ve plata).
 - **Prueba de punta a punta:** `cd agente; node scripts/probar-retiro.mjs [arete] [producto]`.
 
+## Cierre por lote
+
+Cómo salió un lote vendido: kilos ganados, cuánto costó cada kilo, cuánto alimento se comió por kilo y cuánto dejó la
+venta. Sale de lo que ya está anotado (pesos de entrada y de venta, mixer, gastos y la liquidación), sin IA y sin tablas
+nuevas. Solo para quien ve plata (dueño, administrador y contador).
+
+- **Preguntar:** «¿cómo nos fue con el último lote?» o «el cierre del lote L-1» usa `cierre_lote`. Sin nada toma el lote más
+  reciente; también sirve el número de liquidación, la fecha o la subasta (si ese día hay dos lotes y no se dijo cuál, toma el
+  último y avisa; por fecha, pregunta cuál). Da un resumen del lote, una tabla por animal (los primeros 15; `detalle` para
+  todos o `aretes` para unos; los totales siempre son de todos), la comparación con el promedio de los últimos 5 lotes
+  liquidados y lo que falta.
+- **Cómo cuenta:**
+  - Kilos ganados = peso de venta − peso de partida; por día, ÷ los días desde el peso de partida hasta la venta. El peso de
+    partida es el de ingreso, salvo:
+    - Cargados con `cargar_inventario` (sin compra ni línea de compra): la fecha es la de ingreso a la finca, pero el peso es
+      el del día en que se cargaron (`animales.creado_en`, que la base sella y no deja cambiar). Se mide desde ese día. Si se
+      cargaron el día de la venta o después, no se mide lo que ganaron (no cuentan en kilos, costo por kilo ni conversión).
+    - Migrados de la app vieja (compra «Migrada de la app vieja»): la ficha podía traer el último peso. Si la línea de compra
+      da otro peso (`monto ÷ precio_kg`), se usa ese; si no, y el peso es igual a su última pesa, se mide desde esa pesa.
+    - Un peso de entrada de menos de 20 kg (un precio por cabeza anotado como 1 kg) no se cree.
+  - Los días en finca y la ganancia por día siempre van del ingreso a la venta.
+  - Costos en finca = alimento del mixer + su parte de los gastos (`costos_animal`), sin la compra. Costo por kilo ganado =
+    costos en finca desde el peso de partida ÷ kilos ganados. A los que no ganaron peso no se les saca.
+  - Alimento = su parte (cantidad ÷ cabezas) de lo que salió en la mezcla de cada día que estuvo en el estabulado. Solo
+    cuenta lo que va en kilos: las pacas, sacos y litros no tienen peso anotado y se dicen aparte.
+  - Conversión = kilos de alimento ÷ kilos ganados. Solo para los que pasaron todos sus días (desde el peso de partida) en
+    el estabulado con la mezcla aplicada: el pasto no se pesa, y el alimento de unos días entre todo lo ganado daría una
+    conversión mejor de lo real. Al que estuvo en potrero, aunque sea unos días, no se le pone. Pasar de un estabulado a
+    otro cuenta como estabulado (la mezcla del mixer es una por día para todos los estabulados).
+  - Ganancia = la de la liquidación (la misma de `historial_ventas`), no una aparte. Por animal, la comisión y el adelanto
+    van en partes iguales por cabeza, como en `liquidarLote`. Por día = ganancia ÷ días en finca. Si el lote no está
+    liquidado, los kilos de venta, los kilos ganados, el costo por kilo, la conversión, el ingreso y la ganancia salen como
+    estimados.
+  - Los totales del lote: kilos y costo por kilo con los animales que tienen los dos pesos; conversión con los que la tienen.
+- **Lo que falta** lo dice: sin peso de venta o de entrada, sin peso de partida, cargados o migrados que se miden desde
+  otra fecha u otro peso, no ganaron, días fuera del estabulado, insumos del mixer sin costo (el alimento en colones queda
+  corto) y animales sin costo de compra (la ganancia sale más alta).
+- **PDF:** todavía no; el cierre se ve en el chat.
+
 ## Quién anotó qué
 
 Solo para el dueño. Sale de la auditoría que la base ya guardaba, sin IA y sin tablas nuevas.

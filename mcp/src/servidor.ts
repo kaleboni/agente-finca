@@ -3,6 +3,7 @@ import type { Almacen } from './documentos/almacen.js';
 import { registrarHerramientasCampo } from './herramientas/campo.js';
 import { registrarHerramientasConsumo } from './herramientas/consumo.js';
 import { registrarHerramientasDinero } from './herramientas/dinero.js';
+import { registrarHerramientasCierre } from './herramientas/cierre.js';
 import { registrarHerramientasDocumentos } from './herramientas/documentos.js';
 import { registrarHerramientasFacturas } from './herramientas/facturas.js';
 import { registrarHerramientasPlanilla } from './herramientas/planilla.js';
@@ -52,6 +53,7 @@ export function crearServidor(ctx: Contexto): McpServer {
   registrarHerramientasDinero(server, ctx);
   registrarHerramientasPrecios(server, ctx);
   registrarHerramientasRegistros(server, ctx);
+  registrarHerramientasCierre(server, ctx);
   registrarHerramientasConsumo(server, ctx);
   registrarHerramientasDocumentos(server, ctx);
   registrarHerramientasFacturas(server, ctx);
