@@ -25,6 +25,8 @@ export function mensajeDeError(e: unknown): string {
   if (e instanceof TypeError || /failed to fetch|network|load failed|offline/i.test(texto)) {
     return 'No hay señal o el internet está lento. Revise la conexión e intente de nuevo.';
   }
+  // La cuenta de Anthropic se quedó sin crédito: solo se arregla recargándola.
+  if (/credit balance is too low/i.test(texto)) return 'El agente se quedó sin saldo para contestar. Avísele a quien administra la cuenta para que la recargue.';
   if (!texto || PALABRAS_EN_INGLES.test(texto)) return 'Algo falló al hablar con el agente. Intente de nuevo en un momento.';
   return texto;
 }

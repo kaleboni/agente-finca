@@ -50,6 +50,12 @@ describe('mensajeDeError: nada en inglés ni técnico en la pantalla', () => {
     expect(t).toMatch(/intente de nuevo/i);
   });
 
+  it('sin saldo en Anthropic: se dice qué pasa y que reintentar no lo arregla', () => {
+    const t = mensajeDeError(new Error('Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'));
+    expect(t).toMatch(/sin saldo/);
+    expect(t).not.toMatch(/credit|intente/i);
+  });
+
   it('un mensaje que ya viene en español se deja', () => {
     expect(mensajeDeError(new Error('El archivo pesa más de 3 MB.'))).toBe('El archivo pesa más de 3 MB.');
   });

@@ -43,6 +43,34 @@ export function etiqueta(clave: string): string {
   return palabras.replace(/ kg$/, ' (kg)').replace(/ crc$/, ' (₡)');
 }
 
+const POR_UNIDAD: Record<string, { cantidad: string; costo: string }> = {
+  kg: { cantidad: 'cantidad (kg)', costo: 'costo por kilo (₡)' },
+  saco: { cantidad: 'cantidad de sacos', costo: 'costo por saco (₡)' },
+  paca: { cantidad: 'cantidad (pacas)', costo: 'costo por paca (₡)' },
+  litro: { cantidad: 'cantidad (litros)', costo: 'costo por litro (₡)' },
+};
+
+/**
+ * Las filas de una entrada de insumo. «138» solo no dice si son kilos o sacos: la cantidad y el costo llevan su unidad y,
+ * si vino en sacos, van juntos cuántos fueron y cuánto costó cada uno. El costo por saco se calcula aquí con los datos que
+ * se van a guardar (al colón: el costo por kilo viene redondeado a dos decimales).
+ */
+function filasEntradaInsumo(datos: Record<string, unknown>): [string, string][] {
+  const { cantidad, sacos, costoUnitario, unidad } = datos;
+  const enSacos = typeof sacos === 'number' && sacos > 0;
+  // Los sacos solo se anotan en lo que se lleva en kilos (el servidor lo revisa).
+  const nombres = POR_UNIDAD[enSacos ? 'kg' : String(unidad)] ?? { cantidad: etiqueta('cantidad'), costo: etiqueta('costoUnitario') };
+  const juntas: [string, string][] = [[nombres.cantidad, valor(cantidad)]];
+  if (enSacos) juntas.push(['cantidad de sacos', valor(sacos)]);
+  if (costoUnitario !== undefined) juntas.push([nombres.costo, valor(costoUnitario)]);
+  if (enSacos && typeof cantidad === 'number' && typeof costoUnitario === 'number') {
+    juntas.push(['costo por saco (₡)', valor(Math.round((cantidad * costoUnitario) / sacos))]);
+  }
+  return Object.entries(datos)
+    .filter(([k]) => k !== 'sacos' && k !== 'costoUnitario')
+    .flatMap(([k, v]): [string, string][] => (k === 'cantidad' ? juntas : [[etiqueta(k), valor(v, k)]]));
+}
+
 /** El valor de un dato tal como lo lee la persona. Con la llave se reconocen los que no se muestran tal cual. */
 function valor(v: unknown, clave?: string): string {
   if (v === null || v === undefined || v === '') return '—';
@@ -136,6 +164,9 @@ export function Confirmacion(p: {
   const datos = p.datos && typeof p.datos === 'object' && !Array.isArray(p.datos) ? (p.datos as Record<string, unknown>) : { dato: p.datos };
   const simples = Object.entries(datos).filter(([, v]) => !esFilaDeTabla(v));
   const tablas = Object.entries(datos).filter(([, v]) => esFilaDeTabla(v)) as [string, Record<string, unknown>[]][];
+  const filas = nombreLegible(p.herramienta ?? p.titulo) === 'registrar entrada insumo' && 'cantidad' in datos
+    ? filasEntradaInsumo(datos)
+    : simples.map(([k, v]): [string, string] => [etiqueta(k), valor(v, k)]);
   const borra = esBorrado(p.herramienta ?? p.titulo);
   const retiro = borra ? 0 : retiroMasLargo(datos);
   const fecha = typeof datos.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(datos.fecha) ? datos.fecha : null;
@@ -151,12 +182,12 @@ export function Confirmacion(p: {
           <p className="suave confirmacion-sub">{borra ? 'Se borra para siempre: revise que sea este.' : 'Revise antes de guardar.'}</p>
         </div>
       </div>
-      {simples.length > 0 && (
+      {filas.length > 0 && (
         <dl className="filas">
-          {simples.map(([k, v]) => (
+          {filas.map(([k, v]) => (
             <div key={k} className="fila">
-              <dt>{etiqueta(k)}</dt>
-              <dd>{valor(v, k)}</dd>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
             </div>
           ))}
         </dl>

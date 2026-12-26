@@ -256,6 +256,32 @@ describe('insumos y estabulado', () => {
     expect(paca).toMatchObject({ existencia: 272, consumoDiario: 2, diasQueAlcanza: 136 });
   });
 
+  it('entrada en kilos que vino en sacos: la cuenta va en kilos y los sacos quedan anotados', async () => {
+    const r = await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Maíz molido', unidad: 'kg', fecha: '2026-12-01', cantidad: 138, sacos: 3, costoUnitario: 195.65 });
+    expect(r.error).toBe(false);
+    expect(r.texto).toMatch(/138 kg de Maíz molido \(3 sacos de 46 kg\)/);
+    expect(r.texto).toMatch(/por kilo \(₡9\D?000 por saco\)/);
+    expect(await existencia('Maíz molido')).toBe(138);
+    const m = (await llamar('dueno', 'existencias_insumos', { insumo: 'Maíz molido' })).datos.movimientos[0];
+    expect(m).toMatchObject({ cantidad: 138, costoUnitario: 195.65, nota: '3 sacos de 46 kg' });
+  });
+
+  it('sacos en un insumo que no va en kilos: error y no se guarda nada', async () => {
+    await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Concentrado', unidad: 'saco', fecha: '2026-12-01', cantidad: 10 });
+    const r = await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Concentrado', fecha: '2026-12-02', cantidad: 138, sacos: 3 });
+    expect(r.error).toBe(true);
+    expect(r.texto).toMatch(/se lleva por saco/);
+    expect(await existencia('Concentrado')).toBe(10);
+  });
+
+  it('si la unidad no es la del insumo: error (la tarjeta habría dicho otra cosa)', async () => {
+    await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Paca', unidad: 'paca', fecha: '2026-12-01', cantidad: 10 });
+    const r = await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Paca', unidad: 'kg', fecha: '2026-12-02', cantidad: 500 });
+    expect(r.error).toBe(true);
+    expect(r.texto).toMatch(/se lleva por paca/);
+    expect(await existencia('Paca')).toBe(10);
+  });
+
   it('un insumo nuevo sin unidad: error', async () => {
     const r = await llamar('dueno', 'registrar_entrada_insumo', { insumo: 'Miel', fecha: '2026-12-01', cantidad: 10 });
     expect(r.error).toBe(true);

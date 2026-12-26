@@ -15,6 +15,34 @@ describe('tarjeta de confirmación', () => {
     expect(screen.getByText('300')).toBeTruthy();
   });
 
+  describe('entrada de insumo: kilos y sacos sin confundirse', () => {
+    const filas = (datos: Record<string, unknown>) => {
+      const { container } = render(<Confirmacion titulo="registrar entrada insumo" herramienta="finca__registrar_entrada_insumo" datos={datos} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+      return [...container.querySelectorAll('.fila')].map((f) => [f.querySelector('dt')!.textContent, f.querySelector('dd')!.textContent]);
+    };
+
+    it('en kilos y con sacos: las cuatro filas juntas, y el costo por saco sale de las otras tres', () => {
+      expect(filas({ sacos: 3, insumo: 'Maíz molido', cantidad: 138, costoUnitario: 195.65, proveedor: 'El Colono' })).toEqual([
+        ['insumo', 'Maíz molido'], ['cantidad (kg)', '138'], ['cantidad de sacos', '3'],
+        ['costo por kilo (₡)', '195,65'], ['costo por saco (₡)', (9000).toLocaleString('es-CR')], ['proveedor', 'El Colono'],
+      ]);
+    });
+
+    it('con sacos y sin costo: no se inventa un costo por saco', () => {
+      expect(filas({ insumo: 'Maíz molido', cantidad: 138, sacos: 3 }).map(([k]) => k)).toEqual(['insumo', 'cantidad (kg)', 'cantidad de sacos']);
+    });
+
+    it('a granel en kilos: costo por kilo, sin filas de sacos', () => {
+      expect(filas({ insumo: 'Coquito', unidad: 'kg', cantidad: 500, costoUnitario: 250 }).map(([k]) => k)).toEqual(['insumo', 'unidad', 'cantidad (kg)', 'costo por kilo (₡)']);
+    });
+
+    it('las pacas no se cobran por kilo; sin unidad no se adivina', () => {
+      expect(filas({ insumo: 'Paca', unidad: 'paca', cantidad: 40, costoUnitario: 3600 }).map(([k]) => k)).toEqual(['insumo', 'unidad', 'cantidad (pacas)', 'costo por paca (₡)']);
+      cleanup();
+      expect(filas({ insumo: 'Paca', cantidad: 40, costoUnitario: 3600 }).map(([k]) => k)).toEqual(['insumo', 'cantidad', 'costo unitario']);
+    });
+  });
+
   it('el peso de venta y los días de aviso se leen en palabras de la finca', () => {
     render(<Confirmacion titulo="configurar peso venta" datos={{ pesoKg: 450, tipo: 'Novilla', avisoDias: 20 }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
     expect(screen.getByText('peso (kg)')).toBeTruthy();

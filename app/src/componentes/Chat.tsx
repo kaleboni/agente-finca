@@ -113,6 +113,9 @@ const BIENVENIDA: Record<string, string> = {
 /** Si el mensaje ya trae texto: la marca del agente va solo junto al texto, no junto a una respuesta que aún no empieza. */
 const conTexto = (m: EveMessage) => m.parts.some((p) => p.type === 'text' && Boolean((p as { text?: string }).text?.trim()));
 
+/** Un envío fallido con archivo: eve solo guarda «[file: nombre]» en el texto, así que reintentarlo mandaría el texto sin el archivo. */
+const conArchivo = (m: EveMessage) => m.parts.some((p) => p.type === 'text' && /\[file: .+\]/.test((p as { text: string }).text));
+
 export default Chat;
 
 export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, onReiniciar }: { usuarioId: string; finca: Finca; onCambiarFinca(): void; onSalir(): void; puedeCambiar: boolean; onReiniciar(): void }) {
@@ -178,6 +181,16 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     const parar = programarReintentos(() => void mandarPendientes());
     return () => { vivo = false; parar(); };
   }, [usuarioId, finca.empresaId]);
+  // eve deja los envíos que fallaron siempre al final de la lista y nunca los quita. Aquí se quitan cuando después entra
+  // otro mensaje (se compara con cuántos habían entrado cuando se vio el fallo) o cuando la persona toca «Quitar».
+  const [quitados, setQuitados] = useState<string[]>([]);
+  const entradosAlFallar = useRef(new Map<string, number>());
+  const entrados = agente.messages.filter((m) => m.role === 'user' && m.metadata?.status === 'complete').length;
+  const mensajes = agente.messages.filter((m) => {
+    if (m.metadata?.status !== 'failed') return true;
+    if (!entradosAlFallar.current.has(m.id)) entradosAlFallar.current.set(m.id, entrados);
+    return !quitados.includes(m.id) && entrados <= entradosAlFallar.current.get(m.id)!;
+  });
   const fin = useRef<HTMLDivElement>(null);
   const ocupado = agente.status === 'busy';
   const reanudando = agente.status === 'resuming';
@@ -289,7 +302,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const puedeManga = Boolean(cola) && (finca.rol === 'dueno' || finca.rol === 'administrador');
 
   // Los siguientes pasos que propuso el agente en su última respuesta: botones debajo, mientras no esté ocupado.
-  const ultimo = agente.messages.at(-1);
+  const ultimo = mensajes.at(-1);
   const siguientes = !ocupado && ultimo?.role === 'assistant'
     ? separarSiguientes(ultimo.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n')).siguientes
     : [];
@@ -367,7 +380,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
             </div>
           </div>
         )}
-        {agente.messages.map((m) => (
+        {mensajes.map((m) => (
           <article key={m.id} className={m.role === 'user' ? 'turno usuario' : 'turno agente'}>
             {m.role === 'assistant' && (conTexto(m) ? <MarcaAgente tam={28} /> : <span className="marca-hueco" aria-hidden="true" />)}
             <div className="turno-cuerpo">
@@ -377,9 +390,11 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
                 <div className="fallo-turno" role="alert">
                   <Icono nombre="alerta" tam={16} />
                   <span>No se pudo responder este mensaje.</span>
-                  {m.role === 'user' && !ocupado && (
+                  {conArchivo(m) && <span>Mande el archivo otra vez.</span>}
+                  {m.role === 'user' && !ocupado && !conArchivo(m) && (
                     <button type="button" onClick={() => reintentarMensaje(m)}><Icono nombre="reintentar" tam={15} />Intentar de nuevo</button>
                   )}
+                  <button type="button" onClick={() => setQuitados((q) => [...q, m.id])}>Quitar</button>
                 </div>
               )}
             </div>
