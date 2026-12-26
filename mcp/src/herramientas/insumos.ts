@@ -41,7 +41,12 @@ async function exigirInsumo(tx: Tx, empresaId: string, nombre: string): Promise<
 
 export interface DatosEntradaInsumo {
   insumo: string; unidad?: string; fecha: string; cantidad: number; costoUnitario?: number; proveedor?: string; numeroFactura?: string; documentoId?: string;
+  /** En cuántos sacos vino lo que se lleva en kilos: queda en la nota del movimiento, la cuenta sigue en kilos. */
+  sacos?: number;
 }
+
+/** "3 sacos de 46 kg" */
+const textoSacos = (cantidad: number, sacos: number) => `${numero(sacos)} ${sacos === 1 ? 'saco' : 'sacos'} de ${numero(redondear2(cantidad / sacos))} kg`;
 
 /**
  * Anota la entrada de un insumo (lo que hace registrar_entrada_insumo, sin vincular el documento ni rehacer el estabulado:
@@ -55,9 +60,12 @@ export async function anotarEntradaInsumo(tx: Tx, empresaId: string, args: Datos
       `insert into insumos (empresa_id, nombre, unidad) values ($1, $2, $3) returning id, nombre, unidad, aviso_dias`,
       [empresaId, args.insumo.trim(), args.unidad])).rows[0];
   }
+  if (args.sacos !== undefined && insumo.unidad !== 'kg') {
+    throw new ErrorFinca(`${insumo.nombre} se lleva por ${insumo.unidad}, no en kilos: ponga la cantidad en esa unidad, sin sacos aparte. No se guardó nada.`);
+  }
   const mov = (await tx.query<{ id: string }>(
-    `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad) values ($1, $2, $3, 'entrada', $4) returning id`,
-    [empresaId, insumo.id, args.fecha, args.cantidad])).rows[0].id;
+    `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad, nota) values ($1, $2, $3, 'entrada', $4, $5) returning id`,
+    [empresaId, insumo.id, args.fecha, args.cantidad, args.sacos === undefined ? null : textoSacos(args.cantidad, args.sacos)])).rows[0].id;
   if (args.costoUnitario !== undefined) {
     await tx.query(`insert into insumo_compras (empresa_id, movimiento_id, costo_unitario, proveedor, numero_factura, documento_id) values ($1, $2, $3, $4, $5, $6)`,
       [empresaId, mov, args.costoUnitario, args.proveedor ?? null, args.numeroFactura ?? null, args.documentoId ?? null]);
@@ -158,24 +166,32 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
       + 'Si no se sabe el costo, se deja sin costo y el costo del estabulado quedará marcado como incompleto.',
     inputSchema: {
       insumo: z.string().min(1),
-      unidad: z.enum(UNIDADES).optional().describe('Solo para un insumo nuevo'),
+      unidad: z.enum(UNIDADES).optional().describe('La unidad en que se lleva el insumo. Póngala siempre: la tarjeta la usa para decir «costo por kilo», «por paca»…'),
       fecha: zFecha,
-      cantidad: z.number().positive(),
-      costoUnitario: z.number().positive().optional().describe('₡ por unidad'),
+      cantidad: z.number().positive().describe('En la unidad del insumo: si se lleva en kg, los kilos totales (3 sacos de 46 kg = 138)'),
+      sacos: z.number().positive().optional().describe('Solo si el insumo se lleva en kg y vino en sacos: cuántos sacos fueron'),
+      costoUnitario: z.number().positive().optional().describe('₡ por unidad (por kilo si se lleva en kg). Si la factura trae el precio por saco, divídalo entre los kilos del saco'),
       proveedor: z.string().optional(),
       numeroFactura: z.string().optional(),
       documentoId: z.string().optional().describe('Id del documento adjunto (la factura), si lo hay'),
     },
     annotations: REGISTRO,
   }, async (args: DatosEntradaInsumo, tx) => {
+    const existente = await buscarInsumo(tx, empresaId, args.insumo);
+    if (existente && args.unidad && args.unidad !== existente.unidad) {
+      throw new ErrorFinca(`${existente.nombre} se lleva por ${existente.unidad}, no por ${args.unidad}: pase la cantidad y el costo a ${existente.unidad}. No se guardó nada.`);
+    }
     if (args.documentoId) await vincularDocumento(tx, empresaId, args.documentoId, 'factura_insumo');
     const { mov, insumo, existencia } = await anotarEntradaInsumo(tx, empresaId, args);
     // Con costo, cambia el costo promedio de ese día en adelante: rehace las mezclas ya aplicadas.
     const recalculo = args.costoUnitario === undefined ? ''
       : notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.fecha), args.fecha);
+    const costo = args.costoUnitario === undefined ? ' (sin costo)'
+      : args.sacos === undefined ? ` a ${colones(args.costoUnitario)} cada una`
+        : ` a ₡${numero(args.costoUnitario)} por kilo (${colones((args.cantidad * args.costoUnitario) / args.sacos)} por saco)`;
     return {
-      texto: `Entraron ${numero(args.cantidad)} ${insumo.unidad} de ${insumo.nombre} el ${fecha(args.fecha)}`
-        + (args.costoUnitario !== undefined ? ` a ${colones(args.costoUnitario)} cada una` : ' (sin costo)')
+      texto: `Entraron ${numero(args.cantidad)} ${insumo.unidad} de ${insumo.nombre}`
+        + (args.sacos === undefined ? '' : ` (${textoSacos(args.cantidad, args.sacos)})`) + ` el ${fecha(args.fecha)}${costo}`
         + `. Hay ${numero(existencia)} ${insumo.unidad}.${recalculo}`,
       datos: { movimientoId: mov, insumo: insumo.nombre, unidad: insumo.unidad, existencia, sinCosto: args.costoUnitario === undefined },
     };

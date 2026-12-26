@@ -103,4 +103,45 @@ describe('un mensaje que no se pudo responder', () => {
     await waitFor(() => expect(a.send).toHaveBeenCalledWith('Hola hola', undefined));
     expect(a.newSession).toHaveBeenCalledTimes(1);
   });
+
+  const usuario = (id: string, text: string) => ({ id, role: 'user', parts: [{ type: 'text', text }], metadata: { status: 'complete' } });
+  const respuesta = { id: 'r2', role: 'assistant', parts: [{ type: 'text', text: 'Leí la factura.' }], metadata: { status: 'complete' } };
+  const chat = () => <Chat usuarioId="u-1" finca={FINCA as never} onCambiarFinca={vi.fn()} onSalir={vi.fn()} puedeCambiar={false} onReiniciar={vi.fn()} />;
+  const conFallo = (...antes: unknown[]) => armar({ messages: [...antes, fallido], session: { sessionId: 's1' }, view: vista('open') });
+
+  // eve deja los envíos fallidos SIEMPRE al final de la lista, aunque después entren otros (26-dic-2026).
+  it('cuando otro mensaje posterior sí entra, el fallido se quita aunque eve lo siga poniendo de último', () => {
+    conFallo(usuario('m0', 'Buenas'));
+    const { rerender } = render(chat());
+    expect(screen.getByText('No se pudo responder este mensaje.')).toBeTruthy();
+    conFallo(usuario('m0', 'Buenas'), usuario('m2', 'Le mando la factura otra vez'), respuesta);
+    rerender(chat());
+    expect(screen.queryByText('No se pudo responder este mensaje.')).toBeNull();
+    expect(screen.queryByText('Hola hola')).toBeNull();
+    expect(screen.getByText('Leí la factura.')).toBeTruthy();
+  });
+
+  it('mientras no entre otro, el aviso sigue (una respuesta del agente no lo quita)', () => {
+    conFallo(usuario('m0', 'Buenas'));
+    const { rerender } = render(chat());
+    conFallo(usuario('m0', 'Buenas'), respuesta);
+    rerender(chat());
+    expect(screen.getByText('No se pudo responder este mensaje.')).toBeTruthy();
+  });
+
+  it('«Quitar» lo borra de la pantalla sin mandar nada', async () => {
+    const a = conFallo(usuario('m0', 'Buenas'));
+    render(chat());
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar' }));
+    expect(screen.queryByText('Hola hola')).toBeNull();
+    expect(screen.getByText('Buenas')).toBeTruthy();
+    expect(a.send).not.toHaveBeenCalled();
+  });
+
+  it('con archivo no ofrece reintentar (mandaría el texto sin el archivo): pide mandarlo otra vez', () => {
+    armar({ messages: [{ ...fallido, parts: [{ type: 'text', text: 'Le mando este documento.\n[file: Costo maiz almojo.pdf]' }] }], session: { sessionId: 's1' }, view: vista('open') });
+    render(chat());
+    expect(screen.queryByRole('button', { name: 'Intentar de nuevo' })).toBeNull();
+    expect(screen.getByText(/Mande el archivo otra vez/)).toBeTruthy();
+  });
 });
