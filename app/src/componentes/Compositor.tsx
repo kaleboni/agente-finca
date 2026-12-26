@@ -135,7 +135,8 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
     void mandar();
   };
   const teclas = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    // Enter baja de línea (en el celular no hay Shift+Enter); se manda con el botón o, en la computadora, con Ctrl/Cmd+Enter.
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       void mandar();
     }
@@ -183,6 +184,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
           id="mensaje"
           ref={campo}
           rows={1}
+          enterKeyHint="enter"
           placeholder={deshabilitado ? 'Recuperando la conversación…' : dictado.escuchando ? 'Hable con calma…' : 'Pregunte o cuente qué pasó…'}
           value={texto}
           onChange={(e) => {
