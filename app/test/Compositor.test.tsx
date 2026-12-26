@@ -30,6 +30,27 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe('la tecla Enter', () => {
+  it('baja de línea y no manda; el botón manda el mensaje con sus líneas', async () => {
+    const onMandar = vi.fn(async () => undefined);
+    render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
+    const campo = screen.getByLabelText('Mensaje') as HTMLTextAreaElement;
+    await userEvent.type(campo, 'Pesé la 12{Enter}y la 15');
+    expect(campo.value).toBe('Pesé la 12\ny la 15');
+    expect(onMandar).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Mandar' }));
+    await waitFor(() => expect(onMandar).toHaveBeenCalledWith({ partes: [{ type: 'text', text: 'Pesé la 12\ny la 15' }], documentos: [] }));
+  });
+
+  it.each(['Control', 'Meta'])('%s+Enter manda (atajo de la computadora)', async (tecla) => {
+    const onMandar = vi.fn(async () => undefined);
+    render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={onMandar} />);
+    await userEvent.type(screen.getByLabelText('Mensaje'), `Hola{${tecla}>}{Enter}{/${tecla}}`);
+    await waitFor(() => expect(onMandar).toHaveBeenCalledTimes(1));
+    expect(onMandar).toHaveBeenCalledWith({ partes: [{ type: 'text', text: 'Hola' }], documentos: [] });
+  });
+});
+
 describe('escribir y adjuntar', () => {
   it('elegir un PDF muestra la ficha y ✕ la quita', async () => {
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={vi.fn()} />);
