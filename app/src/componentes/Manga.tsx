@@ -253,7 +253,8 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
             <button type="button" className="boton" disabled={!puedeAnotar} onClick={anotar}>{aviso ? 'Anotar igual' : 'Anotar'}</button>
             <div className="acciones-visor">
               <button type="button" className="boton secundario" disabled={!lineas.length} onClick={() => setLineas((ls) => ls.slice(0, -1))}>Deshacer el último</button>
-              <button type="button" className="boton" disabled={!lineas.length || guardando} onClick={() => void terminar()}>Terminar</button>
+              {/* Mientras falten animales el botón principal es «Anotar»: «Terminar» cierra la pesa y no debe competir con él. */}
+              <button type="button" className={pendientesDeZona.length ? 'boton secundario' : 'boton'} disabled={!lineas.length || guardando} onClick={() => void terminar()}>Terminar</button>
             </div>
             {lineas.length > 0 && (
               <ul className="pesados suave">{[...lineas].reverse().map((l) => <li key={l.arete}>{l.arete}: {fmt(l.pesoKg)} kg</li>)}</ul>

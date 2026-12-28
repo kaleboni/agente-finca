@@ -234,14 +234,14 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
                       <button type="button" className="boton peligro" onClick={() => setModo('borrar')}>Borrar dibujo</button>
                     </>
                     : <button type="button" className="boton" onClick={() => empezar('dibujando')}>Dibujar {zona.nombre}</button>)}
+                  {editando && <button type="button" className="boton secundario" disabled={guardando} onClick={cancelar}>Cancelar</button>}
                   {modo === 'dibujado' && <button type="button" className="boton" disabled={guardando} onClick={() => void guardar(lienzo.current?.dibujoActual() ?? null)}>{guardando ? 'Guardando…' : 'Guardar dibujo'}</button>}
                   {modo === 'corrigiendo' && <button type="button" className="boton" disabled={guardando} onClick={() => void guardar(lienzo.current?.dibujoActual() ?? null)}>{guardando ? 'Guardando…' : 'Guardar cambios'}</button>}
-                  {editando && <button type="button" className="boton secundario" disabled={guardando} onClick={cancelar}>Cancelar</button>}
                   {modo === 'borrar' && (
                     <>
                       <p className="mapa-instruccion">¿Borrar el dibujo de {zona.nombre}? También se borra su verde del satélite.</p>
-                      <button type="button" className="boton peligro-lleno" disabled={guardando} onClick={() => void guardar(null)}>Sí, borrar el dibujo</button>
                       <button type="button" className="boton secundario" onClick={() => setModo('ver')}>No</button>
+                      <button type="button" className="boton peligro-lleno" disabled={guardando} onClick={() => void guardar(null)}>Sí, borrar el dibujo</button>
                     </>
                   )}
                 </div>

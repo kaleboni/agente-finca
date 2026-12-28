@@ -225,7 +225,7 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
             {armado.avisos.map((a) => <p key={a} className="aviso-senal">{a}</p>)}
             {armado.falta && <p className="suave">{armado.falta}</p>}
             <div className="acciones-visor">
-              {!editar && <button type="button" className="boton" onClick={() => setPaso({ paso: 'elegir' })}>Volver</button>}
+              {!editar && <button type="button" className="boton secundario" onClick={() => setPaso({ paso: 'elegir' })}>Volver</button>}
               <button type="submit" className="boton" disabled={Boolean(armado.falta)}>Revisar</button>
             </div>
           </form>
@@ -241,7 +241,7 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
             </ul>
             {armado.avisos.map((a) => <p key={a} className="aviso-senal">{a}</p>)}
             <div className="acciones-visor">
-              <button type="button" className="boton" onClick={() => setPaso({ paso: 'formulario', tipo: paso.tipo })}>Corregir</button>
+              <button type="button" className="boton secundario" onClick={() => setPaso({ paso: 'formulario', tipo: paso.tipo })}>Corregir</button>
               <button type="button" className="boton" disabled={guardando} onClick={() => void guardar()}>Guardar</button>
             </div>
           </div>
