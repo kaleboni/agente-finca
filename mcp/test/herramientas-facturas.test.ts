@@ -378,7 +378,7 @@ describe('eliminar lo registrado desde una factura', () => {
     });
     const r = await registrar();
     const gastoId = r.datos.destinos[0].registroId;
-    const borrado = await llamar('dueno', 'eliminar_registro', { tabla: 'gastos', id: gastoId });
+    const borrado = await llamar('dueno', 'eliminar_registro', { tabla: 'gastos', id: gastoId, descripcion: 'vacuna ₡10.000' });
     expect(borrado.texto).toContain('La factura electrónica 00100001010000000123 quedó sin registros: se puede registrar de nuevo.');
     expect(await consulta(`select count(*)::int as n from facturas_electronicas`)).toEqual([{ n: 0 }]);
     expect((await registrar()).error).toBe(false);

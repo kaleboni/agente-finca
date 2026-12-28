@@ -12,7 +12,7 @@ import { Catalogo } from './Catalogo.js';
 import { Conversaciones } from './Conversaciones.js';
 import { Compositor, type Envio } from './Compositor.js';
 import { DocumentoChip } from './DocumentoChip.js';
-import { Confirmacion, datosDeLlamada, nombreLegible } from './Confirmacion.js';
+import { Confirmacion, datosDeLlamada, esBorrado, nombreLegible } from './Confirmacion.js';
 import { Consumo } from './Consumo.js';
 import { PUESTO, type Finca } from './ElegirFinca.js';
 import { Campo } from './Campo.js';
@@ -23,6 +23,7 @@ import { abrirCola, programarReintentos, sincronizar, sumarAvisos, type Cola, ty
 import { RegistrosRechazados } from './RegistrosRechazados.js';
 import { mandarPendiente } from '../manga/enviar.js';
 import { mensajeDeError, sesionMuerta } from '../sesion-muerta.js';
+import { esAfirmacion } from '../afirmacion.js';
 
 // El mapa (Leaflet) se baja solo cuando alguien lo abre: no le pesa a la entrada de la app.
 const Mapa = lazy(() => import('./Mapa.js'));
@@ -133,6 +134,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   });
   const [errorEnvio, setErrorEnvio] = useState('');
   const [avisoCaida, setAvisoCaida] = useState('');
+  const [avisoTarjeta, setAvisoTarjeta] = useState('');
   const [catalogo, setCatalogo] = useState<{ abrirId?: string } | null>(null);
   const [yaSubidos, setYaSubidos] = useState<{ id: string; nombre: string; xml?: boolean }[]>([]);
   const [verConversaciones, setVerConversaciones] = useState(false);
@@ -191,6 +193,12 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     if (!entradosAlFallar.current.has(m.id)) entradosAlFallar.current.set(m.id, entrados);
     return !quitados.includes(m.id) && entrados <= entradosAlFallar.current.get(m.id)!;
   });
+  // Las tarjetas que esperan «Guardar»: lo que traen todavía NO está en la finca.
+  const abiertas = mensajes.flatMap((m) => m.parts.flatMap((p) => {
+    if (p.type !== 'tool' || p.kind === 'control' || p.interaction?.status !== 'open' || p.interaction.request.kind !== 'approval') return [];
+    return [{ id: p.interaction.interactionId, nombre: llamadaVisible(p).nombre }];
+  }));
+  const sinGuardar = abiertas.length ? ` Ojo: no se guardó lo que estaba en la tarjeta (${abiertas.map((a) => nombreLegible(a.nombre)).join(', ')}). Dígaselo otra vez al agente.` : '';
   const fin = useRef<HTMLDivElement>(null);
   const ocupado = agente.status === 'busy';
   const reanudando = agente.status === 'resuming';
@@ -220,7 +228,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   function abrirOtraPorCaida() {
     guardarCursor(clave, undefined);
     agente.newSession();
-    setAvisoCaida('La conversación anterior se cerró. Seguimos en una nueva: lo que está guardado en la finca no se pierde.');
+    setAvisoCaida(`La conversación anterior se cerró. Seguimos en una nueva: lo que está guardado en la finca no se pierde.${sinGuardar}`);
   }
 
   // Al abrir la app con una conversación vieja que ya caducó (410) o se cerró: abrir otra, sin mostrar el error en inglés.
@@ -233,9 +241,17 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
    * Manda al agente: solo texto, o texto con archivos (que el modelo ve) y sus ids de documento en el contexto.
    * Si la conversación ya no sirve, abre otra y manda el mismo mensaje ahí (una sola vez).
    */
-  async function mandarEnvio({ partes, documentos }: Envio, reintento = false): Promise<void> {
+  async function mandarEnvio({ partes, documentos }: Envio, reintento = false, escrito = false): Promise<void> {
     if (reanudando && !reintento) return;
     setErrorEnvio('');
+    setAvisoTarjeta('');
+    // Un «sí, guárdelo» escrito con la tarjeta abierta es tocar «Guardar»: antes el agente la retiraba y sacaba otra igual, sin guardar nada.
+    // Solo lo que la persona escribió: un botón de sugerencia o un aviso trae texto del agente y nunca confirma.
+    if (escrito && abiertas.length && partes.length === 1 && !documentos.length && partes[0].type === 'text' && esAfirmacion(partes[0].text)) {
+      if (abiertas.length === 1 && !esBorrado(abiertas[0].nombre)) return responder(abiertas[0].id, true);
+      setAvisoTarjeta(abiertas.length > 1 ? 'Hay varias tarjetas: toque el botón de cada una para guardarla.' : 'Para borrar, toque el botón de la tarjeta.');
+      return;
+    }
     if (!reintento && agente.session && sesionDe(agente.view).status === 'ended') abrirOtraPorCaida();
     try {
       const soloTexto = partes.length === 1 && partes[0].type === 'text';
@@ -259,13 +275,25 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
 
   const mandar = (texto: string) => mandarEnvio({ partes: [{ type: 'text', text: texto }], documentos: [] }).catch(() => undefined);
 
-  function responder(interactionId: string, aprobar: boolean, correccion?: string) {
+  /** Contesta una tarjeta. Si no llega, lanza el error para que la tarjeta se pueda tocar otra vez. */
+  async function responder(interactionId: string, aprobar: boolean, correccion?: string): Promise<void> {
     const respuesta = aprobar ? { interactionId, optionId: 'approve' } : { interactionId, optionId: 'deny', text: correccion };
-    agente.respond([respuesta]).catch((e: Error) => setErrorEnvio(e.message));
+    setErrorEnvio('');
+    setAvisoTarjeta('');
+    try {
+      await agente.respond([respuesta]);
+    } catch (e) {
+      if (sesionMuerta(e)) {
+        abrirOtraPorCaida();
+        return;
+      }
+      setErrorEnvio(mensajeDeError(e));
+      throw e;
+    }
   }
 
   function nuevaConversacion() {
-    setAvisoCaida('');
+    setAvisoCaida(sinGuardar.trim());
     setErrorEnvio('');
     guardarCursor(clave, undefined);
     agente.newSession();
@@ -303,7 +331,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
 
   // Los siguientes pasos que propuso el agente en su última respuesta: botones debajo, mientras no esté ocupado.
   const ultimo = mensajes.at(-1);
-  const siguientes = !ocupado && ultimo?.role === 'assistant'
+  const siguientes = !ocupado && !abiertas.length && ultimo?.role === 'assistant'
     ? separarSiguientes(ultimo.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n')).siguientes
     : [];
   const herramientaCorriendo = ultimo?.role === 'assistant' && ultimo.parts.some((p) => p.type === 'tool' && 'state' in p && estaCorriendo(String(p.state)));
@@ -419,7 +447,15 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
         <div ref={fin} />
       </div>
 
-      <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={mandarEnvio}
+      {abiertas.length > 0 && (
+        <p className="aviso-pendiente" role="status">
+          <Icono nombre="alerta" tam={18} />
+          <span>{avisoTarjeta || (abiertas.length === 1
+            ? <><strong>Todavía no está guardado:</strong> revise la tarjeta y toque el botón.</>
+            : <><strong>{abiertas.length} tarjetas sin guardar:</strong> revise cada una y toque su botón.</>)}</span>
+        </p>
+      )}
+      <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={(e) => mandarEnvio(e, false, true)}
         yaSubidos={yaSubidos} onQuitarYaSubido={(id) => setYaSubidos((l) => l.filter((d) => d.id !== id))} />
       <nav className="pestanas-app" aria-label="Secciones">
         <button type="button" className="pestana" aria-current={pestana === 'agente' ? 'page' : undefined} onClick={() => irA('agente')}>

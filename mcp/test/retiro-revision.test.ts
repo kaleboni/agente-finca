@@ -105,7 +105,7 @@ describe('retiro: revisión de QA', () => {
 
   it('el administrador no borra un animal en retiro (ni para volver a comprarlo con el mismo arete)', async () => {
     expect((await tratar('5560', '2026-12-10', 'Ivermectina', 35)).error).toBe(false);
-    expect((await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: await idDe('5560') })).texto).toMatch(/solo el dueño lo puede borrar/);
+    expect((await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: await idDe('5560'), descripcion: '5560, novillo' })).texto).toMatch(/solo el dueño lo puede borrar/);
     expect(await filas(`select 1 from tratamientos`)).toHaveLength(1);
     // Directo en la base tampoco.
     await expect(directo(IDS.admin, (tx) => tx.query(`delete from animales where arete = '5560'`))).rejects.toThrow(/solo el dueño lo puede borrar/);

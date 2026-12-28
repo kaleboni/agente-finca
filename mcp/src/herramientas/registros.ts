@@ -12,7 +12,7 @@ import { retiroSegunCatalogo } from '../dominio/retiro.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
-import { agregar, BORRADO, LECTURA, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
+import { agregar, BORRADO, LECTURA, normalizarArete, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
 import { fecha, tabla } from './formato.js';
 
 /** Tablas y columnas que se pueden corregir. Cualquier otra cosa se rechaza. */
@@ -38,6 +38,9 @@ export const EDITABLES: Record<string, readonly string[]> = {
   notas: ['fecha', 'texto', 'tema'],
 };
 
+/** Registros que son de un solo animal: la tarjeta tiene que decir su arete. */
+const DE_UN_ANIMAL = new Set(['compra_lineas', 'movimientos', 'pesaje_lineas', 'ventas', 'defunciones', 'tratamientos']);
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SELLO = new Set(['id', 'empresa_id', 'creado_por', 'creado_en', 'canal']);
 
@@ -52,6 +55,37 @@ async function existe(tx: Tx, empresaId: string, t: string, id: string, cols: re
   const f = (await tx.query(`select ${cols.map((c) => `"${c}"`).join(', ')} from "${t}" where empresa_id = $1 and id = $2`, [empresaId, id])).rows[0];
   if (!f) throw new ErrorFinca('No encontré ese registro.');
   return f;
+}
+
+/** Si es un animal, lo que dice la tarjeta tiene que ser de ese animal: la persona confirma por el arete, no por el código. */
+async function exigirMismoRegistro(tx: Tx, empresaId: string, t: string, id: string, descripcion: string | undefined, borra: boolean): Promise<void> {
+  if (!descripcion?.trim()) {
+    if (borra) throw new ErrorFinca('No se borró nada: diga en la descripción qué registro es (arete, qué, monto y fecha), para que la persona lo confirme.');
+    return;
+  }
+  if (t === 'gastos') {
+    const monto = Number((await existe(tx, empresaId, t, id, ['monto']) as { monto: number }).monto);
+    const cifras = (descripcion.match(/₡\s?\d[\d.\s]*(?:,\d+)?/g) ?? []).map((x) => Number(x.replace(/[₡.\s]/g, '').replace(',', '.')));
+    const es = (x: number) => Math.abs(x - monto) < 1;
+    // Al borrar, ningún otro monto en la tarjeta; al corregir puede venir también el nuevo.
+    if (!cifras.length || !(borra ? cifras.every(es) : cifras.some(es))) {
+      throw new ErrorFinca(`No se cambió nada: ese código es de un gasto de ₡${monto.toLocaleString('es-CR')}, no de «${descripcion}». Ponga solo ese monto, con ₡, en la descripción, o búsquelo otra vez.`);
+    }
+    return;
+  }
+  if (t !== 'animales' && !DE_UN_ANIMAL.has(t)) return;
+  const animalId = t === 'animales' ? id : (await existe(tx, empresaId, t, id, ['animal_id'])).animal_id as string | null;
+  if (!animalId) return;
+  const { arete, peso_ingreso_kg: peso } = await existe(tx, empresaId, 'animales', animalId, ['arete', 'peso_ingreso_kg']) as { arete: string | null; peso_ingreso_kg: number | null };
+  // La descripción empieza por el arete completo: «1021» no es el 102, y «103, no el 102» tampoco.
+  const dicho = descripcion.trim().replace(/^(?:arete|animal)\s/i, '').trim();
+  const bien = arete ? normalizarArete(dicho.split(/[\s,;:()]/)[0].replace(/\.$/, '')) === normalizarArete(arete)
+      || (/\s/.test(arete) && /^(?:[\s,;:()]|$)/.test(dicho.slice(arete.length)) && dicho.toUpperCase().startsWith(arete.toUpperCase()))
+    // Sin arete puede haber varios: el peso de ingreso dice cuál.
+    : /^sin arete/i.test(dicho) && (peso === null || (dicho.match(/\d+(?:[.,]\d+)?/g) ?? []).some((n) => Number(n.replace(',', '.')) === Number(peso)));
+  if (!bien) {
+    throw new ErrorFinca(`No se cambió nada: ese código es del animal ${arete || `sin arete de ${peso ?? '?'} kg de ingreso`}, no de «${descripcion}». Empiece la descripción por «${arete || `sin arete, ${peso ?? '?'} kg`}», o búsquelo otra vez.`);
+  }
 }
 
 /** Tras cambiar el peso de ingreso: monto = kilos × ₡/kg redondeado; total = monto + flete (como al comprar). */
@@ -130,16 +164,18 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
     inputSchema: {
       tabla: z.string().min(1),
       id: z.string().min(1),
+      descripcion: z.string().max(200).optional().describe('Póngala siempre: qué registro es, en palabras de la finca. Si es de un animal, empiece por el arete («sin arete» si no tiene); si es un gasto, ponga el monto con ₡, por ejemplo «102, novillo hosco de 260 kg» o «gasto de diésel ₡25.000 del 25/12». Es lo que la persona lee en la tarjeta'),
       cambios: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
     },
     annotations: REGISTRO,
-  }, async (args: { tabla: string; id: string; cambios: Record<string, string | number | boolean | null> }, tx) => {
+  }, async (args: { tabla: string; id: string; descripcion?: string; cambios: Record<string, string | number | boolean | null> }, tx) => {
     const cols = columnasDe(args.tabla);
     const claves = Object.keys(args.cambios);
     if (!claves.length) throw new ErrorFinca('Diga qué columnas cambiar.');
     const malas = claves.filter((c) => !cols.includes(c));
     if (malas.length) throw new ErrorFinca(`No se puede cambiar ${malas.join(', ')} en ${args.tabla}. Columnas que sí: ${cols.join(', ')}.`);
     const antes = await existe(tx, empresaId, args.tabla, args.id, claves);
+    await exigirMismoRegistro(tx, empresaId, args.tabla, args.id, args.descripcion, false);
     const recalcula = AL_EDITAR_RECALCULA[args.tabla]?.some((c) => claves.includes(c)) ?? false;
     const fechaAntes = recalcula ? await fechaDelRegistro(tx, empresaId, args.tabla, args.id) : null;
     if (args.tabla === 'defunciones' && claves.includes('fecha')) {
@@ -186,11 +222,15 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
   agregar(server, ctx, 'eliminar_registro', {
     description: 'Elimina un registro por su id (de las mismas tablas que editar_registro). Eliminar un animal borra sus movimientos, pesas, compra, costos, '
       + 'venta y defunción. Eliminar una venta o una defunción devuelve el animal a la finca. Las salidas de una mezcla se anulan con anular_mezcla.',
-    inputSchema: { tabla: z.string().min(1), id: z.string().min(1) },
+    inputSchema: {
+      tabla: z.string().min(1), id: z.string().min(1),
+      descripcion: z.string().max(200).optional().describe('Póngala siempre: qué registro es, en palabras de la finca. Si es de un animal, empiece por el arete («sin arete» si no tiene); si es un gasto, ponga el monto con ₡, por ejemplo «102, novillo hosco de 260 kg» o «gasto de diésel ₡25.000 del 25/12». Es lo que la persona lee en la tarjeta'),
+    },
     annotations: BORRADO,
-  }, async (args: { tabla: string; id: string }, tx) => {
+  }, async (args: { tabla: string; id: string; descripcion?: string }, tx) => {
     columnasDe(args.tabla);
     await existe(tx, empresaId, args.tabla, args.id);
+    await exigirMismoRegistro(tx, empresaId, args.tabla, args.id, args.descripcion, true);
     const recalcula = AL_BORRAR_RECALCULA.has(args.tabla);
     const desde = recalcula ? await fechaDelRegistro(tx, empresaId, args.tabla, args.id) : null;
     if (args.tabla === 'insumo_movimientos') {

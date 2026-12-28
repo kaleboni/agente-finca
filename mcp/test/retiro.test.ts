@@ -166,7 +166,7 @@ describe('retiro en la finca', () => {
     // A un producto sin dato y después 0 días a ese producto: frenado en el primer paso.
     const producto = await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { producto: 'Vitamina rara' } });
     expect(producto.texto).toMatch(/con Vitamina rara el animal saldría antes de retiro \(sin dato de retiro en vez de 35\)/);
-    const borrar = await llamar('admin', 'eliminar_registro', { tabla: 'tratamientos', id });
+    const borrar = await llamar('admin', 'eliminar_registro', { tabla: 'tratamientos', id, descripcion: '5560, ivermectina' });
     expect(borrar.texto).toMatch(/Solo el dueño puede borrar un tratamiento que tiene al animal en retiro/);
     expect(await filas(`select fecha, producto, retiro_dias from tratamientos`)).toEqual([{ fecha: '2026-12-10', producto: 'Ivermectina', retiro_dias: 35 }]);
     // Ni pasándolo a otro animal directo en la base.
@@ -177,7 +177,7 @@ describe('retiro en la finca', () => {
     // Atrasar la fecha (alarga el retiro) o cambiar el motivo sí puede; el dueño puede todo.
     expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { motivo: 'rutina' } })).error).toBe(false);
     expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id, cambios: { fecha: '2026-12-12' } })).error).toBe(false);
-    expect((await llamar('dueno', 'eliminar_registro', { tabla: 'tratamientos', id })).error).toBe(false);
+    expect((await llamar('dueno', 'eliminar_registro', { tabla: 'tratamientos', id, descripcion: '5560, ivermectina' })).error).toBe(false);
   });
 
   it('lo que ya salió de retiro es historia: el administrador lo corrige; un animal en retiro solo lo borra el dueño', async () => {
@@ -185,10 +185,10 @@ describe('retiro en la finca', () => {
     await llamar('admin', 'registrar_tratamiento', { fecha: '2026-12-10', aplicaciones: [{ aretes: ['5561'], productos: [{ producto: 'Ivermectina' }] }] });
     const viejo = (await filas<{ id: string }>(`select t.id from tratamientos t join animales a on a.id = t.animal_id where a.arete = '5560'`))[0].id;
     expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id: viejo, cambios: { fecha: '2026-10-03' } })).error).toBe(false);
-    expect((await llamar('admin', 'eliminar_registro', { tabla: 'tratamientos', id: viejo })).error).toBe(false);
+    expect((await llamar('admin', 'eliminar_registro', { tabla: 'tratamientos', id: viejo, descripcion: '5560, ivermectina' })).error).toBe(false);
     const animal = (await filas<{ id: string }>(`select id from animales where arete = '5561'`))[0].id;
-    expect((await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: animal })).texto).toMatch(/5561 está en tiempo de retiro: solo el dueño lo puede borrar/);
-    expect((await llamar('dueno', 'eliminar_registro', { tabla: 'animales', id: animal })).error).toBe(false);
+    expect((await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: animal, descripcion: '5561, novillo' })).texto).toMatch(/5561 está en tiempo de retiro: solo el dueño lo puede borrar/);
+    expect((await llamar('dueno', 'eliminar_registro', { tabla: 'animales', id: animal, descripcion: '5561, novillo' })).error).toBe(false);
     expect(await filas(`select 1 from tratamientos`)).toHaveLength(0);
   });
 

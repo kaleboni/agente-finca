@@ -26,8 +26,20 @@ async function insumosDe(tx: Tx, empresaId: string): Promise<Insumo[]> {
   return (await tx.query<Insumo>(`select id, nombre, unidad, aviso_dias from insumos where empresa_id = $1 order by nombre`, [empresaId])).rows;
 }
 
+/** «Pacas» y «paca», «minerales» y «mineral»: el mismo insumo. */
+const singular = (s: string) => normalizar(s).split(' ').map((p) => (p.length < 4 ? p : p.replace(/([^aeiou])es$/, '$1').replace(/([aeiou])s$/, '$1'))).join(' ');
+
 async function buscarInsumo(tx: Tx, empresaId: string, nombre: string): Promise<Insumo | null> {
-  return (await insumosDe(tx, empresaId)).find((i) => normalizar(i.nombre) === normalizar(nombre)) ?? null;
+  const todos = await insumosDe(tx, empresaId);
+  return todos.find((i) => normalizar(i.nombre) === normalizar(nombre)) ?? todos.find((i) => singular(i.nombre) === singular(nombre)) ?? null;
+}
+
+/** Por qué la receta del mixer no se está descontando de bodega ese día; null si sí se descuenta. */
+async function porQueNoDescuenta(tx: Tx, empresaId: string, dia: string): Promise<string | null> {
+  const hay = (await tx.query(`select 1 from zonas where empresa_id = $1 and tipo = 'estabulado' limit 1`, [empresaId])).rows.length > 0;
+  if (!hay) return 'La finca no tiene ninguna zona de tipo estabulado, así que la receta no se descuenta de bodega ni se le carga a ningún animal. Diga cuál zona es el estabulado (o cree una) y pase ahí los animales.';
+  return (await cabezasEnEstabulado(tx, empresaId, dia)) > 0 ? null
+    : 'Hoy no hay animales en el estabulado, así que la receta no se descuenta de bodega. Cargue los animales o páselos al estabulado para que empiece a contar.';
 }
 
 async function exigirInsumo(tx: Tx, empresaId: string, nombre: string): Promise<Insumo> {
@@ -165,8 +177,8 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
     description: 'Registra que entró un insumo a bodega (compra). Si el insumo no existe se crea y hace falta la unidad. '
       + 'Si no se sabe el costo, se deja sin costo y el costo del estabulado quedará marcado como incompleto.',
     inputSchema: {
-      insumo: z.string().min(1),
-      unidad: z.enum(UNIDADES).optional().describe('La unidad en que se lleva el insumo. Póngala siempre: la tarjeta la usa para decir «costo por kilo», «por paca»…'),
+      insumo: z.string().min(1).max(120),
+      unidad: z.enum(UNIDADES).optional().describe('La unidad en que se lleva el insumo. Póngala siempre: la tarjeta la usa para decir «costo por kilo», «por paca»… Si se sabe cuánto pesa el saco, siempre kg (nunca saco): la receta va en kilos'),
       fecha: zFecha,
       cantidad: z.number().positive().describe('En la unidad del insumo: si se lleva en kg, los kilos totales (3 sacos de 46 kg = 138)'),
       sacos: z.number().positive().optional().describe('Solo si el insumo se lleva en kg y vino en sacos: cuántos sacos fueron'),
@@ -178,6 +190,10 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
     annotations: REGISTRO,
   }, async (args: DatosEntradaInsumo, tx) => {
     const existente = await buscarInsumo(tx, empresaId, args.insumo);
+    // «Sal mineral (saco de 46 kg)» llevada por saco no cuadraría nunca con la receta, que va en kilos.
+    if (!existente && /\d\s*(kg|kilos?)\b/i.test(args.insumo)) {
+      throw new ErrorFinca(`No se guardó nada: el peso del saco no va en el nombre. Lleve «${args.insumo.split(/\d/)[0].replace(/[(,-]/g, ' ').replace(/\b(?:sacos?|bultos?|de)\b/gi, ' ').replace(/\s+/g, ' ').trim()}» en kg: cantidad = kilos totales, costo por kilo, y en «sacos» cuántos fueron.`);
+    }
     if (existente && args.unidad && args.unidad !== existente.unidad) {
       throw new ErrorFinca(`${existente.nombre} se lleva por ${existente.unidad}, no por ${args.unidad}: pase la cantidad y el costo a ${existente.unidad}. No se guardó nada.`);
     }
@@ -201,7 +217,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
     description: 'Anota el costo de una entrada de insumo que se registró sin costo (por ejemplo, llegó la factura después). '
       + 'Completa el costo del estabulado de los días ya aplicados.',
     inputSchema: {
-      insumo: z.string().min(1),
+      insumo: z.string().min(1).max(120),
       fecha: zFecha.describe('Fecha de la entrada que no tenía costo'),
       costoUnitario: z.number().positive().describe('₡ por unidad'),
       proveedor: z.string().optional(),
@@ -230,7 +246,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
 
   agregar(server, ctx, 'registrar_salida_insumo', {
     description: 'Registra que se sacó un insumo de bodega fuera de la receta del mixer (por ejemplo, pacas a un potrero).',
-    inputSchema: { insumo: z.string().min(1), fecha: zFecha, cantidad: z.number().positive(), zona: z.string().optional() },
+    inputSchema: { insumo: z.string().min(1).max(120), fecha: zFecha, cantidad: z.number().positive(), zona: z.string().optional() },
     annotations: REGISTRO,
   }, async (args: { insumo: string; fecha: string; cantidad: number; zona?: string }, tx) => {
     const insumo = await exigirInsumo(tx, empresaId, args.insumo);
@@ -248,7 +264,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
 
   agregar(server, ctx, 'registrar_conteo_insumo', {
     description: 'Registra un conteo físico de un insumo: ajusta la existencia a lo contado.',
-    inputSchema: { insumo: z.string().min(1), fecha: zFecha, cantidadContada: z.number().min(0) },
+    inputSchema: { insumo: z.string().min(1).max(120), fecha: zFecha, cantidadContada: z.number().min(0) },
     annotations: REGISTRO,
   }, async (args: { insumo: string; fecha: string; cantidadContada: number }, tx) => {
     const insumo = await exigirInsumo(tx, empresaId, args.insumo);
@@ -306,7 +322,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
         + `${kgPorCabeza !== null ? ` ${numero(kgPorCabeza)} kg de lo que va en kilos` : ''}`
         + `${otras.length ? `${kgPorCabeza !== null ? ', más' : ''} ${otras.map((l) => `${numero(l.porCabeza ?? 0)} ${l.unidad} de ${l.insumo}`).join(', ')}` : ''}.`
         + (otras.some((l) => l.unidad !== 'litro') ? ' Las pacas y sacos no tienen peso anotado: para sumarlos en kilos hace falta saber cuánto pesa cada uno.' : '')
-      : 'Hoy no hay animales en el estabulado, así que la receta no se está gastando.';
+      : (await porQueNoDescuenta(tx, empresaId, dia)) ?? '';
     return {
       texto: `Receta del mixer vigente desde el ${fecha(receta.vigente_desde)}${receta.nota ? ` (${receta.nota})` : ''}:\n\n`
         + tabla(['Insumo', 'Todo el estabulado por día', 'Por cabeza por día'],
@@ -323,7 +339,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
       + 'Reemplaza la receta que empiece ese mismo día.',
     inputSchema: {
       vigenteDesde: zFecha,
-      lineas: z.array(z.object({ insumo: z.string().min(1), cantidadDiaria: z.number().positive() })).min(1),
+      lineas: z.array(z.object({ insumo: z.string().min(1).max(120), cantidadDiaria: z.number().positive() })).min(1),
       nota: z.string().optional(),
     },
     annotations: REGISTRO,
@@ -332,8 +348,11 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
     for (const l of args.lineas) insumos.push({ insumo: await exigirInsumo(tx, empresaId, l.insumo), cantidadDiaria: l.cantidadDiaria });
     let recetaId = (await tx.query<{ id: string }>(
       `select id from recetas where empresa_id = $1 and vigente_desde = $2`, [empresaId, args.vigenteDesde])).rows[0]?.id;
-    if (recetaId) await tx.query(`delete from receta_lineas where empresa_id = $1 and receta_id = $2`, [empresaId, recetaId]);
-    else {
+    if (recetaId) {
+      await tx.query(`delete from receta_lineas where empresa_id = $1 and receta_id = $2`, [empresaId, recetaId]);
+      // La nota es de esta receta: la de antes explicaba otras cantidades.
+      await tx.query(`update recetas set nota = $3 where empresa_id = $1 and id = $2`, [empresaId, recetaId, args.nota ?? null]);
+    } else {
       recetaId = (await tx.query<{ id: string }>(
         `insert into recetas (empresa_id, vigente_desde, nota) values ($1, $2, $3) returning id`,
         [empresaId, args.vigenteDesde, args.nota ?? null])).rows[0].id;
@@ -344,10 +363,11 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
     }
     const lineas = insumos.map((l) => ({ insumo: l.insumo.nombre, cantidadDiaria: l.cantidadDiaria, unidad: l.insumo.unidad }));
     const recalculo = notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, args.vigenteDesde), args.vigenteDesde);
+    const ojo = await porQueNoDescuenta(tx, empresaId, ctx.hoy());
     return {
       texto: `Receta del mixer desde el ${fecha(args.vigenteDesde)}:\n\n`
-        + tabla(['Insumo', 'Por día'], lineas.map((l) => [l.insumo, `${numero(l.cantidadDiaria)} ${l.unidad}`])) + recalculo,
-      datos: { recetaId, vigenteDesde: args.vigenteDesde, lineas },
+        + tabla(['Insumo', 'Por día'], lineas.map((l) => [l.insumo, `${numero(l.cantidadDiaria)} ${l.unidad}`])) + recalculo + (ojo ? `\n\nOjo: ${ojo}` : ''),
+      datos: { recetaId, seDescuenta: ojo === null, vigenteDesde: args.vigenteDesde, lineas },
     };
   });
 

@@ -49,7 +49,7 @@ describe('editar y eliminar', () => {
     expect(r.error).toBe(true);
     expect(r.texto).toMatch(/total_compra/);
     expect((await llamar('dueno', 'editar_registro', { tabla: 'auditoria', id: l.id, cambios: { accion: 'x' } })).error).toBe(true);
-    expect((await llamar('dueno', 'eliminar_registro', { tabla: 'empresas', id: IDS.biv })).error).toBe(true);
+    expect((await llamar('dueno', 'eliminar_registro', { tabla: 'empresas', id: IDS.biv, descripcion: 'registro de prueba' })).error).toBe(true);
     expect(await lineaDe('T1')).toMatchObject({ total_compra: 455000 });
   });
 
@@ -58,14 +58,14 @@ describe('editar y eliminar', () => {
     const r = await llamar('admin', 'editar_registro', { tabla: 'animales', id: x9, cambios: { obs: 'mío' } });
     expect(r.error).toBe(true);
     expect(r.texto).toMatch(/No encontré ese registro/);
-    expect((await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: x9 })).error).toBe(true);
+    expect((await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: x9, descripcion: 'registro de prueba' })).error).toBe(true);
     expect(await contar(`select 1 from animales where id = $1 and obs is null`, [x9])).toBe(1);
   });
 
   it('eliminar un animal borra sus costos y movimientos', async () => {
     const l = await lineaDe('T1');
     await llamar('admin', 'registrar_gasto', { fecha: '2026-12-01', categoria: 'veterinario', monto: 1000, asignacion: 'animales', aretes: ['T1'] });
-    const r = await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: l.animal_id });
+    const r = await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: l.animal_id, descripcion: 'T1, novillo' });
     expect(r.error).toBe(false);
     expect(await contar(`select 1 from movimientos where animal_id = $1`, [l.animal_id])).toBe(0);
     expect(await contar(`select 1 from costos_animal where animal_id = $1`, [l.animal_id])).toBe(0);
@@ -75,7 +75,8 @@ describe('editar y eliminar', () => {
   it('eliminar una venta devuelve el animal a la finca', async () => {
     const lote = await llamar('admin', 'crear_lote_venta', { fecha: '2026-12-15', subasta: 'Cañas', comisionPct: 3.5, animales: [{ arete: 'T1', pesoKg: 400, precioKg: 1600 }] });
     const venta = await uno<{ id: string }>(`select id from ventas where lote_id = $1`, [lote.datos.loteId]);
-    const r = await llamar('admin', 'eliminar_registro', { tabla: 'ventas', id: venta.id });
+    expect((await llamar('admin', 'eliminar_registro', { tabla: 'ventas', id: venta.id, descripcion: 'T2, venta en Cañas' })).texto).toMatch(/es del animal T1/);
+    const r = await llamar('admin', 'eliminar_registro', { tabla: 'ventas', id: venta.id, descripcion: 'T1, venta en Cañas' });
     expect(r.error).toBe(false);
     const t1 = (await llamar('peon', 'buscar_animales', { texto: 'T1' })).datos.animales;
     expect(t1).toEqual([expect.objectContaining({ arete: 'T1', estado: 'en_finca', zona: 'Bajo 1' })]);
@@ -84,7 +85,7 @@ describe('editar y eliminar', () => {
   it('eliminar una defunción devuelve el animal a su zona', async () => {
     await llamar('admin', 'registrar_muerte', { arete: 'T2', fecha: '2026-12-01' });
     const d = await uno<{ id: string }>(`select id from defunciones`);
-    await llamar('dueno', 'eliminar_registro', { tabla: 'defunciones', id: d.id });
+    await llamar('dueno', 'eliminar_registro', { tabla: 'defunciones', id: d.id, descripcion: 'T2, muerte del 01/12' });
     expect((await llamar('peon', 'buscar_animales', { texto: 'T2' })).datos.animales[0]).toMatchObject({ estado: 'en_finca', zona: 'Bajo 1' });
   });
 
@@ -122,14 +123,14 @@ describe('editar y eliminar', () => {
     await sembrarAnimal(db, { arete: 'E1', zona: 'Estabulado', fecha: '2026-11-01' });
     await llamar('dueno', 'aplicar_recetas_pendientes', { hasta: '2026-12-01' });
     const s = await uno<{ id: string }>(`select id from insumo_movimientos where mezcla_id is not null`);
-    const r = await llamar('dueno', 'eliminar_registro', { tabla: 'insumo_movimientos', id: s.id });
+    const r = await llamar('dueno', 'eliminar_registro', { tabla: 'insumo_movimientos', id: s.id, descripcion: 'registro de prueba' });
     expect(r.error).toBe(true);
     expect(r.texto).toMatch(/anular_mezcla/);
   });
 
   it('una zona con movimientos no se puede borrar', async () => {
     const z = await uno<{ id: string }>(`select id from zonas where nombre = 'Bajo 1'`);
-    const r = await llamar('dueno', 'eliminar_registro', { tabla: 'zonas', id: z.id });
+    const r = await llamar('dueno', 'eliminar_registro', { tabla: 'zonas', id: z.id, descripcion: 'registro de prueba' });
     expect(r.error).toBe(true);
     expect(r.texto).toMatch(/dependen/);
   });
@@ -151,7 +152,7 @@ describe('editar y eliminar', () => {
     await llamar('admin', 'registrar_gasto', { fecha: '2026-12-01', categoria: 'combustible', monto: 5000, asignacion: 'general' });
     const gasto = (await llamar('admin', 'resumen_gastos', { desde: '2026-12-01', hasta: HOY })).datos.gastos[0];
     expect(gasto).toMatchObject({ fecha: '2026-12-01', categoria: 'combustible', monto: 5000 });
-    expect((await llamar('admin', 'eliminar_registro', { tabla: 'gastos', id: gasto.id })).error).toBe(false);
+    expect((await llamar('admin', 'eliminar_registro', { tabla: 'gastos', id: gasto.id, descripcion: 'combustible ₡5.000 del 01/12' })).error).toBe(false);
 
     await llamar('admin', 'registrar_entrada_insumo', { insumo: 'Paca', unidad: 'paca', fecha: '2026-12-01', cantidad: 100, costoUnitario: 3600 });
     const ent = (await llamar('admin', 'existencias_insumos', { insumo: 'Paca' })).datos.movimientos[0];
