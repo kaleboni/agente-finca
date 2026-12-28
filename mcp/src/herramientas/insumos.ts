@@ -178,7 +178,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
       + 'Si no se sabe el costo, se deja sin costo y el costo del estabulado quedará marcado como incompleto.',
     inputSchema: {
       insumo: z.string().min(1),
-      unidad: z.enum(UNIDADES).optional().describe('La unidad en que se lleva el insumo. Póngala siempre: la tarjeta la usa para decir «costo por kilo», «por paca»…'),
+      unidad: z.enum(UNIDADES).optional().describe('La unidad en que se lleva el insumo. Póngala siempre: la tarjeta la usa para decir «costo por kilo», «por paca»… Si se sabe cuánto pesa el saco, siempre kg (nunca saco): la receta va en kilos'),
       fecha: zFecha,
       cantidad: z.number().positive().describe('En la unidad del insumo: si se lleva en kg, los kilos totales (3 sacos de 46 kg = 138)'),
       sacos: z.number().positive().optional().describe('Solo si el insumo se lleva en kg y vino en sacos: cuántos sacos fueron'),
@@ -190,6 +190,10 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
     annotations: REGISTRO,
   }, async (args: DatosEntradaInsumo, tx) => {
     const existente = await buscarInsumo(tx, empresaId, args.insumo);
+    // «Sal mineral (saco de 46 kg)» llevada por saco no cuadraría nunca con la receta, que va en kilos.
+    if (!existente && /\d\s*(kg|kilos?)\b/i.test(args.insumo)) {
+      throw new ErrorFinca(`No se guardó nada: el peso del saco no va en el nombre. Lleve «${args.insumo.replace(/\s*[(,-]?\s*(sacos?|bultos?)?\s*(de)?\s*\d+([.,]\d+)?\s*(kg|kilos?)\b\)?.*$/i, '').trim()}» en kg: cantidad = kilos totales, costo por kilo, y en «sacos» cuántos fueron.`);
+    }
     if (existente && args.unidad && args.unidad !== existente.unidad) {
       throw new ErrorFinca(`${existente.nombre} se lleva por ${existente.unidad}, no por ${args.unidad}: pase la cantidad y el costo a ${existente.unidad}. No se guardó nada.`);
     }

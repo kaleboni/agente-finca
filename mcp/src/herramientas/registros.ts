@@ -12,7 +12,7 @@ import { retiroSegunCatalogo } from '../dominio/retiro.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
-import { agregar, BORRADO, LECTURA, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
+import { agregar, BORRADO, LECTURA, normalizarArete, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
 import { fecha, tabla } from './formato.js';
 
 /** Tablas y columnas que se pueden corregir. Cualquier otra cosa se rechaza. */
@@ -55,12 +55,27 @@ async function existe(tx: Tx, empresaId: string, t: string, id: string, cols: re
 }
 
 /** Si es un animal, lo que dice la tarjeta tiene que ser de ese animal: la persona confirma por el arete, no por el código. */
-async function exigirMismoAnimal(tx: Tx, empresaId: string, t: string, id: string, descripcion?: string): Promise<void> {
-  if (t !== 'animales' || !descripcion) return;
+async function exigirMismoRegistro(tx: Tx, empresaId: string, t: string, id: string, descripcion: string | undefined, borra: boolean): Promise<void> {
+  if (t === 'gastos' && descripcion) {
+    const { monto } = await existe(tx, empresaId, t, id, ['monto']) as { monto: number };
+    const cifras = (descripcion.match(/\d[\d.\s]*(?:,\d+)?/g) ?? []).map((c) => Number(c.replace(/[.\s]/g, '').replace(',', '.')));
+    if (!cifras.some((c) => Math.abs(c - Number(monto)) < 1)) {
+      throw new ErrorFinca(`No se cambió nada: ese código es de un gasto de ₡${Number(monto).toLocaleString('es-CR')}, no de «${descripcion}». Ponga el monto en la descripción y búsquelo otra vez.`);
+    }
+    return;
+  }
+  if (t !== 'animales') return;
+  if (!descripcion) {
+    if (borra) throw new ErrorFinca('No se borró nada: diga en la descripción cuál animal es (arete, tipo y peso), para que la persona lo confirme.');
+    return;
+  }
   const { arete } = await existe(tx, empresaId, t, id, ['arete']) as { arete: string | null };
-  const limpio = (s: string) => s.toUpperCase().replace(/[\s.\-–]/g, '');
-  if (arete && !limpio(descripcion).includes(limpio(arete))) {
-    throw new ErrorFinca(`No se cambió nada: ese código es del animal ${arete}, no de «${descripcion}». Búsquelo otra vez por su arete.`);
+  // El arete completo, no un pedazo: «1021» no es el 102.
+  const dichos = new Set(descripcion.split(/[\s,;:()]+/).map((p) => normalizarArete(p.replace(/\.$/, ''))));
+  const bien = arete ? dichos.has(normalizarArete(arete)) || (/\s/.test(arete) && ` ${descripcion.toUpperCase().replace(/[,;:()]/g, ' ')} `.includes(` ${arete.toUpperCase()} `))
+    : /sin arete/i.test(descripcion);
+  if (!bien) {
+    throw new ErrorFinca(`No se cambió nada: ese código es del animal ${arete || '(sin arete: dígalo así en la descripción)'}, no de «${descripcion}». Búsquelo otra vez por su arete.`);
   }
 }
 
@@ -151,7 +166,7 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
     const malas = claves.filter((c) => !cols.includes(c));
     if (malas.length) throw new ErrorFinca(`No se puede cambiar ${malas.join(', ')} en ${args.tabla}. Columnas que sí: ${cols.join(', ')}.`);
     const antes = await existe(tx, empresaId, args.tabla, args.id, claves);
-    await exigirMismoAnimal(tx, empresaId, args.tabla, args.id, args.descripcion);
+    await exigirMismoRegistro(tx, empresaId, args.tabla, args.id, args.descripcion, false);
     const recalcula = AL_EDITAR_RECALCULA[args.tabla]?.some((c) => claves.includes(c)) ?? false;
     const fechaAntes = recalcula ? await fechaDelRegistro(tx, empresaId, args.tabla, args.id) : null;
     if (args.tabla === 'defunciones' && claves.includes('fecha')) {
@@ -206,7 +221,7 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
   }, async (args: { tabla: string; id: string; descripcion?: string }, tx) => {
     columnasDe(args.tabla);
     await existe(tx, empresaId, args.tabla, args.id);
-    await exigirMismoAnimal(tx, empresaId, args.tabla, args.id, args.descripcion);
+    await exigirMismoRegistro(tx, empresaId, args.tabla, args.id, args.descripcion, true);
     const recalcula = AL_BORRAR_RECALCULA.has(args.tabla);
     const desde = recalcula ? await fechaDelRegistro(tx, empresaId, args.tabla, args.id) : null;
     if (args.tabla === 'insumo_movimientos') {

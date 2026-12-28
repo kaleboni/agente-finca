@@ -65,7 +65,7 @@ describe('editar y eliminar', () => {
   it('eliminar un animal borra sus costos y movimientos', async () => {
     const l = await lineaDe('T1');
     await llamar('admin', 'registrar_gasto', { fecha: '2026-12-01', categoria: 'veterinario', monto: 1000, asignacion: 'animales', aretes: ['T1'] });
-    const r = await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: l.animal_id });
+    const r = await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: l.animal_id, descripcion: 'T1, novillo' });
     expect(r.error).toBe(false);
     expect(await contar(`select 1 from movimientos where animal_id = $1`, [l.animal_id])).toBe(0);
     expect(await contar(`select 1 from costos_animal where animal_id = $1`, [l.animal_id])).toBe(0);

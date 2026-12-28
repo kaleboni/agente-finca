@@ -71,11 +71,11 @@ function filasEntradaInsumo(datos: Record<string, unknown>): [string, string][] 
     .flatMap(([k, v]): [string, string][] => (k === 'cantidad' ? juntas : [[etiqueta(k), valor(v, k)]]));
 }
 
-/** Al borrar o corregir, primero qué registro es en palabras; el código largo no le dice nada a nadie si ya viene la descripción. */
+/** Al borrar o corregir, primero qué registro es en palabras (las escribe el agente; el servidor revisa arete y monto). El código sigue a la vista. */
 function ordenarRegistro(filas: [string, unknown][]): [string, unknown][] {
   const d = filas.find(([k, v]) => k === 'descripcion' && v);
   if (!d || !filas.some(([k]) => k === 'tabla')) return filas;
-  return [d, ...filas.filter(([k]) => k !== 'descripcion' && k !== 'id')];
+  return [d, ...filas.filter(([k]) => k !== 'descripcion')];
 }
 
 /** El valor de un dato tal como lo lee la persona. Con la llave se reconocen los que no se muestran tal cual. */

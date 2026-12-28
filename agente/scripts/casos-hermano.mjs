@@ -124,7 +124,8 @@ export const CASOS = {
   '16 dictado largo': async (c) => {
     await c.di(CINCO);
     const r = await c.di('bueno vea hoy en la mañana fui a panama afuera y ahi estaban los cinco todo bien pero la ciento tres anda renca de la pata de atras entonces le puse cinco cc de penicilina y despues compre dos sacos de sal mineral de cuarenta y seis kilos a doce mil el saco y gaste ocho mil en gasolina de la moto ah y pase el ciento uno para el chiquero');
-    c.ok(r.tarjetas.length >= 4, `al menos 4 tarjetas (${r.tarjetas.map((t) => t.nombre)})`);
+    for (const n of ['registrar_revision', 'registrar_entrada_insumo', 'registrar_gasto', 'mover_animales']) c.ok(r.tarjetas.some((t) => t.nombre === n), `tarjeta de ${n}`);
+    c.ok(/retiro/i.test(r.respuesta), 'pide los días de retiro de la penicilina');
     c.ok((await insumo(c, /sal/i))[0]?.existencia === 92, 'la sal quedó en 92 kg');
     c.ok((await animales(c)).find((x) => x.arete === '101')?.zona === 'Chiquero', 'el 101 en el Chiquero');
   },

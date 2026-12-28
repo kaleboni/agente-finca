@@ -241,12 +241,13 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
    * Manda al agente: solo texto, o texto con archivos (que el modelo ve) y sus ids de documento en el contexto.
    * Si la conversación ya no sirve, abre otra y manda el mismo mensaje ahí (una sola vez).
    */
-  async function mandarEnvio({ partes, documentos }: Envio, reintento = false): Promise<void> {
+  async function mandarEnvio({ partes, documentos }: Envio, reintento = false, escrito = false): Promise<void> {
     if (reanudando && !reintento) return;
     setErrorEnvio('');
     setAvisoTarjeta('');
     // Un «sí, guárdelo» escrito con la tarjeta abierta es tocar «Guardar»: antes el agente la retiraba y sacaba otra igual, sin guardar nada.
-    if (!reintento && abiertas.length && partes.length === 1 && !documentos.length && partes[0].type === 'text' && esAfirmacion(partes[0].text)) {
+    // Solo lo que la persona escribió: un botón de sugerencia o un aviso trae texto del agente y nunca confirma.
+    if (escrito && abiertas.length && partes.length === 1 && !documentos.length && partes[0].type === 'text' && esAfirmacion(partes[0].text)) {
       if (abiertas.length === 1 && !esBorrado(abiertas[0].nombre)) return responder(abiertas[0].id, true);
       setAvisoTarjeta(abiertas.length > 1 ? 'Hay varias tarjetas: toque el botón de cada una para guardarla.' : 'Para borrar, toque el botón de la tarjeta.');
       return;
@@ -330,7 +331,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
 
   // Los siguientes pasos que propuso el agente en su última respuesta: botones debajo, mientras no esté ocupado.
   const ultimo = mensajes.at(-1);
-  const siguientes = !ocupado && ultimo?.role === 'assistant'
+  const siguientes = !ocupado && !abiertas.length && ultimo?.role === 'assistant'
     ? separarSiguientes(ultimo.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n')).siguientes
     : [];
   const herramientaCorriendo = ultimo?.role === 'assistant' && ultimo.parts.some((p) => p.type === 'tool' && 'state' in p && estaCorriendo(String(p.state)));
@@ -454,7 +455,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
             : <><strong>{abiertas.length} tarjetas sin guardar:</strong> revise cada una y toque su botón.</>)}</span>
         </p>
       )}
-      <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={mandarEnvio}
+      <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={(e) => mandarEnvio(e, false, true)}
         yaSubidos={yaSubidos} onQuitarYaSubido={(id) => setYaSubidos((l) => l.filter((d) => d.id !== id))} />
       <nav className="pestanas-app" aria-label="Secciones">
         <button type="button" className="pestana" aria-current={pestana === 'agente' ? 'page' : undefined} onClick={() => irA('agente')}>

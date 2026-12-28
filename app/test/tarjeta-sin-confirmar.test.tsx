@@ -86,6 +86,12 @@ describe('una tarjeta sin confirmar no está guardada', () => {
     expect(a.send).not.toHaveBeenCalled();
   });
 
+  it('un botón de sugerencia del agente («Sí, guárdelo») no confirma: con una tarjeta abierta ni se muestra', () => {
+    const a = abrir({ type: 'text', text: 'Revise.\n\n» Sí, guárdelo' }, carga);
+    expect(screen.queryByRole('button', { name: 'Sí, guárdelo' })).toBeNull();
+    expect(a.respond).not.toHaveBeenCalled();
+  });
+
   it('si «Guardar» no llega (sin señal), la tarjeta lo dice y se puede tocar otra vez', async () => {
     const a = abrir(carga);
     a.respond.mockRejectedValueOnce(new TypeError('Failed to fetch'));

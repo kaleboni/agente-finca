@@ -187,8 +187,8 @@ describe('retiro en la finca', () => {
     expect((await llamar('admin', 'editar_registro', { tabla: 'tratamientos', id: viejo, cambios: { fecha: '2026-10-03' } })).error).toBe(false);
     expect((await llamar('admin', 'eliminar_registro', { tabla: 'tratamientos', id: viejo })).error).toBe(false);
     const animal = (await filas<{ id: string }>(`select id from animales where arete = '5561'`))[0].id;
-    expect((await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: animal })).texto).toMatch(/5561 está en tiempo de retiro: solo el dueño lo puede borrar/);
-    expect((await llamar('dueno', 'eliminar_registro', { tabla: 'animales', id: animal })).error).toBe(false);
+    expect((await llamar('admin', 'eliminar_registro', { tabla: 'animales', id: animal, descripcion: '5561, novillo' })).texto).toMatch(/5561 está en tiempo de retiro: solo el dueño lo puede borrar/);
+    expect((await llamar('dueno', 'eliminar_registro', { tabla: 'animales', id: animal, descripcion: '5561, novillo' })).error).toBe(false);
     expect(await filas(`select 1 from tratamientos`)).toHaveLength(0);
   });
 

@@ -113,11 +113,29 @@ describe('corregir y borrar', () => {
     }
   });
 
+  it('no crea «Sal (saco de 46 kg)» por saco: pide llevarla en kilos', async () => {
+    const mal = await llamar('registrar_entrada_insumo', { insumo: 'Sal blanca (saco de 46 kg)', unidad: 'saco', fecha: HOY, cantidad: 2, costoUnitario: 12000 });
+    expect(mal.error).toBe(true);
+    expect(mal.texto).toContain('«Sal blanca» en kg');
+    expect((await llamar('registrar_entrada_insumo', { insumo: 'Sal blanca', unidad: 'kg', fecha: HOY, cantidad: 92, sacos: 2, costoUnitario: 260.87 })).error).toBe(false);
+  });
+
+  it('borrar un gasto exige que el monto de la tarjeta sea el de ese gasto', async () => {
+    const g = await llamar('registrar_gasto', { fecha: HOY, categoria: 'combustible', monto: 25000, asignacion: 'general' });
+    const id = (await db.transaccion((tx) => tx.query<{ id: string }>('select id from gastos where monto = 25000'))).rows[0].id;
+    expect(g.error).toBe(false);
+    expect((await llamar('eliminar_registro', { tabla: 'gastos', id, descripcion: 'clavos ₡5.000 del 20/12/2026' })).error).toBe(true);
+    expect((await llamar('eliminar_registro', { tabla: 'gastos', id, descripcion: 'diésel ₡25.000 del 20/12/2026' })).error).toBe(false);
+  });
+
   it('borrar un animal exige que la descripción de la tarjeta sea de ese animal', async () => {
     const id = await sembrarAnimal(db, { arete: 'H3', zona: 'Bajo 1', fecha: '2026-12-01' });
     const otro = await llamar('eliminar_registro', { tabla: 'animales', id, descripcion: 'H9, novillo gris' });
     expect(otro.error).toBe(true);
     expect(otro.texto).toMatch(/H3/);
+    for (const descripcion of ['H31, novillo gris', undefined]) {
+      expect((await llamar('eliminar_registro', { tabla: 'animales', id, ...(descripcion ? { descripcion } : {}) })).error).toBe(true);
+    }
     const bien = await llamar('eliminar_registro', { tabla: 'animales', id, descripcion: 'H3, novillo gris' });
     expect(bien.error).toBe(false);
   });
