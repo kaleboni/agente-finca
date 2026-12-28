@@ -38,6 +38,9 @@ export const EDITABLES: Record<string, readonly string[]> = {
   notas: ['fecha', 'texto', 'tema'],
 };
 
+/** Registros que son de un solo animal: la tarjeta tiene que decir su arete. */
+const DE_UN_ANIMAL = new Set(['compra_lineas', 'movimientos', 'pesaje_lineas', 'ventas', 'defunciones', 'tratamientos']);
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SELLO = new Set(['id', 'empresa_id', 'creado_por', 'creado_en', 'canal']);
 
@@ -70,15 +73,18 @@ async function exigirMismoRegistro(tx: Tx, empresaId: string, t: string, id: str
     }
     return;
   }
-  if (t !== 'animales') return;
-  const { arete } = await existe(tx, empresaId, t, id, ['arete']) as { arete: string | null };
+  if (t !== 'animales' && !DE_UN_ANIMAL.has(t)) return;
+  const animalId = t === 'animales' ? id : (await existe(tx, empresaId, t, id, ['animal_id'])).animal_id as string | null;
+  if (!animalId) return;
+  const { arete, peso_ingreso_kg: peso } = await existe(tx, empresaId, 'animales', animalId, ['arete', 'peso_ingreso_kg']) as { arete: string | null; peso_ingreso_kg: number | null };
   // La descripción empieza por el arete completo: «1021» no es el 102, y «103, no el 102» tampoco.
   const dicho = descripcion.trim().replace(/^(?:arete|animal)\s/i, '').trim();
   const bien = arete ? normalizarArete(dicho.split(/[\s,;:()]/)[0].replace(/\.$/, '')) === normalizarArete(arete)
       || (/\s/.test(arete) && /^(?:[\s,;:()]|$)/.test(dicho.slice(arete.length)) && dicho.toUpperCase().startsWith(arete.toUpperCase()))
-    : /^sin arete/i.test(dicho);
+    // Sin arete puede haber varios: el peso de ingreso dice cuál.
+    : /^sin arete/i.test(dicho) && (peso === null || (dicho.match(/\d+(?:[.,]\d+)?/g) ?? []).some((n) => Number(n.replace(',', '.')) === Number(peso)));
   if (!bien) {
-    throw new ErrorFinca(`No se cambió nada: ese código es del animal ${arete || 'sin arete'}, no de «${descripcion}». Empiece la descripción por «${arete || 'sin arete'}», o búsquelo otra vez.`);
+    throw new ErrorFinca(`No se cambió nada: ese código es del animal ${arete || `sin arete de ${peso ?? '?'} kg de ingreso`}, no de «${descripcion}». Empiece la descripción por «${arete || `sin arete, ${peso ?? '?'} kg`}», o búsquelo otra vez.`);
   }
 }
 
