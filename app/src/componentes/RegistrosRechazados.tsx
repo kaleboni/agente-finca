@@ -22,7 +22,6 @@ export function RegistrosRechazados({ cola, rechazados, ajenas = 0, onCambio, on
       onCambio();
     }
   };
-  if (!rechazados.length && !ajenas) return null;
   const descartar = (p: Pendiente) => (
     <button type="button" className="boton peligro" disabled={ocupado} onClick={() => void hacer(() => cola.quitar(p.clave))}>Descartar</button>
   );
@@ -51,9 +50,14 @@ export function RegistrosRechazados({ cola, rechazados, ajenas = 0, onCambio, on
     </div>
   );
   return (
-    <div className="avisos-manga rechazadas" role="alert">
-      {ajenas > 0 && <p>{`En este teléfono ${ajenas === 1 ? 'hay 1 registro' : `hay ${ajenas} registros`} de otra persona sin mandar: se mandan cuando esa persona entre.`}</p>}
-      {rechazados.map((p) => (esPesa(p) ? pesa(p) : registro(p)))}
-    </div>
+    <>
+      {/* Lo de otra persona no falló: está esperando a que ella entre. Por eso va en dorado y no en rojo. */}
+      {ajenas > 0 && <p className="avisos-manga espera" role="status">{`En este teléfono ${ajenas === 1 ? 'hay 1 registro' : `hay ${ajenas} registros`} de otra persona sin mandar: se mandan cuando esa persona entre.`}</p>}
+      {rechazados.length > 0 && (
+        <div className="avisos-manga rechazadas" role="alert">
+          {rechazados.map((p) => (esPesa(p) ? pesa(p) : registro(p)))}
+        </div>
+      )}
+    </>
   );
 }

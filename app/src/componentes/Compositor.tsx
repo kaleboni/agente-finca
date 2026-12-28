@@ -185,7 +185,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
           ref={campo}
           rows={1}
           enterKeyHint="enter"
-          placeholder={deshabilitado ? 'Recuperando la conversación…' : dictado.escuchando ? 'Hable con calma…' : 'Pregunte o cuente qué pasó…'}
+          placeholder={deshabilitado ? 'Abriendo el chat…' : dictado.escuchando ? 'Hable con calma…' : 'Pregunte o cuente'}
           value={texto}
           onChange={(e) => {
             setTexto(e.target.value);

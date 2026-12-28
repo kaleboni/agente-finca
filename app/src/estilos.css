@@ -22,7 +22,7 @@
   --papel-alto: #FFFFFF;
   --tinta: #111113;
   --suave: #5E5E64;
-  --rojo: #D70015;
+  --rojo: #C70013; /* 4,5 a 1 también sobre el gris de los botones */
   --rojo-suave: #FDE8EA;
   --cielo: #8EC3E6;
   /* La letra encima de un color lleno: en oscuro el rojo es claro y pide letra oscura. */
@@ -76,14 +76,15 @@
   --letra: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif;
   --letra-titulo: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, 'Segoe UI', Roboto, sans-serif;
   /* Ocho tamaños, los de iOS, en rem para que crezcan con la letra que la persona eligió. Al lado, los puntos. */
-  --t-pantalla: 2rem;       /* 34 · el título de una pantalla */
+  /* El título de pantalla y las pestañas crecen hasta donde caben a lo ancho, como en iOS. */
+  --t-pantalla: min(2rem, 9.5vw); /* 34 · el título de una pantalla */
   --t-titulo: 1.647rem;     /* 28 · el título de una tarjeta; las teclas de la manga */
   --t-saludo: 1.294rem;     /* 22 · el saludo */
   --t-campo: 1.176rem;      /* 20 · lo que se llena en el campo; el encabezado de una sección */
   --t-cuerpo: 1rem;         /* 17 · el texto, los botones y las filas */
   --t-apoyo: 0.882rem;      /* 15 · avisos, tablas y etiquetas */
   --t-chico: 0.765rem;      /* 13 · fechas y letra chica */
-  --t-pestana: 0.647rem;    /* 11 · los nombres de las pestañas */
+  --t-pestana: min(0.647rem, 3.1vw); /* 11 · los nombres de las pestañas */
   /* Aparte: los kilos de la manga, para leerlos de lejos. */
   --t-kilos: 3.294rem;      /* 56 */
   color-scheme: light;
@@ -176,12 +177,12 @@ h1 { font-size: var(--t-titulo); margin: 0; color: var(--tinta); font-weight: 70
 }
 
 /* Lista: una sola superficie con filas y una línea fina entre ellas. */
-:where(.grupo, .lista-docs, .lista-fincas, .lista-miembros, .sugerencias, .mapa-lista, .menu-adjuntar) {
+:where(.grupo, .lista-docs, .lista-fincas, .sugerencias, .mapa-lista, .menu-adjuntar) {
   list-style: none; margin: 0; padding: 0; overflow: hidden;
   display: flex; flex-direction: column;
   background: var(--papel); border: 0; border-radius: var(--radio-medio);
 }
-:where(.grupo, .lista-docs, .lista-fincas, .lista-miembros, .sugerencias, .mapa-lista, .menu-adjuntar) > :where(* + *) { border-top: var(--separador); }
+:where(.grupo, .lista-docs, .lista-fincas, .sugerencias, .mapa-lista, .menu-adjuntar) > :where(* + *) { border-top: var(--separador); }
 :where(.lista-docs, .mapa-lista):empty { display: none; }
 
 /* Tarjeta: algo con cuerpo propio (entrar, confirmar, el potrero elegido). */
@@ -243,7 +244,9 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
   color: var(--pasto);
   cursor: pointer;
   padding: var(--esp-2) 0;
+  min-width: var(--alto-toque);
   min-height: var(--alto-toque);
+  text-align: left;
   align-self: flex-start;
 }
 
@@ -529,6 +532,8 @@ td { font-variant-numeric: tabular-nums; }
   line-height: 1.4;
 }
 .fila-escribir textarea:focus-visible { outline: none; }
+/* La pista va en un solo renglón: el segundo no cabe y se veía cortado. */
+.fila-escribir textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clip, .enviar {
   display: grid; place-items: center; flex: none;
   width: var(--alto-toque); height: var(--alto-toque); padding: 0; border: 0; border-radius: 50%;
@@ -603,7 +608,8 @@ td { font-variant-numeric: tabular-nums; }
 .consumo.tope .barra-consumo span { background: var(--rojo); }
 
 /* ── Barra de pestañas (abajo, al alcance del pulgar) ── */
-.chat { --alto-pestanas: calc(50px + env(safe-area-inset-bottom)); }
+/* 50, o lo que pidan el ícono y su nombre con la letra grande. */
+.chat { --alto-pestanas: calc(max(50px, 36px + 1.2 * var(--t-pestana)) + env(safe-area-inset-bottom)); }
 .pestanas-app {
   display: flex; justify-content: space-around; align-items: flex-start; flex: none;
   height: var(--alto-pestanas); padding: var(--esp-1) var(--esp-1) env(safe-area-inset-bottom);
@@ -614,12 +620,12 @@ td { font-variant-numeric: tabular-nums; }
 }
 .pestanas-app > .pestana, .pestanas-app > .avisos { flex: 1; display: flex; justify-content: center; }
 .pestana {
-  font: inherit; flex: 1; min-height: var(--alto-toque); display: flex; flex-direction: column; align-items: center; gap: 1px;
+  font: inherit; flex: 1; min-width: 0; min-height: var(--alto-toque); display: flex; flex-direction: column; align-items: center; gap: 1px;
   background: none; border: 0; color: var(--suave); cursor: pointer; padding: 0;
 }
 .pestana[aria-current='page'] { color: var(--pasto); }
 .pestana-icono { position: relative; display: grid; place-items: center; height: 28px; }
-.pestana-nombre { font-size: var(--t-pestana); font-weight: 500; letter-spacing: 0.01em; }
+.pestana-nombre { font-size: var(--t-pestana); line-height: 1.2; white-space: nowrap; font-weight: 500; letter-spacing: 0.01em; }
 .pestana .contador { top: -4px; right: -12px; background: var(--rojo); color: var(--sobre-rojo); box-shadow: none; }
 .pestana:active { opacity: 0.6; }
 /* Manga, Documentos y Conversaciones se abren encima del chat, sin tapar la barra de pestañas. */
@@ -680,16 +686,20 @@ div.fila-aviso { cursor: default; }
 .capa-catalogo { position: fixed; inset: 0 0 auto 0; bottom: 0; z-index: 30; background: var(--fondo); overflow-y: auto; animation: oscurecer 140ms ease-out; }
 .catalogo { max-width: 780px; margin: 0 auto; padding: calc(var(--esp-2) + env(safe-area-inset-top)) var(--orilla) var(--esp-8); display: flex; flex-direction: column; gap: var(--esp-4); }
 .catalogo > p { margin: 0; }
-.catalogo-cabeza { display: flex; justify-content: space-between; align-items: center; gap: var(--esp-3); }
+/* Si el título y el botón no caben en un renglón, el botón sube al suyo (como en iOS): nada se corta ni se parte. */
+.catalogo-cabeza { display: flex; flex-wrap: wrap-reverse; justify-content: space-between; align-items: center; gap: 0 var(--esp-3); }
 .catalogo-cabeza h2 { margin: 0; font-size: var(--t-pantalla); font-weight: 700; letter-spacing: 0.01em; }
-.catalogo-cabeza .enlace { align-self: center; font-weight: 400; }
-.pestanas { display: flex; overflow-x: auto; border-bottom: var(--contorno); }
-.pestanas button { font: inherit; background: none; border: 0; padding: var(--esp-2) var(--esp-3); min-height: var(--alto-toque); cursor: pointer; color: var(--suave); border-bottom: var(--marcado) solid transparent; white-space: nowrap; }
+.catalogo-cabeza .enlace { align-self: center; font-weight: 400; white-space: nowrap; }
+.catalogo-cabeza h2 + .enlace { margin-left: auto; }
+/* Se ven todas: se reparten el ancho y, con la letra grande, bajan de renglón en vez de esconderse a un lado. */
+.pestanas { display: flex; flex-wrap: wrap; border-bottom: var(--contorno); }
+.pestanas button { font: inherit; font-size: var(--t-apoyo); flex: 1 0 auto; background: none; border: 0; padding: var(--esp-2) var(--esp-1); min-height: var(--alto-toque); cursor: pointer; color: var(--suave); border-bottom: var(--marcado) solid transparent; white-space: nowrap; }
 .pestanas button.activa { color: var(--pasto); border-bottom-color: var(--pasto); font-weight: 700; }
 .pestanas button:focus-visible { outline-offset: -3px; }
-.filtros { display: flex; gap: var(--esp-2); }
-.filtros input { flex: 1; min-width: 0; }
-.filtros select { max-width: 45%; width: auto; }
+/* El tipo se lee entero; si no cabe al lado de «Buscar», baja. */
+.filtros { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
+.filtros input { flex: 1 1 6rem; min-width: 0; width: auto; }
+.filtros select { flex: 1 1 auto; max-width: 100%; width: auto; }
 .fila-doc { display: grid; grid-template-columns: auto 1fr; align-content: center; gap: 0 var(--esp-3); }
 .nombre-doc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .meta-doc { font-size: var(--t-chico); }
@@ -711,13 +721,17 @@ div.fila-aviso { cursor: default; }
 .vista .factura-xml table { font-size: var(--t-apoyo); }
 .vinculos p { margin: 0; }
 .vinculos ul { margin: var(--esp-1) 0 0; padding-left: var(--esp-5); }
-.hoja-acciones { display: flex; flex-direction: column; gap: var(--esp-2); animation: aparecer 200ms ease-out; }
+.hoja-acciones {
+  width: min(100%, 560px); max-height: calc(100dvh - 48px - env(safe-area-inset-top));
+  padding: 0 var(--orilla) calc(var(--esp-4) + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: var(--esp-2); animation: subir 350ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.hoja-acciones .grupo { overflow-y: auto; }
+.hoja-acciones .grupo > * { flex-shrink: 0; }
 .hoja-acciones .grupo p { margin: 0; padding: var(--esp-3) var(--esp-4); text-align: center; font-size: var(--t-chico); }
-.hoja-acciones button { font: inherit; font-size: var(--t-campo); width: 100%; min-height: var(--alto-fila); border: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--esp-4); }
+.hoja-acciones :is(.accion-peligro, .accion-cancelar) { font: inherit; font-size: var(--t-campo); flex: none; width: 100%; min-height: var(--alto-fila); border: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--esp-4); }
 .hoja-acciones .accion-peligro { background: none; color: var(--rojo); border-top: var(--separador); }
 .accion-cancelar { background: var(--papel); color: var(--pasto); font-weight: 600 !important; border-radius: var(--radio-medio); }
-.lista-miembros > p { margin: 0; padding: var(--esp-3) var(--esp-4); }
-.lista-miembros > .enlace { align-self: stretch; text-align: left; min-height: var(--alto-fila); padding: var(--esp-3) var(--esp-4); }
 .fila-conversacion { display: flex; align-items: center; }
 .fila-conversacion .fila-doc { flex: 1; min-width: 0; }
 .fila-conversacion .quitar { color: var(--suave); }
@@ -740,6 +754,8 @@ div.fila-aviso { cursor: default; }
 .arete-chip.elegido { background: var(--pasto); color: var(--papel); border-color: transparent; }
 .arete-chip:active { opacity: 0.7; }
 .campo-manga input { font-size: var(--t-titulo); padding: var(--esp-2) var(--esp-3); }
+/* El arete se lee de lejos; la pista no: a ese tamaño no cabía. */
+.campo-manga input::placeholder { font-size: var(--t-cuerpo); }
 .kilos { display: block; text-align: center; line-height: 1.2; font-family: var(--letra-titulo); font-size: var(--t-kilos); font-weight: 300; color: var(--tinta); font-variant-numeric: tabular-nums; }
 .diferencia { margin: 0; text-align: center; font-size: var(--t-campo); font-weight: 700; }
 .teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--esp-2); }
@@ -748,6 +764,9 @@ div.fila-aviso { cursor: default; }
 .pesados { margin: 0; padding-left: var(--esp-5); }
 .avisos-manga { display: flex; flex-direction: column; gap: var(--esp-2); border-bottom: var(--separador); }
 .avisos-manga p { margin: 0; }
+/* Lo que todavía no llega a la finca: falta algo, así que va en dorado. */
+.avisos-manga.espera { background: var(--sabana-suave); }
+.avisos-manga.espera .icono { color: var(--ambar); }
 /* Lo que la finca no aceptó es un error, no una buena noticia: va en rojo, y cada registro con sus botones. */
 .avisos-manga.rechazadas { background: var(--rojo-suave); gap: var(--esp-3); }
 .rechazadas > div { display: flex; flex-direction: column; gap: var(--esp-2); }
@@ -846,6 +865,8 @@ div.fila-aviso { cursor: default; }
 .leaflet-tooltip.mapa-etiqueta { background: rgb(0 0 0 / 0.55); color: #fff; border: 0; box-shadow: none; font-weight: 600; font-size: var(--t-chico); padding: 2px var(--esp-2); }
 .leaflet-tooltip.mapa-etiqueta::before { display: none; }
 /* Acercar y alejar con el dedo: del mismo alto que todo lo que se toca (Leaflet los trae de 30). */
+/* En la misma raya de «Mi ubicación», y arriba de los créditos de la foto. */
+.mapa .mapa-lienzo .leaflet-bottom.leaflet-left .leaflet-control-zoom { margin: 0 0 var(--esp-8) var(--orilla); }
 .mapa .mapa-lienzo .leaflet-bar a { width: var(--alto-toque); height: var(--alto-toque); line-height: var(--alto-toque); }
 @media (min-width: 760px) {
   .mapa-cuerpo { flex-basis: 62%; }

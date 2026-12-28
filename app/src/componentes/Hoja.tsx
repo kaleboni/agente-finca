@@ -1,4 +1,5 @@
 import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 /**
  * Hoja modal al estilo de iOS: sube desde abajo con su agarradera, se cierra con «Listo», tocando afuera,
@@ -49,5 +50,40 @@ export function Hoja({ titulo, onCerrar, children, etiquetaCerrar = 'Listo' }: {
         <div className="hoja-cuerpo">{children}</div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Hoja de acciones de iOS: una pregunta o una lista corta que sale encima de todo, abajo, con «Cancelar» aparte.
+ * Va sobre la pantalla y no al final de la página, donde quedaba fuera de la vista y parecía que no había pasado nada.
+ * Se cancela con su botón, tocando afuera o con Escape. Se dibuja en el body para quedar también sobre las pestañas.
+ */
+export function HojaAcciones({ etiqueta, alerta = false, onCancelar, children }: {
+  etiqueta: string; alerta?: boolean; onCancelar(): void; children: ReactNode;
+}) {
+  const cancelar = useRef<HTMLButtonElement>(null);
+  const alCancelar = useRef(onCancelar);
+  alCancelar.current = onCancelar;
+
+  // Quien usa teclado o lector de pantalla entra por «Cancelar» y, al cerrar, vuelve al botón que la abrió.
+  useEffect(() => {
+    const antes = document.activeElement as HTMLElement | null;
+    cancelar.current?.focus({ preventScroll: true });
+    const tecla = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') alCancelar.current(); };
+    window.addEventListener('keydown', tecla);
+    return () => {
+      window.removeEventListener('keydown', tecla);
+      antes?.focus?.({ preventScroll: true });
+    };
+  }, []);
+
+  return createPortal(
+    <div className="capa-hoja" onClick={onCancelar}>
+      <div className="hoja-acciones" role={alerta ? 'alertdialog' : 'dialog'} aria-modal="true" aria-label={etiqueta} onClick={(e) => e.stopPropagation()}>
+        <div className="grupo">{children}</div>
+        <button ref={cancelar} type="button" className="accion-cancelar" onClick={onCancelar}>Cancelar</button>
+      </div>
+    </div>,
+    document.body,
   );
 }

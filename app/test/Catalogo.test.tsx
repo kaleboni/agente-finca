@@ -75,6 +75,48 @@ describe('catálogo', () => {
   });
 });
 
+describe('borrar un documento', () => {
+  const abrirVisor = async () => {
+    servidor((url, metodo) => {
+      if (url.startsWith('/api/documentos?')) return json(200, { documentos: [doc('d3', 'viejo.pdf', { mime: 'application/pdf', conMiniatura: false })] });
+      if (url === '/api/documentos/d3' && metodo === 'DELETE') return new Response(null, { status: 204 });
+      if (url === '/api/documentos/d3') return json(200, { ...doc('d3', 'viejo.pdf', { mime: 'application/pdf' }), vinculos: [], envios: [], nota: null });
+      if (url === '/api/documentos/d3/archivo') return new Response(new Blob(['%PDF'], { type: 'application/pdf' }));
+      return undefined;
+    });
+    abrir();
+    await userEvent.click(await screen.findByRole('button', { name: /viejo\.pdf/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Borrar' }));
+  };
+  const borrados = () => pedidos.filter((p) => p.metodo === 'DELETE').length;
+
+  it('la pregunta sale encima de la pantalla, no al final de la página', async () => {
+    await abrirVisor();
+    const hoja = screen.getByRole('alertdialog', { name: 'Borrar documento' });
+    expect(hoja.closest('.capa-hoja')?.parentElement).toBe(document.body);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(borrados()).toBe(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar viejo.pdf' }));
+    await waitFor(() => expect(borrados()).toBe(1));
+  });
+
+  it('Cancelar, tocar afuera o Escape la quitan sin borrar nada', async () => {
+    await abrirVisor();
+    const cerrar = [
+      () => userEvent.click(screen.getByRole('button', { name: 'Cancelar' })),
+      () => userEvent.click(document.querySelector('.capa-hoja')!),
+      () => userEvent.keyboard('{Escape}'),
+    ];
+    for (const c of cerrar) {
+      if (!screen.queryByRole('alertdialog')) await userEvent.click(screen.getByRole('button', { name: 'Borrar' }));
+      await c();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Borrar' }));
+    }
+    expect(borrados()).toBe(0);
+  });
+});
+
 describe('factura electrónica (XML de Hacienda)', () => {
   const xml = doc('x1', 'FE-123.xml', { tipo: 'factura_gasto', mime: 'application/xml', conMiniatura: false });
   const hacienda = {

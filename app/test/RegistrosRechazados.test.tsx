@@ -50,7 +50,10 @@ describe('pesas rechazadas', () => {
 
   it('avisa si hay registros de otra persona sin mandar en el teléfono', () => {
     render(<RegistrosRechazados cola={colaEnMemoria()} rechazados={[]} ajenas={2} onCambio={vi.fn()} onCorregir={vi.fn()} />);
-    expect(screen.getByText('En este teléfono hay 2 registros de otra persona sin mandar: se mandan cuando esa persona entre.')).toBeTruthy();
+    const aviso = screen.getByText('En este teléfono hay 2 registros de otra persona sin mandar: se mandan cuando esa persona entre.');
+    // Está esperando, no falló: dorado y sin alarma.
+    expect(aviso.className).toBe('avisos-manga espera');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

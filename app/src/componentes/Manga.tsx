@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ErrorSesion } from '../api.js';
-import { esPesa, guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type Cola, type LineaPesa, type ZonaManga } from '../manga/cola.js';
+import { esPesa, guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type AvisoCampo, type Cola, type LineaPesa, type ZonaManga } from '../manga/cola.js';
 import { fmt, mandarPesa, textoMandada, type PesaMandada } from '../manga/enviar.js';
 import { ErrorSinConexion, tokenVigente } from '../sesion.js';
 import { Icono } from './Iconos.js';
@@ -49,7 +49,9 @@ const CAMBIO_RARO = 0.2;
  * hay señal y queda en el teléfono; la pesa se guarda primero en la cola del teléfono y se manda cuando se puede.
  */
 export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }: {
-  usuarioId: string; empresaId: string; cola: Cola; hoy: string; onCerrar(): void; onResultado(texto: string): void;
+  usuarioId: string; empresaId: string; cola: Cola; hoy: string; onCerrar(): void;
+  /** Cómo quedó la pesa. Sin aviso si la finca no la aceptó: eso ya sale en rojo arriba del chat, con su motivo. */
+  onResultado(aviso: AvisoCampo | null): void;
 }) {
   const [zonas, setZonas] = useState<ZonaLista[] | null>(null);
   const [sinSenal, setSinSenal] = useState(false);
@@ -180,9 +182,9 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     // Solo la pesa recién hecha: las demás pendientes las manda el chat, cada una con la sesión de quien la hizo.
     await sincronizar(cola, async (p) => { if (esPesa(p)) mandada = await mandarPesa(p); }, (p) => p.clave === pesa.clave).catch(() => undefined);
     const quedo = (await cola.pendientes()).find((p) => p.clave === pesa.clave);
-    if (mandada) onResultado(textoMandada(mandada));
-    else if (quedo?.error) onResultado(`Pesa de ${zona.zona.nombre}: no se guardó. ${quedo.error}`);
-    else onResultado(`Pesa de ${zona.zona.nombre}: ${lineas.length} animales (pendiente de mandar).`);
+    if (mandada) onResultado({ icono: 'balanza', texto: textoMandada(mandada) });
+    else if (quedo?.error) onResultado(null);
+    else onResultado({ icono: 'balanza', texto: `Pesa de ${zona.zona.nombre}: ${lineas.length} animales (pendiente de mandar).`, espera: pesa.clave });
     onCerrar();
   }
 
@@ -234,7 +236,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
             )}
             <label className="campo-manga">Arete
               <input aria-label="Arete" inputMode="text" autoCapitalize="characters" value={arete} onChange={(e) => setArete(e.target.value)} autoComplete="off"
-                placeholder="Toque uno de arriba o escríbalo" />
+                placeholder={pendientesDeZona.length ? 'Toque uno o escríbalo' : 'Escríbalo'} />
             </label>
             <output className="kilos" aria-label="Kilos">{kilos || '—'} kg</output>
             {problema ? <p className="error">{problema}</p>

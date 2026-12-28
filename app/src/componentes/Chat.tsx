@@ -19,7 +19,7 @@ import { Campo } from './Campo.js';
 import { Hoja } from './Hoja.js';
 import { Manga } from './Manga.js';
 import { Mensaje } from './Mensaje.js';
-import { abrirCola, programarReintentos, sincronizar, sumarAvisos, type AvisoCampo, type Cola, type Pendiente, type RegistroPendiente } from '../manga/cola.js';
+import { abrirCola, avisosVigentes, programarReintentos, sincronizar, sumarAvisos, type AvisoCampo, type Cola, type Pendiente, type RegistroPendiente } from '../manga/cola.js';
 import { RegistrosRechazados } from './RegistrosRechazados.js';
 import { mandarPendiente } from '../manga/enviar.js';
 import { mensajeDeError, sesionMuerta } from '../sesion-muerta.js';
@@ -145,6 +145,8 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const [cola, setCola] = useState<Cola | null>(null);
   const [avisosManga, setAvisosManga] = useState<AvisoCampo[]>([]);
   const [pendientes, setPendientes] = useState<{ pesas: number; otros: number }>({ pesas: 0, otros: 0 });
+  /** Las claves de lo anotado en este teléfono que todavía no llega a la finca (ni lo rechazó). */
+  const [esperando, setEsperando] = useState<string[]>([]);
   const [menu, setMenu] = useState(false);
   const [momento] = useState(() => momentoDe());
 
@@ -157,9 +159,15 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     let vivo = true;
     let c: Cola | null = null;
     let enCurso = false;
+    let otraVez = false;
     const mia = (p: Pendiente) => p.usuarioId === usuarioId && p.empresaId === finca.empresaId;
     const mandarPendientes = async () => {
-      if (!c || enCurso) return;
+      if (!c) return;
+      if (enCurso) {
+        // Se anotó algo mientras se mandaba lo anterior: al terminar se revisa otra vez, para que el aviso diga lo que es.
+        otraVez = true;
+        return;
+      }
       enCurso = true;
       try {
         const hechas: AvisoCampo[] = [];
@@ -173,9 +181,15 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
         const pesas = sinMandar.filter((p) => p.tipo === undefined || p.tipo === 'pesa').length;
         setPendientes({ pesas, otros: sinMandar.length - pesas });
         setRechazadas(quedan.filter((p) => p.error));
-        if (hechas.length) setAvisosManga((a) => sumarAvisos(a, hechas));
+        const claves = sinMandar.map((p) => p.clave);
+        setEsperando(claves);
+        setAvisosManga((a) => sumarAvisos(avisosVigentes(a, claves), hechas));
       } finally {
         enCurso = false;
+        if (otraVez && vivo) {
+          otraVez = false;
+          void mandarPendientes();
+        }
       }
     };
     reintentar.current = () => void mandarPendientes();
@@ -183,6 +197,17 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     const parar = programarReintentos(() => void mandarPendientes());
     return () => { vivo = false; parar(); };
   }, [usuarioId, finca.empresaId]);
+  /** Un aviso de lo que se acaba de anotar en el campo o en la manga; después intenta mandarlo. */
+  function avisarCampo(aviso: AvisoCampo | null) {
+    if (aviso) {
+      if (aviso.espera) setEsperando((e) => [...e, aviso.espera!]);
+      setAvisosManga((a) => sumarAvisos(a, [aviso]));
+    }
+    reintentar.current();
+  }
+  const quedan = pendientes.pesas + pendientes.otros;
+  const enEspera = avisosManga.filter((a) => a.espera);
+  const llegados = avisosManga.filter((a) => !a.espera);
   // eve deja los envíos que fallaron siempre al final de la lista y nunca los quita. Aquí se quitan cuando después entra
   // otro mensaje (se compara con cuántos habían entrado cuando se vio el fallo) o cuando la persona toca «Quitar».
   const [quitados, setQuitados] = useState<string[]>([]);
@@ -370,11 +395,18 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
       </header>
       <Consumo empresaId={finca.empresaId} rol={finca.rol} soloAlerta />
       {cola && <RegistrosRechazados cola={cola} rechazados={rechazadas} ajenas={ajenas} onCambio={() => reintentar.current()} onCorregir={(p) => setCampo({ editar: p })} />}
-      {(pendientes.pesas + pendientes.otros > 0 || avisosManga.length > 0) && (
+      {/* Lo que falta mandar va en dorado; lo que ya está en la finca, en verde. */}
+      {(quedan > 0 || enEspera.length > 0) && (
+        <div className="avisos-manga espera" role="status">
+          {quedan > 0 && <p className="con-icono"><Icono nombre={pendientes.otros ? 'libreta' : 'balanza'} /><span>{textoPendientes(pendientes)}</span></p>}
+          {enEspera.map((a) => <p key={a.texto} className="con-icono"><Icono nombre={a.icono} /><span>{a.texto}</span></p>)}
+          {enEspera.length > 0 && <button type="button" className="enlace" onClick={() => setAvisosManga(llegados)}>Listo</button>}
+        </div>
+      )}
+      {llegados.length > 0 && (
         <div className="avisos-manga" role="status">
-          {pendientes.pesas + pendientes.otros > 0 && <p className="con-icono"><Icono nombre={pendientes.otros ? 'libreta' : 'balanza'} /><span>{textoPendientes(pendientes)}</span></p>}
-          {avisosManga.map((a) => <p key={a.texto} className="con-icono"><Icono nombre={a.icono} /><span>{a.texto}</span></p>)}
-          {avisosManga.length > 0 && <button type="button" className="enlace" onClick={() => setAvisosManga([])}>Listo</button>}
+          {llegados.map((a) => <p key={a.texto} className="con-icono"><Icono nombre={a.icono} /><span>{a.texto}</span></p>)}
+          <button type="button" className="enlace" onClick={() => setAvisosManga(enEspera)}>Listo</button>
         </div>
       )}
 
@@ -500,12 +532,12 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
       {manga && cola && (
         <Manga usuarioId={usuarioId} empresaId={finca.empresaId} cola={cola} hoy={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' })}
           onCerrar={() => setManga(false)}
-          onResultado={(t) => { setAvisosManga((a) => sumarAvisos(a, [{ icono: 'balanza', texto: t }])); reintentar.current(); }} />
+          onResultado={avisarCampo} />
       )}
       {campo && cola && (
         <Campo key={campo.editar?.clave ?? 'nuevo'} usuarioId={usuarioId} empresaId={finca.empresaId} cola={cola} editar={campo.editar}
-          onCerrar={() => setCampo(null)}
-          onGuardado={(t) => { setAvisosManga((a) => sumarAvisos(a, [{ icono: 'libreta', texto: t }])); reintentar.current(); }} />
+          estadoDe={(k) => (rechazadas.some((p) => p.clave === k) ? 'rechazado' : esperando.includes(k) ? 'espera' : 'enviado')}
+          onCerrar={() => setCampo(null)} onGuardado={avisarCampo} />
       )}
       {mapa && (
         <div className="capa-mapa">

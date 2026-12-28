@@ -42,10 +42,11 @@ const TRAZOS = {
   ubicacion: <path d="M20 4L3 11l7 3 3 7z" />,
   campana: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>,
   atras: <path d="M15 5l-7 7 7 7" />,
-  // Lo que se anota en el campo: aplicar, pasar de un corral a otro, un animal menos y algo que recordar.
+  // Lo que se anota en el campo: aplicar, pasar de un corral a otro, una muerte y algo que recordar.
+  // «mover» no lleva una puerta con flecha (eso es Salir) y «baja» no lleva la cara de la vaca (eso es una zona con animales).
   jeringa: <path d="M18 2l4 4M20 4l-4 4M15 6l3 3-9 9H6v-3zM12 9l3 3M9 12l3 3M6 18l-4 4" />,
-  mover: <><rect x="3" y="7" width="7" height="10" rx="1.5" /><path d="M13 12h8M17.5 8.5L21 12l-3.5 3.5" /></>,
-  baja: <><path d="M3.5 8c0-2 1-3 2-4M16.5 8c0-2-1-3-2-4" /><rect x="4.5" y="7" width="11" height="10" rx="4.5" /><path d="M8 13.5h.01M12 13.5h.01M15.5 20.5H21" /></>,
+  mover: <><rect x="2.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="14.5" y="13.5" width="7" height="7" rx="1.5" /><path d="M6 10a6 6 0 0 1 12 0M15 7.5l3 3 3-3" /></>,
+  baja: <path d="M6 20.5V9.5a6 6 0 0 1 12 0v11M3 20.5h18M12 7.5v8M9 10.5h6" />,
   nota: <><path d="M5 4h14v10l-6 6H5z" /><path d="M19 14h-6v6M8.5 8.5h7M8.5 12h4" /></>,
   // Borrar para siempre es el basurero; la equis solo cierra o quita de la vista.
   basurero: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />,

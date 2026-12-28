@@ -65,13 +65,21 @@ lista de fincas dentro de su tarjeta.
 
 ## Piezas
 
-- **Lista** (`.grupo`, `.lista-docs`, `.lista-fincas`, `.lista-miembros`, `.sugerencias`, `.mapa-lista`, `.menu-adjuntar`): una
+- **Lista** (`.grupo`, `.lista-docs`, `.lista-fincas`, `.sugerencias`, `.mapa-lista`, `.menu-adjuntar`): una
   superficie con filas y un separador entre ellas.
 - **Fila** (`.fila-doc`, `.fila-finca`, `.fila-aviso`, `.opcion-menu`, `.sugerencia`, `.mapa-fila`): se toca entera, 56 de alto.
 - **Tarjeta** (`.tarjeta`, `.confirmacion`, `.confirmacion-campo`, `.mapa-tarjeta`): 16 de relleno, radio grande y sombra.
   Confirmar se ve igual en el chat y al anotar en el campo, porque es lo mismo.
 - **Aviso** (`.nota`, `.aviso-*`, `.fallo-turno`, `.mapa-instruccion`, `.mapa-estado`): un recuadro de 12 de relleno.
 - **Franja** (`.avisos-manga`, `.aviso-pendiente`, `.consumo`): un aviso de lado a lado.
+- **Hoja de acciones** (`HojaAcciones`): una pregunta antes de borrar o una lista corta para elegir. Sale encima de la
+  pantalla, con «Cancelar» aparte. Nunca al final de la página: ahí queda fuera de la vista y parece que no pasó nada.
+- **Cabeza de pantalla** (`.catalogo-cabeza`): el título y su botón. Si no caben juntos, el botón sube a su propio renglón.
+
+### Que quepa
+
+En un teléfono de 360 y con la letra grande, nada se corta ni se esconde a un lado: lo que no cabe baja de renglón. La pista
+de un campo va en un solo renglón, así que es corta.
 
 Estas piezas se definen con `:where(...)`, que no pesa: cualquier clase propia de una pantalla les gana.
 
@@ -83,6 +91,10 @@ Estas piezas se definen con `:where(...)`, que no pesa: cualquier clase propia d
 | Dorado (`--sabana-suave`) | Todavía falta algo: sin guardar, sin señal, en retiro |
 | Rojo (`--rojo-suave`) | Falló, la finca no lo aceptó o se va a borrar |
 
+El color sigue el estado de verdad, y las palabras también. Lo anotado sin señal va en dorado mientras espera, en verde
+cuando llega a la finca y en rojo si la finca no lo acepta. Un aviso de «se manda cuando haya señal» lleva la clave de su
+registro (`AvisoCampo.espera`) y se quita solo cuando ese registro ya no está por mandarse.
+
 ## Botones
 
 - Un solo botón lleno por pantalla o tarjeta: el paso que sigue. Los demás son `secundario`.
@@ -90,6 +102,7 @@ Estas piezas se definen con `:where(...)`, que no pesa: cualquier clase propia d
 - `peligro` es letra roja sobre gris. `peligro-lleno` se usa solo en el último paso de borrar.
 - La letra encima de un color lleno sale de `--papel` (verde), `--sobre-sabana` (dorado) o `--sobre-rojo` (rojo): en oscuro
   esos colores son claros y piden letra oscura.
+- La letra se lee a 4,5 a 1 o más sobre su fondo, también sobre el gris de los botones (`--relleno`).
 
 ## Letra
 
@@ -109,6 +122,8 @@ la del teléfono (SF Pro en el iPhone), también en los títulos: no se baja nad
 
 Aparte va `--t-kilos` (56), solo para el peso en la manga, que se lee de lejos.
 
+El título de pantalla y los nombres de las pestañas crecen solo hasta donde caben a lo ancho, como en iOS.
+
 ## Íconos
 
 Están dibujados en `app/src/componentes/Iconos.tsx`. Nunca un emoji ni un signo del teclado: cambian de un teléfono a otro.
@@ -124,7 +139,10 @@ Están dibujados en `app/src/componentes/Iconos.tsx`. Nunca un emoji ni un signo
 | `nuevo` | Conversación nueva |
 | `charla` | El agente y sus conversaciones |
 | `libreta` / `balanza` | Lo anotado en el campo / las pesas |
-| `jeringa`, `mover`, `baja`, `nota` | Tratamiento, movimiento, muerte y nota |
+| `jeringa` | Tratamiento |
+| `mover` | Movimiento: de un corral a otro. No lleva puerta, que eso es `salir` |
+| `baja` | Muerte: una lápida. No lleva la cara de la vaca, que eso es una zona con animales |
+| `nota` | Nota |
 | `cambiar` | Cambiar de finca |
 | `hoja` | Potreros |
 | `foto`, `pdf`, `factura`, `tabla` | La clase de un archivo (la escoge `iconoDeArchivo`) |
@@ -135,4 +153,4 @@ El ícono de la app en el teléfono es la vaca, en el mismo verde de la app (`--
 ## La prueba que lo cuida
 
 `app/test/sistema-de-diseno.test.ts` falla si aparece un tamaño de letra, un radio o un espacio en rem escrito a mano en
-`estilos.css`.
+`estilos.css`, o si un color de letra no se lee sobre su fondo, en claro o en oscuro.

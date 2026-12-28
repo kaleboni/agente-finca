@@ -62,9 +62,10 @@ describe('manga', () => {
 
     await u.click(screen.getByRole('button', { name: 'Terminar' }));
     await waitFor(() => expect(onResultado).toHaveBeenCalled());
-    expect(onResultado.mock.calls[0][0]).toBe('Pesa de Bajo 1: 1 animales (pendiente de mandar).');
     const quedan = await cola.pendientes();
     expect(quedan).toHaveLength(1);
+    // El aviso queda atado a esa pesa: vale solo mientras siga por mandarse.
+    expect(onResultado.mock.calls[0][0]).toEqual({ icono: 'balanza', texto: 'Pesa de Bajo 1: 1 animales (pendiente de mandar).', espera: quedan[0].clave });
     expect(quedan[0]).toMatchObject({ usuarioId: 'u-1', empresaId: 'e-1', zonaId: 'z1', fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 324 }] });
     expect(quedan[0].clave).toBeTruthy();
   });
@@ -133,8 +134,24 @@ describe('manga', () => {
     const envio = pedidos.find((p) => p.url === '/api/manga/pesa');
     expect(envio?.metodo).toBe('POST');
     expect(JSON.parse(envio!.cuerpo!)).toMatchObject({ zonaId: 'z1', fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 324 }], clave: expect.any(String) });
-    expect(onResultado.mock.calls[0][0]).toBe('Pesa de Bajo 1 mandada: 1 animales, promedio 324 kg, 1 kg/día de ganancia.');
+    expect(onResultado.mock.calls[0][0]).toEqual({ icono: 'balanza', texto: 'Pesa de Bajo 1 mandada: 1 animales, promedio 324 kg, 1 kg/día de ganancia.' });
     expect(await cola.pendientes()).toEqual([]);
+  });
+
+  it('si la finca no acepta la pesa no da un aviso de guardado: queda en la cola con su motivo', async () => {
+    guardarZona(ZONA, { usuarioId: 'u-1', empresaId: 'e-1' });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/manga/pesa') return json(400, { error: '101 no está en Bajo 1.' });
+      throw new TypeError('Failed to fetch');
+    }));
+    const u = userEvent.setup();
+    const onResultado = abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await anotar(u, '101', '324');
+    await u.click(screen.getByRole('button', { name: 'Anotar' }));
+    await u.click(screen.getByRole('button', { name: 'Terminar' }));
+    await waitFor(() => expect(onResultado).toHaveBeenCalledWith(null));
+    expect((await cola.pendientes())[0].error).toBe('101 no está en Bajo 1.');
   });
 
   it('lo anotado queda en el teléfono: al volver a abrir la manga se sigue donde quedó', async () => {

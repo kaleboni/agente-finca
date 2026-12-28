@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { armar, formularioDe, formularioVacio, normalizar, productoVacio, UNIDADES, type Formulario, type ProductoForm, type Unidad } from '../campo/armar.js';
 import { bajarDatosCampo, type DatosCampo } from '../campo/datos.js';
 import { reducirImagen } from '../documentos/reducir.js';
-import { guardarCorregido, type Cola, type FotoPendiente, type RegistroPendiente, type TipoRegistro } from '../manga/cola.js';
-import { conGenero, fechaHora, NOMBRE_TIPO } from '../manga/enviar.js';
+import { guardarCorregido, type AvisoCampo, type Cola, type FotoPendiente, type RegistroPendiente, type TipoRegistro } from '../manga/cola.js';
+import { conGenero, fechaHora, NOMBRE_TIPO, textoRegistroMandado } from '../manga/enviar.js';
 import { Icono, type NombreIcono } from './Iconos.js';
 
 const TIPOS: { tipo: TipoRegistro; icono: NombreIcono; ayuda: string }[] = [
@@ -24,19 +24,24 @@ export function ahoraCR(d: Date): { fecha: string; hora: string } {
 
 type Paso = { paso: 'elegir' } | { paso: 'formulario'; tipo: TipoRegistro } | { paso: 'confirmar'; tipo: TipoRegistro };
 
+/** En qué va un registro: por mandar, ya en la finca, o la finca no lo aceptó. */
+export type EstadoRegistro = 'espera' | 'enviado' | 'rechazado';
+
 /**
  * Anotar en el campo, con o sin señal: tratamientos, movimientos, muertes y notas con formularios simples, sin IA.
  * Antes de guardar se muestra lo que se va a mandar (esa es la confirmación de la persona). Se guarda en la cola del
  * teléfono, la misma de la manga, y la manda el chat en orden cuando hay señal.
  */
-export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Date(), reducir = reducirImagen, onCerrar, onGuardado }: {
+export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Date(), reducir = reducirImagen, estadoDe = () => 'espera', onCerrar, onGuardado }: {
   usuarioId: string; empresaId: string; cola: Cola;
   /** Un registro que la finca rechazó: se abre para corregirlo y se manda con la misma clave. */
   editar?: RegistroPendiente;
   ahora?: () => Date;
   reducir?: (f: File) => Promise<FotoPendiente>;
+  /** El estado de lo que se acaba de anotar: mientras esta pantalla sigue abierta, el chat lo puede haber mandado. */
+  estadoDe?: (clave: string) => EstadoRegistro;
   onCerrar(): void;
-  onGuardado(texto: string): void;
+  onGuardado(aviso: AvisoCampo): void;
 }) {
   const [datos, setDatos] = useState<DatosCampo | null>(null);
   const [sinSenal, setSinSenal] = useState(false);
@@ -48,7 +53,7 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
     return formularioVacio(fecha, hora);
   });
   const [fotos, setFotos] = useState<FotoPendiente[]>(editar?.fotos ?? []);
-  const [guardado, setGuardado] = useState('');
+  const [guardado, setGuardado] = useState<{ registro: RegistroPendiente; texto: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
@@ -72,7 +77,7 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
     const { fecha, hora } = ahoraCR(ahora());
     setF(formularioVacio(fecha, hora));
     setFotos([]);
-    setGuardado('');
+    setGuardado(null);
     setPaso({ paso: 'formulario', tipo: t });
   }
 
@@ -100,9 +105,9 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
       if (editar) await guardarCorregido(cola, registro);
       else await cola.guardar(registro);
       const texto = `${NOMBRE_TIPO[tipo]} ${conGenero(tipo, 'guardado')} en el teléfono: ${armado.resumen[0].replace(/\.?$/, '.')} Se manda a la finca en cuanto haya señal.`;
-      onGuardado(texto);
+      onGuardado({ icono: 'libreta', texto, espera: registro.clave });
       if (editar) return onCerrar();
-      setGuardado(texto);
+      setGuardado({ registro, texto });
       setPaso({ paso: 'elegir' });
     } catch (e) {
       setError(`No se pudo guardar en el teléfono: ${(e as Error).message}`);
@@ -111,6 +116,7 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
     }
   }
 
+  const estado = guardado && estadoDe(guardado.registro.clave);
   const zonas = datos?.zonas ?? [];
   const campoZona = (etiqueta: string, opcional = false) => (
     <label className="campo-form">{etiqueta}
@@ -140,7 +146,9 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
 
         {paso.paso === 'elegir' && (
           <>
-            {guardado && <p className="aviso-guardado" role="status">{guardado}</p>}
+            {guardado && (estado === 'espera' ? <p className="aviso-senal" role="status">{guardado.texto}</p>
+              : estado === 'enviado' ? <p className="aviso-guardado" role="status">{textoRegistroMandado(guardado.registro)}</p>
+                : <p className="aviso-chat" role="alert">{`La finca no aceptó lo que anotó: ${NOMBRE_TIPO[guardado.registro.tipo].toLowerCase()}. Cierre esta pantalla: arriba del chat está el motivo y cómo corregirlo.`}</p>)}
             <ul className="lista-docs">
               {TIPOS.map((t) => (
                 <li key={t.tipo}><button type="button" className="fila-doc" onClick={() => empezar(t.tipo)}>

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { salir } from '../src/sesion.js';
 import {
-  colaEnMemoria, corregirRechazada, esPesa, guardarCorregido, sumarAvisos, ErrorRechazo, guardarZona, programarReintentos, sincronizar, zonaGuardada, zonasGuardadas,
+  colaEnMemoria, corregirRechazada, esPesa, guardarCorregido, avisosVigentes, sumarAvisos, ErrorRechazo, guardarZona, programarReintentos, sincronizar, zonaGuardada, zonasGuardadas,
   type PesaPendiente, type RegistroPendiente,
 } from '../src/manga/cola.js';
 
@@ -136,6 +136,14 @@ describe('reintentos', () => {
 });
 
 describe('avisos de la manga', () => {
+  it('«se manda cuando haya señal» dura solo mientras ese registro esté por mandarse', () => {
+    const llegado = { icono: 'libreta' as const, texto: 'Nota guardada en la finca' };
+    const a = { icono: 'libreta' as const, texto: 'A', espera: 'a' };
+    const b = { icono: 'balanza' as const, texto: 'B', espera: 'b' };
+    expect(avisosVigentes([a, llegado, b], ['b'])).toEqual([llegado, b]);
+    expect(avisosVigentes([a, llegado, b], [])).toEqual([llegado]);
+  });
+
   it('no repite el mismo aviso', () => {
     const pesa = { icono: 'balanza' as const, texto: 'Pesa de Bajo 1 mandada' };
     const otra = { icono: 'libreta' as const, texto: 'Otra' };

@@ -33,6 +33,19 @@ const pintar = (extra: Partial<Parameters<typeof Campo>[0]> = {}) => {
 };
 
 describe('anotar en el campo', () => {
+  it.each([
+    ['enviado', /^Nota del .* guardada en la finca/, 'status'],
+    ['rechazado', /La finca no aceptó lo que anotó: nota\./, 'alert'],
+  ] as const)('si mientras tanto quedó «%s», el aviso lo dice y ya no promete mandarlo', async (estado, texto, papel) => {
+    pintar({ estadoDe: () => estado });
+    await userEvent.click(screen.getByRole('button', { name: /Nota/ }));
+    await userEvent.type(screen.getByLabelText('Qué hay que recordar'), 'Revisar la cerca');
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect((await screen.findByRole(papel)).textContent).toMatch(texto);
+    expect(screen.queryByText(/en cuanto haya señal/)).toBeNull();
+  });
+
   it('un movimiento: formulario, pantalla de confirmación y a la cola del teléfono con la hora en que pasó', async () => {
     const { cola, onGuardado } = pintar();
     await userEvent.click(screen.getByRole('button', { name: /Movimiento/ }));
@@ -55,6 +68,9 @@ describe('anotar en el campo', () => {
     expect(r.clave).toBeTruthy();
     // Vuelve a la lista para anotar lo siguiente, con el aviso de que quedó guardado.
     expect(screen.getByRole('status').textContent).toContain('Movimiento guardado en el teléfono');
+    // Todavía no está en la finca: va en dorado, no en el verde de guardado.
+    expect(screen.getByRole('status').className).toBe('aviso-senal');
+    expect(onGuardado).toHaveBeenCalledWith(expect.objectContaining({ espera: r.clave }));
     expect(screen.getByRole('button', { name: /Tratamiento/ })).toBeTruthy();
   });
 
