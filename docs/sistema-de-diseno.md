@@ -15,7 +15,7 @@ y así cabe más.
 
 | Variable | Mide | Para qué |
 | --- | --- | --- |
-| `--esp-1` | 4 | Un ícono y su palabra, una etiqueta y su campo |
+| `--esp-1` | 4 | Una etiqueta y su campo, un nombre y su dato |
 | `--esp-2` | 8 | Piezas del mismo grupo: botones de una fila, renglones de una tarjeta |
 | `--esp-3` | 12 | Relleno de avisos, campos y filas (arriba y abajo) |
 | `--esp-4` | 16 | Relleno de tarjetas; entre un campo y el siguiente |
@@ -91,6 +91,48 @@ Estas piezas se definen con `:where(...)`, que no pesa: cualquier clase propia d
 - La letra encima de un color lleno sale de `--papel` (verde), `--sobre-sabana` (dorado) o `--sobre-rojo` (rojo): en oscuro
   esos colores son claros y piden letra oscura.
 
-## Lo que falta decidir
+## Letra
 
-Los tamaños de letra y los íconos siguen como estaban. Cambiarlos cambia el sistema, así que quedan para una decisión aparte.
+Ocho tamaños, los mismos de iOS. Van en rem, para que crezcan con la letra que la persona eligió en el teléfono. La letra es
+la del teléfono (SF Pro en el iPhone), también en los títulos: no se baja nada, que en la finca la señal es poca.
+
+| Variable | Puntos | Para qué |
+| --- | --- | --- |
+| `--t-pantalla` | 34 | El título de una pantalla |
+| `--t-titulo` | 28 | El título de una tarjeta, el arete y las teclas de la manga |
+| `--t-saludo` | 22 | El saludo |
+| `--t-campo` | 20 | Lo que se llena en el campo; el encabezado de una sección |
+| `--t-cuerpo` | 17 | El texto, los botones y las filas |
+| `--t-apoyo` | 15 | Avisos, tablas y etiquetas |
+| `--t-chico` | 13 | Fechas y letra chica |
+| `--t-pestana` | 11 | Los nombres de las pestañas |
+
+Aparte va `--t-kilos` (56), solo para el peso en la manga, que se lee de lejos.
+
+## Íconos
+
+Están dibujados en `app/src/componentes/Iconos.tsx`. Nunca un emoji ni un signo del teclado: cambian de un teléfono a otro.
+
+- **Tres tamaños:** 16 junto a letra chica, 20 en filas y botones con palabra, 24 cuando va solo. La línea mide lo mismo en
+  los tres.
+- **Cada ícono quiere decir una sola cosa.** Si hace falta otra idea, se dibuja otro.
+
+| Ícono | Quiere decir |
+| --- | --- |
+| `cerrar` | Cerrar o quitar de la vista. Nunca borrar |
+| `basurero` | Borrar para siempre |
+| `nuevo` | Conversación nueva |
+| `charla` | El agente y sus conversaciones |
+| `libreta` / `balanza` | Lo anotado en el campo / las pesas |
+| `jeringa`, `mover`, `baja`, `nota` | Tratamiento, movimiento, muerte y nota |
+| `cambiar` | Cambiar de finca |
+| `hoja` | Potreros |
+| `foto`, `pdf`, `factura`, `tabla` | La clase de un archivo (la escoge `iconoDeArchivo`) |
+| `carpeta` | Documentos y la carpeta del mes |
+
+El ícono de la app en el teléfono es la vaca, en el mismo verde de la app (`--pasto`).
+
+## La prueba que lo cuida
+
+`app/test/sistema-de-diseno.test.ts` falla si aparece un tamaño de letra, un radio o un espacio en rem escrito a mano en
+`estilos.css`.

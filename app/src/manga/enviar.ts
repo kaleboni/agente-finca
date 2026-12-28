@@ -1,6 +1,6 @@
 import { subirDocumento } from '../documentos/api.js';
 import { salir, tokenVigente } from '../sesion.js';
-import { esPesa, ErrorRechazo, type Cola, type Pendiente, type PesaPendiente, type RegistroPendiente, type TipoRegistro } from './cola.js';
+import { esPesa, ErrorRechazo, type AvisoCampo, type Cola, type Pendiente, type PesaPendiente, type RegistroPendiente, type TipoRegistro } from './cola.js';
 
 export interface PesaMandada { pesajeId: string; zona: string; animales: number; promedioKg: number; promedioGananciaDia: number | null }
 
@@ -105,8 +105,8 @@ export const textoRegistroMandado = (p: RegistroPendiente): string =>
   `${NOMBRE_TIPO[p.tipo]} del ${fechaHora(p.ocurridoEn)} ${conGenero(p.tipo, 'guardado')} en la finca: ${p.resumen[0] ?? ''}`.trim();
 
 /** Manda lo pendiente según su tipo y devuelve el aviso para el chat. */
-export async function mandarPendiente(p: Pendiente, cola: Cola): Promise<string> {
-  if (esPesa(p)) return `⚖️ ${textoMandada(await mandarPesa(p))}`;
+export async function mandarPendiente(p: Pendiente, cola: Cola): Promise<AvisoCampo> {
+  if (esPesa(p)) return { icono: 'balanza', texto: textoMandada(await mandarPesa(p)) };
   await mandarRegistro(p, cola);
-  return `📋 ${textoRegistroMandado(p)}`;
+  return { icono: 'libreta', texto: textoRegistroMandado(p) };
 }

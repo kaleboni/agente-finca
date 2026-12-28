@@ -165,8 +165,12 @@ export function programarReintentos(intentar: () => void, cadaMs = 60_000): () =
   };
 }
 
+/** Lo que se avisa arriba del chat sobre lo del campo: la balanza para las pesas, la libreta para lo demás. */
+export interface AvisoCampo { icono: 'balanza' | 'libreta'; texto: string }
+
 /** Suma avisos sin repetir uno que ya está (el chat y la manga pueden mandar la misma pesa a la vez). */
-export const sumarAvisos = (antes: string[], nuevos: string[]): string[] => [...new Set([...antes, ...nuevos])];
+export const sumarAvisos = (antes: AvisoCampo[], nuevos: AvisoCampo[]): AvisoCampo[] =>
+  [...antes, ...nuevos].filter((a, i, todos) => todos.findIndex((b) => b.texto === a.texto) === i);
 
 // --- La lista de la zona, para pesar sin señal ---
 

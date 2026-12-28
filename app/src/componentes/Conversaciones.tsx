@@ -20,13 +20,13 @@ export function Conversaciones({ usuarioId, empresaId, actual, onElegir, onNueva
         {lista.map((c) => (
           <li key={c.id} className="fila-conversacion">
             <button type="button" className="fila-doc" onClick={() => onElegir(c)} aria-current={c.id === actual ? 'true' : undefined}>
-              <span className="icono-doc verde" aria-hidden="true"><Icono nombre="charla" tam={18} /></span>
+              <span className="icono-doc verde" aria-hidden="true"><Icono nombre="charla" tam={20} /></span>
               <span className="nombre-doc">{c.titulo}</span>
               <span className="suave meta-doc">{fechaCorta(c.actualizada)}{c.id === actual ? ' · abierta' : ''}</span>
             </button>
             {c.id !== actual && (
               <button type="button" className="quitar" aria-label={`Quitar ${c.titulo}`}
-                onClick={() => { quitarConversacion(usuarioId, empresaId, c.id); setLista(listaConversaciones(usuarioId, empresaId)); }}>✕</button>
+                onClick={() => { quitarConversacion(usuarioId, empresaId, c.id); setLista(listaConversaciones(usuarioId, empresaId)); }}><Icono nombre="cerrar" tam={16} /></button>
             )}
           </li>
         ))}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { bajarArchivo, borrarDocumento, detalleDocumento, enviarDocumento, miembros, type DetalleDocumento, type DocumentoResumen, type ResumenHacienda } from '../documentos/api.js';
 import { tokenVigente } from '../sesion.js';
 import { PUESTO } from './ElegirFinca.js';
+import { Icono } from './Iconos.js';
 
 const colones = new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const dinero = (monto: number, moneda: string | null) => (!moneda || moneda === 'CRC' ? colones.format(monto)
@@ -129,7 +130,7 @@ export function VisorDocumento({ empresaId, documento, onVolver, onBorrado, onUs
   return (
     <section className="catalogo visor" aria-label={documento.nombre}>
       <header className="catalogo-cabeza">
-        <button type="button" className="enlace" onClick={onVolver}>← Documentos</button>
+        <button type="button" className="enlace con-icono" onClick={onVolver}><Icono nombre="atras" />Documentos</button>
       </header>
       <h2 className="nombre-visor">{documento.nombre}</h2>
       <div className="vista">

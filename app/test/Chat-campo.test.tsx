@@ -56,9 +56,9 @@ describe('anotar en el campo desde el chat', () => {
   });
 
   it('lo pendiente: solo pesas como antes; con registros del campo, todo junto', () => {
-    expect(textoPendientes({ pesas: 2, otros: 0 })).toBe('⚖️ 2 pesas pendientes de mandar: se manda sola cuando haya señal.');
-    expect(textoPendientes({ pesas: 1, otros: 2 })).toBe('📋 3 registros del campo pendientes de mandar: se mandan solos cuando haya señal.');
-    expect(textoPendientes({ pesas: 0, otros: 1 })).toBe('📋 1 registro del campo pendiente de mandar: se mandan solos cuando haya señal.');
+    expect(textoPendientes({ pesas: 2, otros: 0 })).toBe('2 pesas pendientes de mandar: se manda sola cuando haya señal.');
+    expect(textoPendientes({ pesas: 1, otros: 2 })).toBe('3 registros del campo pendientes de mandar: se mandan solos cuando haya señal.');
+    expect(textoPendientes({ pesas: 0, otros: 1 })).toBe('1 registro del campo pendiente de mandar: se mandan solos cuando haya señal.');
   });
 
   it('salir borra la lista del campo guardada en el teléfono', () => {

@@ -206,7 +206,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
                   <ul className="lista-docs">
                     {zonas.map((z) => (
                       <li key={z.id}><button type="button" className="fila-doc" onClick={() => void elegir(z.id)}>
-                        <span className="icono-doc naranja" aria-hidden="true"><Icono nombre="vaca" tam={18} /></span><span className="nombre-doc">{z.nombre}</span><span className="meta-doc suave">{z.cabezas} animales</span>
+                        <span className="icono-doc naranja" aria-hidden="true"><Icono nombre="vaca" /></span><span className="nombre-doc">{z.nombre}</span><span className="meta-doc suave">{z.cabezas} animales</span>
                       </button></li>
                     ))}
                   </ul>
@@ -243,12 +243,12 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
                   ? `${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg desde la pesa de hoy`
                   : `${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg en ${diasDesde} días`}</p>
               )}
-            {aviso && <p className="aviso-retiro" role="note"><Icono nombre="alerta" tam={18} /><span>{aviso}</span></p>}
+            {aviso && <p className="aviso-retiro" role="note"><Icono nombre="alerta" /><span>{aviso}</span></p>}
             <div className="teclado">
               {TECLAS.map((t) => (
                 <button key={t} type="button" onClick={() => setKilos((k) => (t === ',' && k.includes(',') ? k : (k + t).slice(0, 7)))}>{t}</button>
               ))}
-              <button type="button" aria-label="Borrar" onClick={() => setKilos((k) => k.slice(0, -1))}>⌫</button>
+              <button type="button" aria-label="Borrar" onClick={() => setKilos((k) => k.slice(0, -1))}><Icono nombre="retroceso" tam={24} /></button>
             </div>
             <button type="button" className="boton" disabled={!puedeAnotar} onClick={anotar}>{aviso ? 'Anotar igual' : 'Anotar'}</button>
             <div className="acciones-visor">

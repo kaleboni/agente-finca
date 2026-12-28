@@ -4,12 +4,13 @@ import { bajarDatosCampo, type DatosCampo } from '../campo/datos.js';
 import { reducirImagen } from '../documentos/reducir.js';
 import { guardarCorregido, type Cola, type FotoPendiente, type RegistroPendiente, type TipoRegistro } from '../manga/cola.js';
 import { conGenero, fechaHora, NOMBRE_TIPO } from '../manga/enviar.js';
+import { Icono, type NombreIcono } from './Iconos.js';
 
-const TIPOS: { tipo: TipoRegistro; icono: string; ayuda: string }[] = [
-  { tipo: 'tratamiento', icono: '💉', ayuda: 'Vitaminas, desparasitante, vacuna, baño…' },
-  { tipo: 'movimiento', icono: '🔀', ayuda: 'Pasar animales a otra zona' },
-  { tipo: 'muerte', icono: '✝️', ayuda: 'Un animal que murió' },
-  { tipo: 'nota', icono: '📝', ayuda: 'Algo que hay que recordar' },
+const TIPOS: { tipo: TipoRegistro; icono: NombreIcono; ayuda: string }[] = [
+  { tipo: 'tratamiento', icono: 'jeringa', ayuda: 'Vitaminas, desparasitante, vacuna, baño…' },
+  { tipo: 'movimiento', icono: 'mover', ayuda: 'Pasar animales a otra zona' },
+  { tipo: 'muerte', icono: 'baja', ayuda: 'Un animal que murió' },
+  { tipo: 'nota', icono: 'nota', ayuda: 'Algo que hay que recordar' },
 ];
 
 const nuevaClave = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -143,7 +144,7 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
             <ul className="lista-docs">
               {TIPOS.map((t) => (
                 <li key={t.tipo}><button type="button" className="fila-doc" onClick={() => empezar(t.tipo)}>
-                  <span className="icono-doc" aria-hidden="true">{t.icono}</span><span className="nombre-doc">{NOMBRE_TIPO[t.tipo]}</span><span className="meta-doc suave">{t.ayuda}</span>
+                  <span className="icono-doc pasto" aria-hidden="true"><Icono nombre={t.icono} /></span><span className="nombre-doc">{NOMBRE_TIPO[t.tipo]}</span><span className="meta-doc suave">{t.ayuda}</span>
                 </button></li>
               ))}
             </ul>

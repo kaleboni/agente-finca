@@ -137,7 +137,9 @@ describe('reintentos', () => {
 
 describe('avisos de la manga', () => {
   it('no repite el mismo aviso', () => {
-    expect(sumarAvisos(['Pesa de Bajo 1 mandada'], ['Pesa de Bajo 1 mandada', 'Otra'])).toEqual(['Pesa de Bajo 1 mandada', 'Otra']);
+    const pesa = { icono: 'balanza' as const, texto: 'Pesa de Bajo 1 mandada' };
+    const otra = { icono: 'libreta' as const, texto: 'Otra' };
+    expect(sumarAvisos([pesa], [{ ...pesa }, otra])).toEqual([pesa, otra]);
   });
 });
 
