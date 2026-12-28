@@ -56,26 +56,29 @@ async function existe(tx: Tx, empresaId: string, t: string, id: string, cols: re
 
 /** Si es un animal, lo que dice la tarjeta tiene que ser de ese animal: la persona confirma por el arete, no por el código. */
 async function exigirMismoRegistro(tx: Tx, empresaId: string, t: string, id: string, descripcion: string | undefined, borra: boolean): Promise<void> {
-  if (t === 'gastos' && descripcion) {
-    const { monto } = await existe(tx, empresaId, t, id, ['monto']) as { monto: number };
-    const cifras = (descripcion.match(/\d[\d.\s]*(?:,\d+)?/g) ?? []).map((c) => Number(c.replace(/[.\s]/g, '').replace(',', '.')));
-    if (!cifras.some((c) => Math.abs(c - Number(monto)) < 1)) {
-      throw new ErrorFinca(`No se cambió nada: ese código es de un gasto de ₡${Number(monto).toLocaleString('es-CR')}, no de «${descripcion}». Ponga el monto en la descripción y búsquelo otra vez.`);
+  if (!descripcion?.trim()) {
+    if (borra) throw new ErrorFinca('No se borró nada: diga en la descripción qué registro es (arete, qué, monto y fecha), para que la persona lo confirme.');
+    return;
+  }
+  if (t === 'gastos') {
+    const monto = Number((await existe(tx, empresaId, t, id, ['monto']) as { monto: number }).monto);
+    const cifras = (descripcion.match(/₡\s?\d[\d.\s]*(?:,\d+)?/g) ?? []).map((x) => Number(x.replace(/[₡.\s]/g, '').replace(',', '.')));
+    const es = (x: number) => Math.abs(x - monto) < 1;
+    // Al borrar, ningún otro monto en la tarjeta; al corregir puede venir también el nuevo.
+    if (!cifras.length || !(borra ? cifras.every(es) : cifras.some(es))) {
+      throw new ErrorFinca(`No se cambió nada: ese código es de un gasto de ₡${monto.toLocaleString('es-CR')}, no de «${descripcion}». Ponga solo ese monto, con ₡, en la descripción, o búsquelo otra vez.`);
     }
     return;
   }
   if (t !== 'animales') return;
-  if (!descripcion) {
-    if (borra) throw new ErrorFinca('No se borró nada: diga en la descripción cuál animal es (arete, tipo y peso), para que la persona lo confirme.');
-    return;
-  }
   const { arete } = await existe(tx, empresaId, t, id, ['arete']) as { arete: string | null };
-  // El arete completo, no un pedazo: «1021» no es el 102.
-  const dichos = new Set(descripcion.split(/[\s,;:()]+/).map((p) => normalizarArete(p.replace(/\.$/, ''))));
-  const bien = arete ? dichos.has(normalizarArete(arete)) || (/\s/.test(arete) && ` ${descripcion.toUpperCase().replace(/[,;:()]/g, ' ')} `.includes(` ${arete.toUpperCase()} `))
-    : /sin arete/i.test(descripcion);
+  // La descripción empieza por el arete completo: «1021» no es el 102, y «103, no el 102» tampoco.
+  const dicho = descripcion.trim().replace(/^(?:arete|animal)\s/i, '').trim();
+  const bien = arete ? normalizarArete(dicho.split(/[\s,;:()]/)[0].replace(/\.$/, '')) === normalizarArete(arete)
+      || (/\s/.test(arete) && /^(?:[\s,;:()]|$)/.test(dicho.slice(arete.length)) && dicho.toUpperCase().startsWith(arete.toUpperCase()))
+    : /^sin arete/i.test(dicho);
   if (!bien) {
-    throw new ErrorFinca(`No se cambió nada: ese código es del animal ${arete || '(sin arete: dígalo así en la descripción)'}, no de «${descripcion}». Búsquelo otra vez por su arete.`);
+    throw new ErrorFinca(`No se cambió nada: ese código es del animal ${arete || 'sin arete'}, no de «${descripcion}». Empiece la descripción por «${arete || 'sin arete'}», o búsquelo otra vez.`);
   }
 }
 
@@ -155,7 +158,7 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
     inputSchema: {
       tabla: z.string().min(1),
       id: z.string().min(1),
-      descripcion: z.string().max(200).optional().describe('Póngala siempre: qué registro es, en palabras de la finca (arete, qué, cuánto, fecha), por ejemplo «102, novillo hosco de 260 kg» o «gasto de diésel ₡25.000 del 25/12». Es lo que la persona lee en la tarjeta'),
+      descripcion: z.string().max(200).optional().describe('Póngala siempre: qué registro es, en palabras de la finca. Si es de un animal, empiece por el arete («sin arete» si no tiene); si es un gasto, ponga el monto con ₡, por ejemplo «102, novillo hosco de 260 kg» o «gasto de diésel ₡25.000 del 25/12». Es lo que la persona lee en la tarjeta'),
       cambios: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
     },
     annotations: REGISTRO,
@@ -215,7 +218,7 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
       + 'venta y defunción. Eliminar una venta o una defunción devuelve el animal a la finca. Las salidas de una mezcla se anulan con anular_mezcla.',
     inputSchema: {
       tabla: z.string().min(1), id: z.string().min(1),
-      descripcion: z.string().max(200).optional().describe('Póngala siempre: qué registro es, en palabras de la finca (arete, qué, cuánto, fecha), por ejemplo «102, novillo hosco de 260 kg» o «gasto de diésel ₡25.000 del 25/12». Es lo que la persona lee en la tarjeta'),
+      descripcion: z.string().max(200).optional().describe('Póngala siempre: qué registro es, en palabras de la finca. Si es de un animal, empiece por el arete («sin arete» si no tiene); si es un gasto, ponga el monto con ₡, por ejemplo «102, novillo hosco de 260 kg» o «gasto de diésel ₡25.000 del 25/12». Es lo que la persona lee en la tarjeta'),
     },
     annotations: BORRADO,
   }, async (args: { tabla: string; id: string; descripcion?: string }, tx) => {

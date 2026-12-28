@@ -192,7 +192,7 @@ describe('insumos y estabulado', () => {
     const lote = await llamar('dueno', 'crear_lote_venta', {
       fecha: '2026-12-03', subasta: 'Cañas', comisionPct: 3.5, animales: ['E1', 'E2', 'E3', 'E4'].map((arete) => ({ arete, pesoKg: 350, precioKg: 1600 })) });
     expect(await existencia('Paca')).toBe(296);
-    await llamar('dueno', 'eliminar_registro', { tabla: 'ventas_lotes', id: lote.datos.loteId });
+    await llamar('dueno', 'eliminar_registro', { tabla: 'ventas_lotes', id: lote.datos.loteId, descripcion: 'registro de prueba' });
     expect(await existencia('Paca')).toBe(290);
     expect(await costosAlimento('E1')).toBe(5 * 4925);
   });

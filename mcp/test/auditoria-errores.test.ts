@@ -125,6 +125,8 @@ describe('corregir y borrar', () => {
     const id = (await db.transaccion((tx) => tx.query<{ id: string }>('select id from gastos where monto = 25000'))).rows[0].id;
     expect(g.error).toBe(false);
     expect((await llamar('eliminar_registro', { tabla: 'gastos', id, descripcion: 'clavos ₡5.000 del 20/12/2026' })).error).toBe(true);
+    expect((await llamar('eliminar_registro', { tabla: 'gastos', id })).error).toBe(true);
+    expect((await llamar('eliminar_registro', { tabla: 'gastos', id, descripcion: 'clavos ₡5.000, no los ₡25.000' })).error).toBe(true);
     expect((await llamar('eliminar_registro', { tabla: 'gastos', id, descripcion: 'diésel ₡25.000 del 20/12/2026' })).error).toBe(false);
   });
 
@@ -133,7 +135,7 @@ describe('corregir y borrar', () => {
     const otro = await llamar('eliminar_registro', { tabla: 'animales', id, descripcion: 'H9, novillo gris' });
     expect(otro.error).toBe(true);
     expect(otro.texto).toMatch(/H3/);
-    for (const descripcion of ['H31, novillo gris', undefined]) {
+    for (const descripcion of ['H31, novillo gris', 'H9, novillo (no el H3)', undefined]) {
       expect((await llamar('eliminar_registro', { tabla: 'animales', id, ...(descripcion ? { descripcion } : {}) })).error).toBe(true);
     }
     const bien = await llamar('eliminar_registro', { tabla: 'animales', id, descripcion: 'H3, novillo gris' });

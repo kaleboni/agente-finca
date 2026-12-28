@@ -177,7 +177,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
     description: 'Registra que entró un insumo a bodega (compra). Si el insumo no existe se crea y hace falta la unidad. '
       + 'Si no se sabe el costo, se deja sin costo y el costo del estabulado quedará marcado como incompleto.',
     inputSchema: {
-      insumo: z.string().min(1),
+      insumo: z.string().min(1).max(120),
       unidad: z.enum(UNIDADES).optional().describe('La unidad en que se lleva el insumo. Póngala siempre: la tarjeta la usa para decir «costo por kilo», «por paca»… Si se sabe cuánto pesa el saco, siempre kg (nunca saco): la receta va en kilos'),
       fecha: zFecha,
       cantidad: z.number().positive().describe('En la unidad del insumo: si se lleva en kg, los kilos totales (3 sacos de 46 kg = 138)'),
@@ -192,7 +192,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
     const existente = await buscarInsumo(tx, empresaId, args.insumo);
     // «Sal mineral (saco de 46 kg)» llevada por saco no cuadraría nunca con la receta, que va en kilos.
     if (!existente && /\d\s*(kg|kilos?)\b/i.test(args.insumo)) {
-      throw new ErrorFinca(`No se guardó nada: el peso del saco no va en el nombre. Lleve «${args.insumo.replace(/\s*[(,-]?\s*(sacos?|bultos?)?\s*(de)?\s*\d+([.,]\d+)?\s*(kg|kilos?)\b\)?.*$/i, '').trim()}» en kg: cantidad = kilos totales, costo por kilo, y en «sacos» cuántos fueron.`);
+      throw new ErrorFinca(`No se guardó nada: el peso del saco no va en el nombre. Lleve «${args.insumo.split(/\d/)[0].replace(/[(,-]/g, ' ').replace(/\b(?:sacos?|bultos?|de)\b/gi, ' ').replace(/\s+/g, ' ').trim()}» en kg: cantidad = kilos totales, costo por kilo, y en «sacos» cuántos fueron.`);
     }
     if (existente && args.unidad && args.unidad !== existente.unidad) {
       throw new ErrorFinca(`${existente.nombre} se lleva por ${existente.unidad}, no por ${args.unidad}: pase la cantidad y el costo a ${existente.unidad}. No se guardó nada.`);
@@ -217,7 +217,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
     description: 'Anota el costo de una entrada de insumo que se registró sin costo (por ejemplo, llegó la factura después). '
       + 'Completa el costo del estabulado de los días ya aplicados.',
     inputSchema: {
-      insumo: z.string().min(1),
+      insumo: z.string().min(1).max(120),
       fecha: zFecha.describe('Fecha de la entrada que no tenía costo'),
       costoUnitario: z.number().positive().describe('₡ por unidad'),
       proveedor: z.string().optional(),
@@ -246,7 +246,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
 
   agregar(server, ctx, 'registrar_salida_insumo', {
     description: 'Registra que se sacó un insumo de bodega fuera de la receta del mixer (por ejemplo, pacas a un potrero).',
-    inputSchema: { insumo: z.string().min(1), fecha: zFecha, cantidad: z.number().positive(), zona: z.string().optional() },
+    inputSchema: { insumo: z.string().min(1).max(120), fecha: zFecha, cantidad: z.number().positive(), zona: z.string().optional() },
     annotations: REGISTRO,
   }, async (args: { insumo: string; fecha: string; cantidad: number; zona?: string }, tx) => {
     const insumo = await exigirInsumo(tx, empresaId, args.insumo);
@@ -264,7 +264,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
 
   agregar(server, ctx, 'registrar_conteo_insumo', {
     description: 'Registra un conteo físico de un insumo: ajusta la existencia a lo contado.',
-    inputSchema: { insumo: z.string().min(1), fecha: zFecha, cantidadContada: z.number().min(0) },
+    inputSchema: { insumo: z.string().min(1).max(120), fecha: zFecha, cantidadContada: z.number().min(0) },
     annotations: REGISTRO,
   }, async (args: { insumo: string; fecha: string; cantidadContada: number }, tx) => {
     const insumo = await exigirInsumo(tx, empresaId, args.insumo);
@@ -339,7 +339,7 @@ export function registrarHerramientasInsumos(server: McpServer, ctx: Contexto): 
       + 'Reemplaza la receta que empiece ese mismo día.',
     inputSchema: {
       vigenteDesde: zFecha,
-      lineas: z.array(z.object({ insumo: z.string().min(1), cantidadDiaria: z.number().positive() })).min(1),
+      lineas: z.array(z.object({ insumo: z.string().min(1).max(120), cantidadDiaria: z.number().positive() })).min(1),
       nota: z.string().optional(),
     },
     annotations: REGISTRO,
