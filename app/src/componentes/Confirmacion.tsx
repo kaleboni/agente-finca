@@ -33,7 +33,7 @@ const ETIQUETAS: Record<string, string> = {
   retiroDias: 'retiro carne (días)', motivoRetiro: 'vender en retiro: motivo', documentoId: 'factura o foto',
   avisoDias: 'avisar con (días de anticipación)',
   tabla: 'qué', id: 'código', ids: 'códigos',
-  respuestaId: 'respuesta de Hacienda', linea: 'línea', descripcion: 'descripción', categoria: 'categoría', asignacion: 'asignación',
+  respuestaId: 'respuesta de Hacienda', fechaIngreso: 'fecha de ingreso', vigenteDesde: 'desde', linea: 'línea', descripcion: 'descripción', categoria: 'categoría', asignacion: 'asignación',
 };
 
 /** `pesoKg` → "peso (kg)"; `numeroFactura` → "numero factura". */
@@ -69,6 +69,13 @@ function filasEntradaInsumo(datos: Record<string, unknown>): [string, string][] 
   return Object.entries(datos)
     .filter(([k]) => k !== 'sacos' && k !== 'costoUnitario')
     .flatMap(([k, v]): [string, string][] => (k === 'cantidad' ? juntas : [[etiqueta(k), valor(v, k)]]));
+}
+
+/** Al borrar o corregir, primero qué registro es en palabras; el código largo no le dice nada a nadie si ya viene la descripción. */
+function ordenarRegistro(filas: [string, unknown][]): [string, unknown][] {
+  const d = filas.find(([k, v]) => k === 'descripcion' && v);
+  if (!d || !filas.some(([k]) => k === 'tabla')) return filas;
+  return [d, ...filas.filter(([k]) => k !== 'descripcion' && k !== 'id')];
 }
 
 /** El valor de un dato tal como lo lee la persona. Con la llave se reconocen los que no se muestran tal cual. */
@@ -150,9 +157,11 @@ function Tabla({ filas }: { filas: Record<string, unknown>[] }) {
 }
 
 export function Confirmacion(p: {
-  titulo: string; datos: unknown; onConfirmar(): void; onCorregir(texto: string): void;
+  titulo: string; datos: unknown;
+  /** Si devuelve una promesa que falla (sin señal), la tarjeta se vuelve a abrir para intentar otra vez. */
+  onConfirmar(): void | Promise<unknown>; onCorregir(texto: string): void | Promise<unknown>;
   /** «No guardar»: rechaza sin pedir texto. */
-  onRechazar?(): void;
+  onRechazar?(): void | Promise<unknown>;
   /** El nombre de la herramienta: decide si la tarjeta es de guardar o de borrar. */
   herramienta?: string;
   deshabilitado?: boolean;
@@ -160,9 +169,15 @@ export function Confirmacion(p: {
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [texto, setTexto] = useState('');
   const [enviado, setEnviado] = useState<'' | 'confirmado' | 'corregido' | 'rechazado'>('');
+  const [noLlego, setNoLlego] = useState(false);
   const bloqueado = Boolean(p.deshabilitado || enviado);
+  const mandar = (que: 'confirmado' | 'corregido' | 'rechazado', accion: () => void | Promise<unknown>) => {
+    setNoLlego(false);
+    setEnviado(que);
+    Promise.resolve(accion()).catch(() => { setEnviado(''); setNoLlego(true); });
+  };
   const datos = p.datos && typeof p.datos === 'object' && !Array.isArray(p.datos) ? (p.datos as Record<string, unknown>) : { dato: p.datos };
-  const simples = Object.entries(datos).filter(([, v]) => !esFilaDeTabla(v));
+  const simples = ordenarRegistro(Object.entries(datos).filter(([, v]) => !esFilaDeTabla(v)));
   const tablas = Object.entries(datos).filter(([, v]) => esFilaDeTabla(v)) as [string, Record<string, unknown>[]][];
   const filas = nombreLegible(p.herramienta ?? p.titulo) === 'registrar entrada insumo' && 'cantidad' in datos
     ? filasEntradaInsumo(datos)
@@ -209,14 +224,14 @@ export function Confirmacion(p: {
       {borra && datos.tabla === 'animales' && (
         <p className="aviso-retiro peligro" role="note"><Icono nombre="alerta" tam={18} /><span>Borrar un animal borra también sus pesas, movimientos, compra, costos y venta.</span></p>
       )}
+      {noLlego && <p role="alert" className="aviso-chat error">No llegó al agente: revise la señal y toque el botón otra vez.</p>}
       {corrigiendo && !enviado && (
         <form
           className="corregir"
           onSubmit={(e) => {
             e.preventDefault();
             if (!texto.trim()) return;
-            setEnviado('corregido');
-            p.onCorregir(texto.trim());
+            mandar('corregido', () => p.onCorregir(texto.trim()));
           }}
         >
           <label htmlFor="correccion">¿Qué hay que corregir?</label>
@@ -229,11 +244,11 @@ export function Confirmacion(p: {
       )}
       {!corrigiendo && !enviado && (
         <div className="acciones-confirmar">
-          <button type="button" className={borra ? 'boton peligro-lleno' : 'boton'} disabled={bloqueado} onClick={() => { setEnviado('confirmado'); p.onConfirmar(); }}>{verbo}</button>
+          <button type="button" className={borra ? 'boton peligro-lleno' : 'boton'} disabled={bloqueado} onClick={() => mandar('confirmado', p.onConfirmar)}>{verbo}</button>
           <div className="acciones">
             <button type="button" className="boton secundario" disabled={bloqueado} onClick={() => setCorrigiendo(true)}>Corregir</button>
             {p.onRechazar && (
-              <button type="button" className="boton secundario peligro" disabled={bloqueado} onClick={() => { setEnviado('rechazado'); p.onRechazar?.(); }}>{borra ? 'No borrar' : 'No guardar'}</button>
+              <button type="button" className="boton secundario peligro" disabled={bloqueado} onClick={() => mandar('rechazado', () => p.onRechazar?.())}>{borra ? 'No borrar' : 'No guardar'}</button>
             )}
           </div>
         </div>

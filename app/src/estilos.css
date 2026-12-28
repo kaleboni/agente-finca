@@ -331,6 +331,11 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 }
 .aviso-caida .icono { color: var(--pasto); }
 .aviso-caida p { margin: 0; flex: 1; line-height: 1.35; }
+/* Arriba del cuadro de escribir mientras haya tarjetas sin tocar: que nadie dé por guardado lo que no lo está. */
+.aviso-pendiente {
+  display: flex; align-items: center; gap: 0.5rem; margin: 0; padding: 0.55rem 0.9rem;
+  background: var(--brote); color: var(--tinta); border-top: 1px solid var(--linea); font-size: 0.94rem; line-height: 1.35;
+}
 .aviso-chat { margin: 0; padding: 0.6rem 0.85rem; background: var(--rojo-suave); border-radius: 14px; font-size: 0.94rem; }
 .texto-usuario { white-space: pre-wrap; margin: 0; }
 

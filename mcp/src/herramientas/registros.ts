@@ -54,6 +54,16 @@ async function existe(tx: Tx, empresaId: string, t: string, id: string, cols: re
   return f;
 }
 
+/** Si es un animal, lo que dice la tarjeta tiene que ser de ese animal: la persona confirma por el arete, no por el código. */
+async function exigirMismoAnimal(tx: Tx, empresaId: string, t: string, id: string, descripcion?: string): Promise<void> {
+  if (t !== 'animales' || !descripcion) return;
+  const { arete } = await existe(tx, empresaId, t, id, ['arete']) as { arete: string | null };
+  const limpio = (s: string) => s.toUpperCase().replace(/[\s.\-–]/g, '');
+  if (arete && !limpio(descripcion).includes(limpio(arete))) {
+    throw new ErrorFinca(`No se cambió nada: ese código es del animal ${arete}, no de «${descripcion}». Búsquelo otra vez por su arete.`);
+  }
+}
+
 /** Tras cambiar el peso de ingreso: monto = kilos × ₡/kg redondeado; total = monto + flete (como al comprar). */
 async function recalcularCompra(tx: Tx, empresaId: string, animalId: string): Promise<void> {
   await tx.query(
@@ -130,16 +140,18 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
     inputSchema: {
       tabla: z.string().min(1),
       id: z.string().min(1),
+      descripcion: z.string().max(200).optional().describe('Póngala siempre: qué registro es, en palabras de la finca (arete, qué, cuánto, fecha), por ejemplo «102, novillo hosco de 260 kg» o «gasto de diésel ₡25.000 del 25/12». Es lo que la persona lee en la tarjeta'),
       cambios: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
     },
     annotations: REGISTRO,
-  }, async (args: { tabla: string; id: string; cambios: Record<string, string | number | boolean | null> }, tx) => {
+  }, async (args: { tabla: string; id: string; descripcion?: string; cambios: Record<string, string | number | boolean | null> }, tx) => {
     const cols = columnasDe(args.tabla);
     const claves = Object.keys(args.cambios);
     if (!claves.length) throw new ErrorFinca('Diga qué columnas cambiar.');
     const malas = claves.filter((c) => !cols.includes(c));
     if (malas.length) throw new ErrorFinca(`No se puede cambiar ${malas.join(', ')} en ${args.tabla}. Columnas que sí: ${cols.join(', ')}.`);
     const antes = await existe(tx, empresaId, args.tabla, args.id, claves);
+    await exigirMismoAnimal(tx, empresaId, args.tabla, args.id, args.descripcion);
     const recalcula = AL_EDITAR_RECALCULA[args.tabla]?.some((c) => claves.includes(c)) ?? false;
     const fechaAntes = recalcula ? await fechaDelRegistro(tx, empresaId, args.tabla, args.id) : null;
     if (args.tabla === 'defunciones' && claves.includes('fecha')) {
@@ -186,11 +198,15 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
   agregar(server, ctx, 'eliminar_registro', {
     description: 'Elimina un registro por su id (de las mismas tablas que editar_registro). Eliminar un animal borra sus movimientos, pesas, compra, costos, '
       + 'venta y defunción. Eliminar una venta o una defunción devuelve el animal a la finca. Las salidas de una mezcla se anulan con anular_mezcla.',
-    inputSchema: { tabla: z.string().min(1), id: z.string().min(1) },
+    inputSchema: {
+      tabla: z.string().min(1), id: z.string().min(1),
+      descripcion: z.string().max(200).optional().describe('Póngala siempre: qué registro es, en palabras de la finca (arete, qué, cuánto, fecha), por ejemplo «102, novillo hosco de 260 kg» o «gasto de diésel ₡25.000 del 25/12». Es lo que la persona lee en la tarjeta'),
+    },
     annotations: BORRADO,
-  }, async (args: { tabla: string; id: string }, tx) => {
+  }, async (args: { tabla: string; id: string; descripcion?: string }, tx) => {
     columnasDe(args.tabla);
     await existe(tx, empresaId, args.tabla, args.id);
+    await exigirMismoAnimal(tx, empresaId, args.tabla, args.id, args.descripcion);
     const recalcula = AL_BORRAR_RECALCULA.has(args.tabla);
     const desde = recalcula ? await fechaDelRegistro(tx, empresaId, args.tabla, args.id) : null;
     if (args.tabla === 'insumo_movimientos') {

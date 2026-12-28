@@ -18,7 +18,7 @@ import { retirosDeEmpresa } from '../dominio/retiro.js';
 import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
-import { agregar, buscarAnimalPorArete, buscarZona, LECTURA, normalizar, normalizarArete, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
+import { agregar, buscarAnimalPorArete, buscarZona, exigirPesos, LECTURA, normalizar, normalizarArete, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
 import { colones, fecha, kg, numero, tabla } from './formato.js';
 
 const ESTADOS = ['en_finca', 'vendido', 'muerto'] as const;
@@ -94,6 +94,7 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     animales: { arete: string; tiquete?: string; tipo: string; sexo?: string; raza?: string; color?: string; pesoKg: number; precioKg: number; flete?: number; cd?: boolean; iv?: boolean; obs?: string }[];
   }, tx) => {
     for (const a of args.animales) a.arete = a.arete.trim() ? normalizarArete(a.arete) : '';
+    exigirPesos(args.animales);
     const zona = await buscarZona(tx, empresaId, args.zona);
     const aretes = args.animales.map((a) => a.arete.trim()).filter(Boolean);
     const vistos = new Set<string>();
@@ -185,6 +186,7 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     annotations: REGISTRO,
   }, async (args: { zona: string; fechaIngreso: string; subasta?: string; animales: { arete: string; tipo: string; sexo?: string; raza?: string; color?: string; pesoKg: number; fechaIngreso?: string; obs?: string }[] }, tx) => {
     for (const a of args.animales) a.arete = a.arete.trim() ? normalizarArete(a.arete) : '';
+    exigirPesos(args.animales);
     const zona = await buscarZona(tx, empresaId, args.zona);
     const aretes = args.animales.map((a) => a.arete).filter(Boolean);
     const repetidoEnLista = aretes.find((a, i) => aretes.indexOf(a) !== i);
@@ -270,6 +272,7 @@ function registrarRegistrosGanado(server: McpServer, ctx: Contexto): void {
     },
     annotations: REGISTRO,
   }, async (args: { fecha: string; zona?: string; nota?: string; pesos: { arete: string; pesoKg: number }[] }, tx) => {
+    exigirPesos(args.pesos);
     const zona = args.zona ? await buscarZona(tx, empresaId, args.zona) : null;
     const { pesajeId, pesos, promedioKg } = await registrarPesa(tx, empresaId, { fecha: args.fecha, zonaId: zona?.id, nota: args.nota, pesos: args.pesos });
     return {

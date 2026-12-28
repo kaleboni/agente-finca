@@ -18,6 +18,8 @@ export interface Salida {
   datos: Record<string, unknown>;
 }
 
+const VALOR_MALO = new Set(['22P02', '22007', '22008', '22003', '22001', '23514', '23502', '42804']);
+
 /** Mensaje para el usuario según el error; null si es un error inesperado. */
 export function mensajeError(e: unknown): string | null {
   if (e instanceof ErrorFinca) return e.message;
@@ -26,8 +28,42 @@ export function mensajeError(e: unknown): string | null {
   if (codigo === '23505') return 'Ese registro ya existe; no se guardó nada.';
   if (codigo === '23503') return 'No se puede borrar: otros registros dependen de este (por ejemplo, movimientos de esa zona).';
   // Reglas de la finca que frena la base (raise exception en las migraciones): ya vienen en palabras de la finca.
+  // Un valor que la columna no acepta (texto donde va un número, una fecha mal escrita, un dato obligatorio vacío…).
+  if (codigo && VALOR_MALO.has(codigo)) return 'Alguno de los datos no sirve para ese campo (por ejemplo, texto donde va un número o una fecha mal escrita). No se guardó nada: revíselo e intente de nuevo.';
   if (codigo === 'P0001') return `${(e as Error).message} No se guardó nada.`;
   return null;
+}
+
+const LLAVE_FECHA = /^(fecha|desde|hasta|vigente|comprado|ingreso$|salida$)/i;
+/** Cuándo pasó algo: no puede ser después de hoy. (Desde cuándo rige una receta o unas vacaciones sí.) */
+const YA_PASO = new Set(['fecha', 'fechaIngreso', 'fecha_ingreso']);
+
+/** Revisa las fechas de lo que se manda, en cualquier nivel: que existan en el calendario y, si es un registro, que ya hayan llegado. */
+export function revisarFechas(v: unknown, hoy: string, registra: boolean): void {
+  if (Array.isArray(v)) v.forEach((x) => revisarFechas(x, hoy, registra));
+  else if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v)) {
+      if (typeof x !== 'string' || !LLAVE_FECHA.test(k) || !/^\d{4}-\d{2}-\d{2}$/.test(x)) {
+        revisarFechas(x, hoy, registra);
+        continue;
+      }
+      const [a, m, d] = x.split('-').map(Number);
+      const dia = new Date(Date.UTC(a, m - 1, d));
+      const dicha = `${x.slice(8)}/${x.slice(5, 7)}/${x.slice(0, 4)}`;
+      if (dia.getUTCMonth() !== m - 1 || dia.getUTCDate() !== d) throw new ErrorFinca(`La fecha ${dicha} no existe en el calendario. No se guardó nada.`);
+      if (registra && YA_PASO.has(k) && x > hoy) {
+        throw new ErrorFinca(`No se guardó nada: el ${dicha} todavía no ha llegado (hoy es ${hoy.slice(8)}/${hoy.slice(5, 7)}/${hoy.slice(0, 4)}). ¿Cuál es la fecha correcta?`);
+      }
+    }
+  }
+}
+
+/** Un cero de más o de menos («2500» por 250) no se guarda: se pide revisar. */
+export function exigirPesos(pesos: { arete: string; pesoKg: number }[]): void {
+  const raros = pesos.filter((p) => p.pesoKg < 15 || p.pesoKg > 1500);
+  if (raros.length) {
+    throw new ErrorFinca(`No se guardó nada: revise el peso de ${raros.slice(0, 8).map((p) => `${p.arete || 'uno sin arete'} (${String(p.pesoKg).replace('.', ',')} kg)`).join(', ')}. Un animal pesa entre 15 y 1.500 kg.`);
+  }
 }
 
 /**
@@ -48,6 +84,10 @@ export function agregar(
   ctx.recolector?.set(nombre, { esquema: z.object(def.inputSchema), correr: fn });
   const manejar = async (args: unknown) => {
     try {
+      // Sí pueden llevar un día que viene: una nota («el 5 de enero llega el veterinario») y un lote de venta programado.
+      const programable = nombre === 'anotar_nota' || nombre === 'crear_lote_venta'
+        || (nombre === 'editar_registro' && ['notas', 'ventas_lotes'].includes((args as { tabla: string }).tabla));
+      revisarFechas(args, ctx.hoy(), def.annotations.readOnlyHint !== true && !programable);
       const r = await comoUsuario(ctx.db, ctx.identidad, async (tx) => {
         // El «hoy» de la finca (Costa Rica) también para las reglas de la base (por ejemplo, el tiempo de retiro).
         await tx.query(`select set_config('app.hoy', $1, true)`, [ctx.hoy()]);
@@ -56,8 +96,10 @@ export function agregar(
       return { content: [{ type: 'text' as const, text: r.texto }], structuredContent: r.datos };
     } catch (e) {
       const m = mensajeError(e);
+      // Lo inesperado queda en el registro del servidor; a la persona no se le muestra en inglés.
+      if (!m) console.error(`[${nombre}]`, (e as Error).message);
       return {
-        content: [{ type: 'text' as const, text: m ?? `No se pudo completar; no se guardó nada. (${(e as Error).message})` }],
+        content: [{ type: 'text' as const, text: m ?? 'No se pudo completar por una falla del sistema; no se guardó nada. Intente de nuevo en un momento.' }],
         isError: true,
       };
     }
