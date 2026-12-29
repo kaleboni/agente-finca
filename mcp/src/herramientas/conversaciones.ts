@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { comoSistema } from '../db/sesion.js';
-import type { RolMensaje } from '../dominio/conversaciones.js';
+import { CON_PUESTO, PUEDE_VER, type RolMensaje } from '../dominio/conversaciones.js';
 import type { Contexto } from '../servidor.js';
 import { agregar, LECTURA, normalizar, zFecha } from './comun.js';
 import { fecha } from './formato.js';
@@ -36,8 +36,8 @@ export function registrarHerramientasConversaciones(server: McpServer, ctx: Cont
     const filas = await comoSistema(tx, ctx.identidad, async () => (await tx.query<{ sesion: string; titulo: string | null; dia: string; hora: string; rol: RolMensaje; texto: string }>(
       `select m.sesion_id as sesion, s.titulo, to_char(m.creado_en at time zone 'America/Costa_Rica', 'YYYY-MM-DD') as dia,
               to_char(m.creado_en at time zone 'America/Costa_Rica', 'HH24:MI') as hora, m.rol, m.texto
-         from conversacion_mensajes m join sesiones_agente s on s.sesion_id = m.sesion_id
-        where s.usuario_id = $1 and s.empresa_id = $2 and m.sesion_id <> $3
+         from conversacion_mensajes m join sesiones_agente s on s.sesion_id = m.sesion_id ${CON_PUESTO}
+        where s.usuario_id = $1 and s.empresa_id = $2 and m.sesion_id <> $3 and ${PUEDE_VER}
           and ($4::date is null or m.creado_en >= ($4::date)::timestamp at time zone 'America/Costa_Rica')
           and ($5::date is null or m.creado_en < ($5::date + 1)::timestamp at time zone 'America/Costa_Rica')
         order by m.id desc limit 3000`,

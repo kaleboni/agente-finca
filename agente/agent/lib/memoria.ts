@@ -1,4 +1,5 @@
 import { llamarServicio } from './mcp.js';
+import { sinEtiquetas } from './perfil.js';
 
 /**
  * La memoria de las conversaciones. eve borra el texto de una conversación apenas se cierra (el 26-dic-2026 se perdió
@@ -83,7 +84,7 @@ export async function contextoParaSeguir(
     return ['Esta conversación sigue a otra que se cerró. Abajo va lo último que hablaron, para que lo tenga presente. Es historia, no un pedido nuevo: '
       + 'no repita ningún registro. Lo marcado «Guardado en la finca» ya está guardado; lo que solo se conversó o se calculó NO está guardado. '
       + 'Los números pudieron cambiar después: antes de usarlos, consúltelos.\n'
-      + `<conversacion_anterior>\n${texto.replaceAll('</conversacion_anterior>', '')}\n</conversacion_anterior>`];
+      + `<conversacion_anterior>\n${sinEtiquetas(texto)}\n</conversacion_anterior>`];
   } catch (e) {
     if ((e as { estado?: number }).estado !== 404) console.error('[memoria] no se pudo traer la conversación anterior:', (e as Error).message);
     return ['La conversación anterior de esta persona se cerró y aquí no está lo que hablaron. Si menciona algo de antes, búsquelo (buscar_conversaciones, bitácora, registros) y no diga que no existe.'];

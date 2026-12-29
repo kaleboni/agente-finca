@@ -65,6 +65,39 @@ describe('la memoria de las conversaciones', () => {
     expect((await servicio('/sesiones/para-seguir', { sesionId: 'dieta', empresaId: IDS.biv, usuarioId: IDS.admin })).status).toBe(404);
   });
 
+  const puesto = (sql: string) => db.transaccion((tx) => tx.query(`update miembros set ${sql} where empresa_id = $1 and usuario_id = $2`, [IDS.biv, IDS.admin]));
+  const loQueVe = async () => ({
+    lista: (await (await app('admin', '/conversaciones')).json()).conversaciones.length,
+    abrir: (await app('admin', '/conversaciones/precios')).status,
+    seguir: (await servicio('/sesiones/para-seguir', { sesionId: 'precios', empresaId: IDS.biv, usuarioId: IDS.admin })).status,
+    buscar: (await llamar(db, 'admin', 'buscar_conversaciones', { texto: 'kilo' })).datos.mensajes.length,
+  });
+
+  it('a quien le bajan el puesto ya no se le muestra lo que habló cuando veía plata', async () => {
+    await abrir('precios', 'admin');
+    await decir('precios', '1', 'agente', 'El kilo salió a ₡1.400.');
+    expect(await loQueVe()).toEqual({ lista: 1, abrir: 200, seguir: 200, buscar: 1 });
+    await puesto(`rol = 'peon'`);
+    // Lo que escriba después en esa misma conversación tampoco la destapa.
+    await decir('precios', '2', 'persona', '¿A cuánto salió el kilo?');
+    expect((await app('admin', '/conversaciones/precios')).status).toBe(404);
+    expect((await (await app('admin', '/conversaciones')).json()).conversaciones).toEqual([]);
+    expect((await servicio('/sesiones/para-seguir', { sesionId: 'precios', empresaId: IDS.biv, usuarioId: IDS.admin })).status).toBe(404);
+    // Una nueva, ya como peón, sí la ve; y no arrastra la de antes.
+    await abrir('potreros', 'admin');
+    await decir('potreros', '1', 'persona', 'Pasé los novillos');
+    expect((await (await app('admin', '/conversaciones')).json()).conversaciones).toMatchObject([{ id: 'potreros' }]);
+    expect((await app('admin', '/conversaciones/potreros/continua', { de: 'precios' })).status).toBe(404);
+  });
+
+  it('si le quitan la planilla, tampoco ve lo que habló cuando la veía', async () => {
+    await puesto('ve_planilla = true');
+    await abrir('precios', 'admin');
+    await decir('precios', '1', 'agente', 'La planilla y el kilo');
+    await puesto('ve_planilla = false');
+    expect(await loQueVe()).toEqual({ lista: 0, abrir: 404, seguir: 404, buscar: 0 });
+  });
+
   it('ningún usuario lee la tabla directamente', async () => {
     const r = await db.transaccion(async (tx) => {
       await tx.query(`set local role authenticated`);

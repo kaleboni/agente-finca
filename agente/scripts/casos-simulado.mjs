@@ -17,7 +17,7 @@ export const CASOS = {
     c.ok(de('registro').length === 3 && /Tanda del/.test(de('registro')[2]), 'solo las 3 tarjetas confirmadas quedan como guardadas (ni la rechazada ni la consulta)');
     await c.cerrar({ seguir: true });
     const eco = await c.di('ECO qué hablamos?');
-    c.log.push(`  contexto: ${(/<conversacion_anterior>[\s\S]*?<\/conversacion_anterior>/.exec(eco.respuesta)?.[0] ?? "no está").slice(0, 1800)}`, `  lo último: ${(/Lo último, al empezar[\s\S]{0,900}/.exec(eco.respuesta)?.[0] ?? "no está")}`);
+    c.log.push(`  contexto: ${(/<conversacion_anterior>[\s\S]*?<\/conversacion_anterior>/.exec(eco.respuesta)?.[0] ?? "no está").slice(0, 1800)}`, `  lo último: ${(/Lo último de la finca al empezar[\s\S]{0,900}/.exec(eco.respuesta)?.[0] ?? "no está")}`);
     c.ok(/<conversacion_anterior>[\s\S]*Guardado en la finca: Tanda del[\s\S]*<\/conversacion_anterior>/.test(eco.respuesta), 'la nueva recibe lo hablado y lo guardado');
     c.ok(/Dieta del mixer vigente desde/.test(eco.respuesta) && /Última tanda del mixer/.test(eco.respuesta), 'sabe la dieta y la última tanda al empezar');
     const otra = await c.di('ECO y ahora?');

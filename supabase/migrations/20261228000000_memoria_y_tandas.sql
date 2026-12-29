@@ -9,7 +9,10 @@ alter table sesiones_agente
   add column titulo text check (length(titulo) <= 200),
   add column actualizada_en timestamptz not null default now(),
   -- La conversación que esta siguió (porque la otra se cerró).
-  add column continua_de text references sesiones_agente (sesion_id) on delete set null check (continua_de <> sesion_id);
+  add column continua_de text references sesiones_agente (sesion_id) on delete set null check (continua_de <> sesion_id),
+  -- Si al hablar podía ver plata o planilla: a quien después le cambian el puesto ya no se le muestra esa conversación.
+  add column vio_dinero boolean not null default false,
+  add column vio_planilla boolean not null default false;
 update sesiones_agente set actualizada_en = creado_en;
 create index sesiones_agente_de_quien on sesiones_agente (usuario_id, empresa_id, actualizada_en desc);
 

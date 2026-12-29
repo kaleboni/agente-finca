@@ -1,6 +1,7 @@
 import { numero } from '../herramientas/formato.js';
+import { veDinero } from '../auth/permisos.js';
 import { kilosDe } from '../calculos/tandas.js';
-import type { Tx } from '../tipos.js';
+import type { Rol, Tx } from '../tipos.js';
 
 /**
  * La memoria de las conversaciones. eve borra el texto de una conversación apenas se cierra (por inactividad, por un
@@ -16,6 +17,16 @@ export interface Persona { empresaId: string; usuarioId: string }
 /** La hora en ISO con T y Z: con el texto de Postgres («2026-12-29 01:45:30+00») el iPhone dice «Invalid Date». */
 const iso = (columna: string) => `to_char(${columna} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
+// Quién ve plata y quién ve planilla HOY (lo mismo que decide auth/identidad.ts), sobre la fila `yo` de miembros.
+const VE_DINERO = `yo.rol in (${(['dueno', 'administrador', 'contador', 'peon'] as Rol[]).filter(veDinero).map((r) => `'${r}'`).join(', ')})`;
+const VE_PLANILLA = `(yo.rol in ('dueno', 'contador') or (yo.rol = 'administrador' and yo.ve_planilla))`;
+/**
+ * Toda lectura pasa por aquí: `s` es sesiones_agente. Quien ya no está en la finca no ve nada, y a quien le bajaron el
+ * puesto no se le muestra lo que habló cuando sí podía ver plata o planilla.
+ */
+export const CON_PUESTO = 'join miembros yo on yo.empresa_id = s.empresa_id and yo.usuario_id = s.usuario_id';
+export const PUEDE_VER = `(not s.vio_dinero or ${VE_DINERO}) and (not s.vio_planilla or ${VE_PLANILLA})`;
+
 const LARGO_MENSAJE = 20_000;
 const MAXIMO_CADENA = 6;
 
@@ -30,7 +41,11 @@ export async function guardarMensaje(tx: Tx, m: { sesionId: string; clave: strin
     `insert into conversacion_mensajes (sesion_id, clave, rol, texto) values ($1, $2, $3, $4) on conflict (sesion_id, clave) do nothing`,
     [m.sesionId, m.clave.slice(0, 300), m.rol, texto]);
   const titulo = m.rol === 'persona' ? texto.replace(/\s+/g, ' ').slice(0, 80) : null;
-  await tx.query(`update sesiones_agente set actualizada_en = now(), titulo = coalesce(titulo, $2) where sesion_id = $1`, [m.sesionId, titulo]);
+  const veia = (que: string) => `coalesce((select ${que} from miembros yo where yo.empresa_id = s.empresa_id and yo.usuario_id = s.usuario_id), true)`;
+  await tx.query(
+    `update sesiones_agente s set actualizada_en = now(), titulo = coalesce(titulo, $2),
+            vio_dinero = s.vio_dinero or ${veia(VE_DINERO)}, vio_planilla = s.vio_planilla or ${veia(VE_PLANILLA)}
+      where s.sesion_id = $1`, [m.sesionId, titulo]);
   return true;
 }
 
@@ -38,14 +53,14 @@ export async function guardarMensaje(tx: Tx, m: { sesionId: string; clave: strin
 export async function conversacionesDe(tx: Tx, p: Persona, limite = 60): Promise<ConversacionGuardada[]> {
   return (await tx.query<ConversacionGuardada>(
     `select s.sesion_id as id, coalesce(s.titulo, 'Conversación') as titulo, ${iso('s.actualizada_en')} as actualizada, count(m.id)::int as mensajes
-       from sesiones_agente s join conversacion_mensajes m on m.sesion_id = s.sesion_id
-      where s.usuario_id = $1 and s.empresa_id = $2
+       from sesiones_agente s join conversacion_mensajes m on m.sesion_id = s.sesion_id ${CON_PUESTO}
+      where s.usuario_id = $1 and s.empresa_id = $2 and ${PUEDE_VER}
       group by s.sesion_id order by s.actualizada_en desc limit $3`, [p.usuarioId, p.empresaId, limite])).rows;
 }
 
-/** ¿Esa conversación es de esta persona en esta finca? */
+/** ¿Esa conversación es de esta persona en esta finca, y la puede ver con el puesto que tiene hoy? */
 export async function esSuya(tx: Tx, p: Persona, sesionId: string): Promise<boolean> {
-  return (await tx.query(`select 1 from sesiones_agente where sesion_id = $1 and usuario_id = $2 and empresa_id = $3`,
+  return (await tx.query(`select 1 from sesiones_agente s ${CON_PUESTO} where s.sesion_id = $1 and s.usuario_id = $2 and s.empresa_id = $3 and ${PUEDE_VER}`,
     [sesionId, p.usuarioId, p.empresaId])).rows.length > 0;
 }
 
@@ -56,8 +71,8 @@ export async function mensajesDe(tx: Tx, p: Persona, sesionId: string): Promise<
     `with recursive c as (
        select sesion_id, continua_de, 0 as nivel from sesiones_agente where sesion_id = $1
        union all
-       select s.sesion_id, s.continua_de, c.nivel + 1 from sesiones_agente s join c on s.sesion_id = c.continua_de
-        where s.usuario_id = $2 and s.empresa_id = $3 and c.nivel < $4)
+       select s.sesion_id, s.continua_de, c.nivel + 1 from sesiones_agente s join c on s.sesion_id = c.continua_de ${CON_PUESTO}
+        where s.usuario_id = $2 and s.empresa_id = $3 and c.nivel < $4 and ${PUEDE_VER})
      select sesion_id as id, nivel from c`, [sesionId, p.usuarioId, p.empresaId, MAXIMO_CADENA])).rows;
   const filas = (await tx.query<MensajeGuardado & { sesion: string }>(
     `select sesion_id as sesion, rol, texto, ${iso('creado_en')} as en from conversacion_mensajes where sesion_id = any($1) order by id desc limit 500`,
