@@ -59,7 +59,8 @@ export function textoPerfil(p: PerfilFinca): string {
   ];
   if (p.perfil.trim()) lineas.push(`Lo que el dueño contó de la finca: ${p.perfil.trim()}`);
   if (!p.zonas || (!p.perfil.trim() && !p.animalesEnFinca)) {
-    lineas.push('Esta finca todavía no está armada: siga la guía de arranque (habilidad "arranque") antes de cualquier otra cosa.');
+    lineas.push('Esta finca todavía no está armada: siga la guía de arranque (habilidad "arranque"). Primero conteste o registre lo que la persona pide. '
+      + 'Lo que falta para armarla dígalo una sola vez en la conversación, al final y en una línea; no lo repita en las demás respuestas ni lo ponga siempre de siguiente paso.');
   }
   return lineas.join('\n');
 }

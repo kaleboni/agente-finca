@@ -13,7 +13,8 @@ import { ErrorFinca } from '../errores.js';
 import type { Contexto } from '../servidor.js';
 import type { Tx } from '../tipos.js';
 import { agregar, BORRADO, LECTURA, normalizarArete, REGISTRO, salidaAntesDeTiempo, zFecha } from './comun.js';
-import { fecha, tabla } from './formato.js';
+import { fecha, numero, tabla } from './formato.js';
+import { enBodega } from './insumos.js';
 
 /** Tablas y columnas que se pueden corregir. Cualquier otra cosa se rechaza. */
 export const EDITABLES: Record<string, readonly string[]> = {
@@ -236,8 +237,13 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
     await exigirMismoRegistro(tx, empresaId, args.tabla, args.id, args.descripcion, true);
     const recalcula = AL_BORRAR_RECALCULA.has(args.tabla);
     const desde = recalcula ? await fechaDelRegistro(tx, empresaId, args.tabla, args.id) : null;
+    let insumos: string[] = [];
+    if (args.tabla === 'tandas') {
+      insumos = (await tx.query<{ id: string }>(`select distinct insumo_id as id from insumo_movimientos where empresa_id = $1 and tanda_id = $2`, [empresaId, args.id])).rows.map((f) => f.id);
+    }
     if (args.tabla === 'insumo_movimientos') {
-      const m = await existe(tx, empresaId, args.tabla, args.id, ['mezcla_id', 'tanda_id', 'fecha']);
+      const m = await existe(tx, empresaId, args.tabla, args.id, ['mezcla_id', 'tanda_id', 'fecha', 'insumo_id']);
+      insumos = [m.insumo_id as string];
       if (m.tanda_id) throw new ErrorFinca(`Esa salida es de la tanda del ${fecha(m.fecha as string)}. Corrija la cantidad con editar_registro, o borre la tanda entera (tabla tandas, código ${m.tanda_id as string}) y los insumos vuelven a bodega.`);
       if (m.mezcla_id) throw new ErrorFinca(`Esa salida es de la mezcla del ${fecha(m.fecha as string)}; use anular_mezcla para ese día.`);
     }
@@ -260,7 +266,12 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
     const libres = ['gastos', 'insumo_movimientos', 'compras'].includes(args.tabla) ? await soltarDeFactura(tx, empresaId, args.id) : [];
     const nota = libres.length ? ` La factura electrónica ${libres.join(', ')} quedó sin registros: se puede registrar de nuevo.` : '';
     const recalculo = recalcula ? notaRecalculo(await recalcularSiHaceFalta(tx, ctx.identidad, desde), desde) : '';
-    return { texto: `Eliminé el registro de ${args.tabla}.${nota}${recalculo}`, datos: { tabla: args.tabla, id: args.id, facturasLibres: libres } };
+    const quedan = insumos.length ? await enBodega(tx, empresaId, insumos) : [];
+    const bodega = quedan.length ? ` En bodega quedan ${quedan.map((q) => `${numero(q.queda)} ${q.unidad} de ${q.insumo}`).join(', ')}.` : '';
+    return {
+      texto: `Eliminé el registro de ${args.tabla}.${nota}${recalculo}${bodega}`,
+      datos: { tabla: args.tabla, id: args.id, facturasLibres: libres, ...(quedan.length ? { enBodega: quedan } : {}) },
+    };
   });
 
   agregar(server, ctx, 'historial_cambios', {

@@ -15,7 +15,7 @@ const nombreDe = (it) => {
 };
 const datosDe = (it) => {
   const c = llamada(it);
-  return (c.name ?? c.toolName) === 'eve__tool' ? c.input?.arguments : c.input;
+  return (c.name ?? c.toolName) === 'eve__tool' ? (c.input?.input ?? c.input?.arguments) : c.input;
 };
 
 async function abrir(correo) {

@@ -107,6 +107,14 @@ export async function anotarEntradaInsumo(tx: Tx, empresaId: string, args: Datos
   return { mov, insumo, existencia: existencias(await movimientosInsumo(tx, empresaId, insumo.id)) };
 }
 
+/** Cuánto queda en bodega de esos insumos, para decirlo después de borrar o corregir algo. */
+export async function enBodega(tx: Tx, empresaId: string, ids: string[]): Promise<{ insumo: string; unidad: string; queda: number }[]> {
+  const insumos = (await tx.query<Insumo>(`select id, nombre, unidad from insumos where empresa_id = $1 and id = any($2::uuid[]) order by nombre`, [empresaId, ids])).rows;
+  const filas = [];
+  for (const i of insumos) filas.push({ insumo: i.nombre, unidad: i.unidad, queda: existencias(await movimientosInsumo(tx, empresaId, i.id)) });
+  return filas;
+}
+
 export async function movimientosInsumo(tx: Tx, empresaId: string, insumoId: string): Promise<(MovInsumo & { deMezcla: boolean })[]> {
   return (await tx.query<MovInsumo & { deMezcla: boolean }>(
     `select fecha, tipo, cantidad, (mezcla_id is not null or tanda_id is not null) as "deMezcla" from insumo_movimientos where empresa_id = $1 and insumo_id = $2`,

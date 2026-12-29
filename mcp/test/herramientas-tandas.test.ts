@@ -84,8 +84,20 @@ describe('la tanda del mixer', () => {
     const suelta = await llamar('dueno', 'eliminar_registro', { tabla: 'insumo_movimientos', id: mov, descripcion: 'Salida de maíz del 26 de diciembre' });
     expect(suelta.error).toBe(true);
     expect(suelta.texto).toContain(datos.tandaId);
-    expect((await llamar('dueno', 'eliminar_registro', { tabla: 'tandas', id: datos.tandaId, descripcion: 'Tanda del 26 de diciembre para 3 días' })).error).toBe(false);
+    const borrada = await llamar('dueno', 'eliminar_registro', { tabla: 'tandas', id: datos.tandaId, descripcion: 'Tanda del 26 de diciembre para 3 días' });
+    expect(borrada.error).toBe(false);
     expect(await existencias()).toEqual({ Maíz: 200, Coquito: 200, Soya: 200 });
+    // Dice cuánto quedó, para no mandar a la persona a revisarlo.
+    expect(borrada.texto).toMatch(/En bodega quedan?.*200 kg de Maíz/);
+    expect(borrada.datos.enBodega).toEqual(expect.arrayContaining([{ insumo: 'Maíz', unidad: 'kg', queda: 200 }]));
+  });
+
+  it('borrar una salida suelta también dice cuánto queda en bodega', async () => {
+    await llamar('dueno', 'registrar_salida_insumo', { insumo: 'Maíz', cantidad: 50, fecha: SABADO });
+    const mov = await db.transaccion(async (tx) => (await tx.query<{ id: string }>(`select id from insumo_movimientos where tipo = 'salida' order by fecha desc limit 1`)).rows[0].id);
+    const r = await llamar('dueno', 'eliminar_registro', { tabla: 'insumo_movimientos', id: mov, descripcion: 'Salida de 50 kg de maíz del 26 de diciembre' });
+    expect(r.error).toBe(false);
+    expect(r.datos.enBodega).toEqual([{ insumo: 'Maíz', unidad: 'kg', queda: 200 }]);
   });
 
   it('con animales en el estabulado no descuenta otra vez los días de la tanda, y reparte su costo', async () => {
