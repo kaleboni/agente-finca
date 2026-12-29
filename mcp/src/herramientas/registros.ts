@@ -24,6 +24,7 @@ export const EDITABLES: Record<string, readonly string[]> = {
   pesaje_lineas: ['peso_kg'],
   pesajes: ['fecha', 'nota'],
   insumo_movimientos: ['fecha', 'cantidad', 'nota'],
+  tandas: ['dias', 'cabezas', 'nota'],
   insumo_compras: ['costo_unitario', 'proveedor', 'numero_factura'],
   gastos: ['fecha', 'categoria', 'descripcion'],
   precios_mercado: ['fecha', 'precio_kg'],
@@ -119,8 +120,9 @@ async function moverSalida(tx: Tx, empresaId: string, animales: string[], nueva:
 const AL_EDITAR_RECALCULA: Record<string, readonly string[]> = {
   animales: ['fecha_ingreso'], movimientos: ['fecha'], defunciones: ['fecha'], ventas_lotes: ['fecha'],
   insumo_movimientos: ['fecha', 'cantidad'], insumo_compras: ['costo_unitario'], zonas: ['tipo'],
+  tandas: ['dias'],
 };
-const AL_BORRAR_RECALCULA = new Set(['animales', 'movimientos', 'defunciones', 'ventas', 'ventas_lotes', 'insumo_movimientos', 'insumo_compras']);
+const AL_BORRAR_RECALCULA = new Set(['animales', 'movimientos', 'defunciones', 'ventas', 'ventas_lotes', 'insumo_movimientos', 'insumo_compras', 'tandas']);
 
 /** Desde qué fecha hay que rehacer el estabulado por un cambio en ese registro (null = desde el principio). */
 async function fechaDelRegistro(tx: Tx, empresaId: string, t: string, id: string): Promise<string | null> {
@@ -131,6 +133,7 @@ async function fechaDelRegistro(tx: Tx, empresaId: string, t: string, id: string
     ventas: `select l.fecha as f from ventas v join ventas_lotes l on l.id = v.lote_id where v.empresa_id = $1 and v.id = $2`,
     ventas_lotes: `select fecha as f from ventas_lotes where empresa_id = $1 and id = $2`,
     insumo_movimientos: `select fecha as f from insumo_movimientos where empresa_id = $1 and id = $2`,
+    tandas: `select fecha as f from tandas where empresa_id = $1 and id = $2`,
     insumo_compras: `select m.fecha as f from insumo_compras c join insumo_movimientos m on m.id = c.movimiento_id where c.empresa_id = $1 and c.id = $2`,
   };
   if (!sql[t]) return null;
@@ -221,7 +224,7 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
 
   agregar(server, ctx, 'eliminar_registro', {
     description: 'Elimina un registro por su id (de las mismas tablas que editar_registro). Eliminar un animal borra sus movimientos, pesas, compra, costos, '
-      + 'venta y defunción. Eliminar una venta o una defunción devuelve el animal a la finca. Las salidas de una mezcla se anulan con anular_mezcla.',
+      + 'venta y defunción. Eliminar una venta o una defunción devuelve el animal a la finca. Las salidas de una mezcla se anulan con anular_mezcla. Eliminar una tanda del mixer (tabla tandas; el código sale en receta_mixer) devuelve sus insumos a bodega.',
     inputSchema: {
       tabla: z.string().min(1), id: z.string().min(1),
       descripcion: z.string().max(200).optional().describe('Póngala siempre: qué registro es, en palabras de la finca. Si es de un animal, empiece por el arete («sin arete» si no tiene); si es un gasto, ponga el monto con ₡, por ejemplo «102, novillo hosco de 260 kg» o «gasto de diésel ₡25.000 del 25/12». Es lo que la persona lee en la tarjeta'),
@@ -234,7 +237,8 @@ export function registrarHerramientasRegistros(server: McpServer, ctx: Contexto)
     const recalcula = AL_BORRAR_RECALCULA.has(args.tabla);
     const desde = recalcula ? await fechaDelRegistro(tx, empresaId, args.tabla, args.id) : null;
     if (args.tabla === 'insumo_movimientos') {
-      const m = await existe(tx, empresaId, args.tabla, args.id, ['mezcla_id', 'fecha']);
+      const m = await existe(tx, empresaId, args.tabla, args.id, ['mezcla_id', 'tanda_id', 'fecha']);
+      if (m.tanda_id) throw new ErrorFinca(`Esa salida es de la tanda del ${fecha(m.fecha as string)}. Corrija la cantidad con editar_registro, o borre la tanda entera (tabla tandas, código ${m.tanda_id as string}) y los insumos vuelven a bodega.`);
       if (m.mezcla_id) throw new ErrorFinca(`Esa salida es de la mezcla del ${fecha(m.fecha as string)}; use anular_mezcla para ese día.`);
     }
     if (args.tabla === 'ventas') {

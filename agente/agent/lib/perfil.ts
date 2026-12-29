@@ -14,6 +14,8 @@ export interface PerfilFinca {
   rol: string;
   zonas: number;
   animalesEnFinca: number;
+  /** Lo último de la finca (dieta, tanda, bitácora) y de qué se ha hablado; un MCP anterior no lo manda. */
+  ultimo?: string[];
 }
 
 /** Fecha de hoy en Costa Rica (AAAA-MM-DD). */
@@ -42,6 +44,10 @@ export function textoPerfil(p: PerfilFinca): string {
     `Su puesto: ${PUESTO[p.rol] ?? p.rol}.${p.rol === 'peon' ? ' El peón no ve montos: nunca hable de precios, costos ni plata con él. El peón solo mira: si quiere anotar algo (una pesa, un movimiento, una muerte, una salida de insumos), dígale que se lo pase al administrador o al dueño.' : ''}`,
   ];
   if (p.perfil.trim()) lineas.push(`Lo que el dueño contó de la finca: ${p.perfil.trim()}`);
+  if (p.ultimo?.length) {
+    lineas.push('Lo último, al empezar esta conversación (para que sepa de qué le hablan; los números de hoy se consultan con las herramientas):',
+      ...p.ultimo.map((l) => `- ${l.replace(/\s+/g, ' ')}`));
+  }
   if (!p.zonas || (!p.perfil.trim() && !p.animalesEnFinca)) {
     lineas.push('Esta finca todavía no está armada: siga la guía de arranque (habilidad "arranque") antes de cualquier otra cosa.');
   }

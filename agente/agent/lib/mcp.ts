@@ -12,13 +12,14 @@ async function leer<T>(r: Response, ruta: string): Promise<T> {
 }
 
 /** Rutas de servicio del MCP (tareas, consumo): Bearer TAREAS_SECRETO. */
-export async function llamarServicio<T>(ruta: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+export async function llamarServicio<T>(ruta: string, init: { method?: string; body?: unknown; esperaMs?: number } = {}): Promise<T> {
   const secreto = process.env.TAREAS_SECRETO;
   if (!secreto) throw new Error('Falta TAREAS_SECRETO en agente/.env.');
   const r = await fetch(`${mcpUrl()}${ruta}`, {
     method: init.method ?? 'GET',
     headers: { Authorization: `Bearer ${secreto}`, ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    ...(init.esperaMs ? { signal: AbortSignal.timeout(init.esperaMs) } : {}),
   });
   return leer<T>(r, ruta);
 }

@@ -21,7 +21,8 @@ async function llamar(u: Usuario, herramienta: string, args: Record<string, unkn
   try {
     const r = await c.callTool({ name: herramienta, arguments: args });
     const contenido = r.content as { type: string; text?: string }[];
-    return { texto: contenido.map((x) => x.text ?? '').join('\n'), datos: r.structuredContent, error: r.isError === true };
+    const { mensaje, ...datos } = (r.structuredContent ?? {}) as { mensaje?: string };
+    return { texto: contenido.map((x) => x.text ?? '').join('\n'), datos: r.structuredContent && datos, mensaje: mensaje ?? '', error: r.isError === true };
   } finally {
     await c.close();
   }

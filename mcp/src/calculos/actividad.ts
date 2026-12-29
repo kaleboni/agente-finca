@@ -73,6 +73,7 @@ const NOMBRES: Record<string, [string, string]> = {
   insumo_compras: ['compra de insumos', 'compras de insumos'],
   insumo_movimientos: ['movimiento de bodega', 'movimientos de bodega'],
   mezclas: ['mezcla del mixer', 'mezclas del mixer'],
+  tandas: ['tanda del mixer', 'tandas del mixer'],
   recetas: ['receta del mixer', 'recetas del mixer'],
   receta_lineas: ['línea de receta', 'líneas de receta'],
   zonas: ['potrero o zona', 'potreros o zonas'],
@@ -97,7 +98,7 @@ const DETALLE: Record<string, string> = { pesajes: 'pesaje_lineas', compras: 'an
  * Al cambiar, el medicamento antes que los tratamientos que se ajustaron por él. El movimiento borrado casi siempre es
  * consecuencia (borrar una venta o una muerte devuelve el animal a su zona): al borrar va de último.
  */
-const PRINCIPALES = ['compras', 'ventas_lotes', 'pesajes', 'defunciones', 'revisiones', 'recetas', 'planillas', 'liquidaciones',
+const PRINCIPALES = ['compras', 'ventas_lotes', 'pesajes', 'defunciones', 'revisiones', 'recetas', 'tandas', 'planillas', 'liquidaciones',
   'tratamientos', 'animales', 'movimientos', 'insumo_compras', 'insumo_movimientos', 'insumos', 'gastos', 'costos_animal', 'mezclas',
   'hallazgos', 'plan_sanitario', 'notas', 'medicamentos', 'zonas', 'empleados', 'vacaciones_tomadas', 'precios_mercado',
   'referencias_precio', 'documento_envios', 'documentos', 'ventas', 'pesaje_lineas', 'compra_lineas', 'receta_lineas', 'planilla_lineas'];
