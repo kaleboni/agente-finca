@@ -36,6 +36,10 @@ describe('instrucciones de la finca', () => {
   it('una finca nueva (sin zonas ni perfil) pide la guía de arranque', () => {
     const t = textoPerfil({ ...BIV, perfil: '', zonas: 0, animalesEnFinca: 0 });
     expect(t).toMatch(/arranque/);
+    // Primero lo que la persona pide, y lo que falta se dice una vez: repetirlo en cada respuesta cansaba y confundía.
+    expect(t).toMatch(/primero.*lo que la persona pide/i);
+    expect(t).toMatch(/una sola vez/);
+    expect(t).not.toMatch(/antes de cualquier otra cosa/);
   });
 
   it('el peón: nunca hablar de plata', () => {

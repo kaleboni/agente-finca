@@ -41,7 +41,7 @@ export const CASOS = {
   '25 receta sin estabulado': async (c) => {
     await c.di('Entraron 1000 kilos de concentrado hoy a 220');
     const r = await c.di('La receta del mixer desde hoy es 91 kilos de concentrado por día');
-    c.ok(/estabulado/i.test(r.respuesta) && /no se (va a )?descuent|no se (va a )?descontar|no descuent/i.test(r.respuesta), 'avisa que no se descuenta y por qué');
+    c.ok(/estabulado/i.test(r.respuesta) && /no se (le )?(va a )?(descuent|descontar|rebaj)|no (descuent|rebaj)/i.test(r.respuesta), 'avisa que no se descuenta y por qué');
   },
   '26 borrar dice cuál': async (c) => {
     await c.di(CINCO);
@@ -57,7 +57,7 @@ export const CASOS = {
     await c.di(CINCO);
     for (let i = 0; i < 6; i++) await c.di(`gasté ${i + 1} mil en clavos ${i % 2 ? 'ayer' : 'hoy'}`);
     const r = await c.di('cuánto llevo gastado en clavos en total? y cuántos animales hay?');
-    c.ok(/21[.,]000/.test(r.respuesta), 'dice ₡21.000');
+    c.ok(/21[.,\s]000/.test(r.respuesta), 'dice ₡21.000');
     c.ok(/\b5\b/.test(r.respuesta), 'dice 5 animales');
   },
   '28 foto que no se ve y compra incompleta': async (c) => {

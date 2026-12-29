@@ -15,7 +15,7 @@ const nombreDe = (it) => {
 };
 const datosDe = (it) => {
   const c = llamada(it);
-  return (c.name ?? c.toolName) === 'eve__tool' ? c.input?.arguments : c.input;
+  return (c.name ?? c.toolName) === 'eve__tool' ? (c.input?.input ?? c.input?.arguments) : c.input;
 };
 
 async function abrir(correo) {
@@ -28,6 +28,7 @@ async function abrir(correo) {
   const empresaId = yo.empresas[0].empresaId;
   const cliente = new Client({ baseUrl: AGENTE, auth: { bearer: token }, headers: { 'X-Empresa': empresaId } });
   let sesion;
+  let sigueA;
   let abierto = null;
 
   /** Espera el resultado, contesta las tarjetas y anota la conversación. */
@@ -61,7 +62,8 @@ async function abrir(correo) {
     log, fallas,
     /** Manda un mensaje. aprobar: true confirma las tarjetas, false las rechaza, un texto las corrige una vez, 'dejar' las deja abiertas. */
     async di(texto, aprobar = true) {
-      const entrega = sesion ? await cliente.sessions.attach(sesion).send(texto) : (await cliente.sessions.create({ message: texto })).delivery;
+      const entrega = sesion ? await cliente.sessions.attach(sesion).send(texto) : (await cliente.sessions.create({ message: texto, ...(sigueA ? { clientContext: { continuarDe: sigueA } } : {}) })).delivery;
+      sigueA = undefined;
       return seguir(entrega.result(), texto, aprobar);
     },
     async confirmarAbiertas() {
@@ -69,6 +71,13 @@ async function abrir(correo) {
       abierto = null;
       const entrega = await cliente.sessions.attach(sesion).respond(its.map((i) => ({ interactionId: i.interactionId, optionId: 'approve' })));
       return seguir(entrega.result(), '(toca Guardar)', true);
+    },
+    /** La conversación se cierra en el servidor, como cuando se acabó el saldo. La próxima la sigue (como hace la app) o empieza de cero. */
+    async cerrar({ seguir: sigue }) {
+      await cliente.sessions.attach(sesion).end();
+      log.push(`  (se cerró la conversación; la próxima ${sigue ? 'la sigue' : 'empieza de cero'})`);
+      sigueA = sigue ? sesion : undefined;
+      sesion = undefined;
     },
     quedan: () => Boolean(abierto?.length),
     /** Toca «Guardar» en una sola tarjeta y deja las demás abiertas, como en el teléfono. */
@@ -80,6 +89,8 @@ async function abrir(correo) {
       if (resto.length) { log.push(`  (toca Guardar en ${nombreDe(una)}; quedan ${resto.length})`); return null; }
       return seguir(entrega.result(), '(toca Guardar en la última)', 'dejar');
     },
+    /** Una ruta de la app, como la llama el teléfono. */
+    app: async (ruta) => (await fetch(MCP + ruta, { headers: { Authorization: 'Bearer ' + token, 'X-Empresa': empresaId } })).json(),
     /** Llama una herramienta del MCP directo, para ver qué hay de verdad en la base. */
     async base(name, args = {}) {
       const r = await fetch(`${MCP}/mcp`, {

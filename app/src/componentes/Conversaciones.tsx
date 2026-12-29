@@ -1,13 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { listaConversaciones, quitarConversacion, type Conversacion } from '../conversaciones.js';
+import { juntarConversaciones, traerConversaciones } from '../memoria.js';
 import { fechaCorta } from './Catalogo.js';
 import { Icono } from './Iconos.js';
 
-/** Las conversaciones de esta persona en esta finca: elegir una la retoma. */
+/** Las conversaciones de esta persona en esta finca (las del servidor y las de este teléfono): elegir una la retoma, aunque se haya cerrado. */
 export function Conversaciones({ usuarioId, empresaId, actual, onElegir, onNueva, onCerrar }: {
   usuarioId: string; empresaId: string; actual?: string; onElegir(c: Conversacion): void; onNueva(): void; onCerrar(): void;
 }) {
-  const [lista, setLista] = useState(() => listaConversaciones(usuarioId, empresaId));
+  const locales = () => juntarConversaciones([], listaConversaciones(usuarioId, empresaId));
+  const [lista, setLista] = useState(locales);
+  useEffect(() => {
+    let vivo = true;
+    // Sin señal queda la lista de este teléfono.
+    traerConversaciones(usuarioId, empresaId).then((l) => { if (vivo) setLista(l); }).catch(() => undefined);
+    return () => { vivo = false; };
+  }, [usuarioId, empresaId]);
   return (
     <section className="catalogo" aria-label="Conversaciones">
       <header className="catalogo-cabeza">
@@ -24,9 +32,9 @@ export function Conversaciones({ usuarioId, empresaId, actual, onElegir, onNueva
               <span className="nombre-doc">{c.titulo}</span>
               <span className="suave meta-doc">{fechaCorta(c.actualizada)}{c.id === actual ? ' · abierta' : ''}</span>
             </button>
-            {c.id !== actual && (
+            {c.id !== actual && !c.enServidor && (
               <button type="button" className="quitar" aria-label={`Quitar ${c.titulo}`}
-                onClick={() => { quitarConversacion(usuarioId, empresaId, c.id); setLista(listaConversaciones(usuarioId, empresaId)); }}>✕</button>
+                onClick={() => { quitarConversacion(usuarioId, empresaId, c.id); setLista((l) => l.filter((x) => x.id !== c.id)); }}>✕</button>
             )}
           </li>
         ))}

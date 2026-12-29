@@ -3,6 +3,8 @@ import { useEveAgent, type EveMessage, type EveToolPart } from 'eve/react';
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { tokenVigente } from '../sesion.js';
 import { Actividad, estaCorriendo } from './Actividad.js';
+import { LoDeAntes } from './LoDeAntes.js';
+import { anotarContinuacion, guardarPorSeguir, porSeguir, traerMensajes, type MensajeGuardado } from '../memoria.js';
 import { Horizonte, momentoDe, saludoDe, tonoCielo } from './Horizonte.js';
 import { Icono, MarcaAgente, type NombreIcono } from './Iconos.js';
 import { separarSiguientes } from '../siguientes.js';
@@ -117,6 +119,9 @@ const conTexto = (m: EveMessage) => m.parts.some((p) => p.type === 'text' && Boo
 /** Un envío fallido con archivo: eve solo guarda «[file: nombre]» en el texto, así que reintentarlo mandaría el texto sin el archivo. */
 const conArchivo = (m: EveMessage) => m.parts.some((p) => p.type === 'text' && /\[file: .+\]/.test((p as { text: string }).text));
 
+const CERRADA = 'La conversación anterior se cerró. Seguimos en una nueva: lo que está guardado en la finca no se pierde.';
+const CERRADA_CON_MEMORIA = 'La conversación se había cerrado, pero aquí está lo que hablaron. Siga escribiendo: el agente lo tiene presente.';
+
 export default Chat;
 
 export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, onReiniciar }: { usuarioId: string; finca: Finca; onCambiarFinca(): void; onSalir(): void; puedeCambiar: boolean; onReiniciar(): void }) {
@@ -134,6 +139,30 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   });
   const [errorEnvio, setErrorEnvio] = useState('');
   const [avisoCaida, setAvisoCaida] = useState('');
+  // La memoria: lo que se habló en la conversación que se cerró. `sigueA` va con el primer mensaje de la nueva, para que
+  // el agente también lo tenga; cuando ya salió, queda por anotar en el servidor cuál siguió a cuál (`porAnotar`).
+  const [antes, setAntes] = useState<MensajeGuardado[]>([]);
+  const sigueA = useRef<string | undefined>(inicial ? undefined : porSeguir(usuarioId, finca.empresaId));
+  const porAnotar = useRef<string | undefined>(undefined);
+  const ultimaSesion = useRef<string | undefined>(inicial?.sessionId);
+  if (agente.session?.sessionId) ultimaSesion.current = agente.session.sessionId;
+  const pedidoAntes = useRef(0);
+  /** Trae lo hablado en esa conversación. `entera`: también sus propios mensajes (porque se cerró y eve ya no los tiene). */
+  async function mostrarLoDeAntes(id: string, entera: boolean): Promise<void> {
+    const pedido = ++pedidoAntes.current;
+    const r = await traerMensajes(id, finca.empresaId).catch(() => null);
+    if (!r || pedido !== pedidoAntes.current) return;
+    const mensajes = entera ? [...r.anteriores, ...r.mensajes] : r.anteriores;
+    setAntes(mensajes);
+    if (entera && mensajes.length) {
+      setAvisoCaida((a) => (a ? a.replace(CERRADA, CERRADA_CON_MEMORIA) : a));
+    }
+  }
+  useEffect(() => {
+    if (inicial?.sessionId) void mostrarLoDeAntes(inicial.sessionId, false);
+    else if (sigueA.current) void mostrarLoDeAntes(sigueA.current, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [avisoTarjeta, setAvisoTarjeta] = useState('');
   const [catalogo, setCatalogo] = useState<{ abrirId?: string } | null>(null);
   const [yaSubidos, setYaSubidos] = useState<{ id: string; nombre: string; xml?: boolean }[]>([]);
@@ -205,7 +234,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
 
   useEffect(() => {
     fin.current?.scrollIntoView?.({ block: 'end' });
-  }, [agente.messages]);
+  }, [agente.messages, antes]);
 
   // Cada conversación con mensajes queda en la lista (título: el primer mensaje del usuario).
   const sesionId = agente.session?.sessionId;
@@ -220,15 +249,33 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
 
   /** Retoma otra conversación: deja su cursor como el actual y vuelve a montar el chat. */
   function abrirConversacion(c: Conversacion) {
+    guardarPorSeguir(usuarioId, finca.empresaId, undefined);
     guardarCursor(clave, c.cursor as CursorSesion);
     onReiniciar();
   }
 
-  /** La conversación murió en el servidor (caducó, se cerró o quedó varada): se abre otra sin que la persona haga nada. */
+  // Cuando la conversación nueva ya existe en el servidor, se anota a cuál siguió (si falla, se intenta en el próximo cambio).
+  useEffect(() => {
+    const de = porAnotar.current;
+    if (!de || !sesionId || ocupado || sesionId === de) return;
+    porAnotar.current = undefined;
+    anotarContinuacion(sesionId, de, finca.empresaId).catch(() => { porAnotar.current ??= de; });
+  }, [sesionId, ocupado, agente.messages.length, finca.empresaId]);
+
+  /**
+   * La conversación murió en el servidor (caducó, se cerró o quedó varada): se abre otra que la sigue, sin que la persona
+   * haga nada. Lo que hablaron se ve arriba y el agente lo recibe con el primer mensaje.
+   */
   function abrirOtraPorCaida() {
+    const muerta = ultimaSesion.current;
     guardarCursor(clave, undefined);
     agente.newSession();
-    setAvisoCaida(`La conversación anterior se cerró. Seguimos en una nueva: lo que está guardado en la finca no se pierde.${sinGuardar}`);
+    if (muerta) {
+      sigueA.current = muerta;
+      guardarPorSeguir(usuarioId, finca.empresaId, muerta);
+      void mostrarLoDeAntes(muerta, true);
+    }
+    setAvisoCaida(`${CERRADA}${sinGuardar}`);
   }
 
   // Al abrir la app con una conversación vieja que ya caducó (410) o se cerró: abrir otra, sin mostrar el error en inglés.
@@ -255,7 +302,14 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     if (!reintento && agente.session && sesionDe(agente.view).status === 'ended') abrirOtraPorCaida();
     try {
       const soloTexto = partes.length === 1 && partes[0].type === 'text';
-      await agente.send(soloTexto ? (partes[0] as { text: string }).text : partes, documentos.length ? { clientContext: { documentos } } : undefined);
+      const continuarDe = sigueA.current;
+      const contexto = { ...(documentos.length ? { documentos } : {}), ...(continuarDe ? { continuarDe } : {}) };
+      await agente.send(soloTexto ? (partes[0] as { text: string }).text : partes, Object.keys(contexto).length ? { clientContext: contexto } : undefined);
+      if (continuarDe && sigueA.current === continuarDe) {
+        sigueA.current = undefined;
+        porAnotar.current = continuarDe;
+        guardarPorSeguir(usuarioId, finca.empresaId, undefined);
+      }
     } catch (e) {
       if (!reintento && sesionMuerta(e)) {
         abrirOtraPorCaida();
@@ -296,7 +350,18 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     setAvisoCaida(sinGuardar.trim());
     setErrorEnvio('');
     guardarCursor(clave, undefined);
+    olvidarLoDeAntes();
     agente.newSession();
+  }
+
+  /** Una conversación nueva de verdad (la pidió la persona): no sigue a ninguna. */
+  function olvidarLoDeAntes() {
+    pedidoAntes.current++;
+    sigueA.current = undefined;
+    porAnotar.current = undefined;
+    ultimaSesion.current = undefined;
+    guardarPorSeguir(usuarioId, finca.empresaId, undefined);
+    setAntes([]);
   }
 
   const partesDe = (m: EveMessage) => m.parts.map((p, i) => {
@@ -386,7 +451,8 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
             <button type="button" className="boton-icono" aria-label="Cerrar aviso" onClick={() => setAvisoCaida('')}><Icono nombre="cerrar" tam={18} /></button>
           </div>
         )}
-        {agente.messages.length === 0 && !reanudando && (
+        <LoDeAntes mensajes={antes} />
+        {agente.messages.length === 0 && !reanudando && antes.length === 0 && (
           <div className="bienvenida">
             <div className="bienvenida-cielo">
               <Horizonte momento={momento} alto={168} />

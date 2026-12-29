@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Uso } from '../calculos/consumo.js';
+import { guardarMensaje, mensajesDe, textoParaSeguir, type RolMensaje } from '../dominio/conversaciones.js';
 import { estadoConsumo, registrarConsumo, resumenConsumo } from '../dominio/consumo.js';
 import { ejecutarNdvi, ejecutarPreciosSubasta, ejecutarResumenSemanal, ejecutarTareasDiarias } from '../dominio/tareas.js';
 import { ErrorToken } from '../errores.js';
@@ -90,6 +91,31 @@ export async function atenderServicio(ruta: string, req: IncomingMessage, res: S
         `select sesion_id as "sesionId", empresa_id as "empresaId", usuario_id as "usuarioId" from sesiones_agente where sesion_id = $1`,
         [b.sesionId])).rows[0];
     }));
+    return true;
+  }
+
+  // Cada mensaje de una conversación, en el momento: cuando la conversación se cierra, eve borra su texto.
+  if (ruta === '/sesiones/mensajes' && metodo === 'POST') {
+    exigirSecreto(req, o.tareasSecreto);
+    const b = (await leerJson(req)) as Partial<{ sesionId: string; clave: string; rol: RolMensaje; texto: string }>;
+    if (typeof b.sesionId !== 'string' || !b.sesionId || typeof b.clave !== 'string' || !b.clave || typeof b.texto !== 'string'
+      || !['persona', 'agente', 'registro'].includes(b.rol ?? '')) throw new ErrorPedido(400, 'Faltan datos del mensaje.');
+    const m = { sesionId: b.sesionId, clave: b.clave, rol: b.rol!, texto: b.texto };
+    if (!(await o.db.transaccion((tx) => guardarMensaje(tx, m)))) throw new ErrorPedido(404, 'No existe esa conversación.');
+    responder(res, 204);
+    return true;
+  }
+
+  // Lo que se habló en una conversación que se cerró, para seguirla en otra: solo si es de esa persona en esa finca.
+  if (ruta === '/sesiones/para-seguir' && metodo === 'POST') {
+    exigirSecreto(req, o.tareasSecreto);
+    const b = (await leerJson(req)) as Partial<{ sesionId: string; empresaId: string; usuarioId: string }>;
+    if (typeof b.sesionId !== 'string' || !b.sesionId || b.sesionId.length > 200 || !UUID.test(b.empresaId ?? '') || !UUID.test(b.usuarioId ?? '')) {
+      throw new ErrorPedido(400, 'Faltan datos de la conversación.');
+    }
+    const r = await o.db.transaccion((tx) => mensajesDe(tx, { empresaId: b.empresaId!, usuarioId: b.usuarioId! }, b.sesionId!));
+    if (!r) throw new ErrorPedido(404, 'No existe esa conversación.');
+    responder(res, 200, { texto: textoParaSeguir([...r.anteriores, ...r.mensajes]) });
     return true;
   }
 

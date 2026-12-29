@@ -5,6 +5,7 @@ import { comoSistema } from '../db/sesion.js';
 import type { Identidad, Tx } from '../tipos.js';
 import { cargarMovimientos } from './cargar.js';
 import { redondear2 } from '../calculos/numeros.js';
+import { tandasDelDia, type TandaDias } from '../calculos/tandas.js';
 
 const DIA_MS = 86_400_000;
 const siguiente = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) + DIA_MS).toISOString().slice(0, 10);
@@ -35,12 +36,28 @@ async function prepararDatos(tx: Tx, empresaId: string) {
   const fueraSinSalida = new Set((await tx.query<{ id: string }>(
     `select id from animales where empresa_id = $1 and estado <> 'en_finca'`, [empresaId])).rows
     .map((a) => a.id).filter((id) => !conSalida.has(id)));
+  // Lo que se mezcló por tanda: ya salió de bodega el día que se hizo; aquí solo se reparte su costo entre los días.
+  const tandas = (await tx.query<TandaDias & { id: string }>(
+    `select id, fecha, dias from tandas where empresa_id = $1 order by fecha`, [empresaId])).rows;
+  const lineasTanda = tandas.length ? (await tx.query<{ tanda_id: string; insumo_id: string; nombre: string; cantidad: number }>(
+    `select m.tanda_id, m.insumo_id, i.nombre, m.cantidad from insumo_movimientos m join insumos i on i.id = m.insumo_id
+      where m.empresa_id = $1 and m.tanda_id is not null`, [empresaId])).rows : [];
   const compras = (await tx.query<{ insumo_id: string; fecha: string; cantidad: number; costo_unitario: number }>(
     `select m.insumo_id, m.fecha, m.cantidad, c.costo_unitario from insumo_compras c join insumo_movimientos m on m.id = c.movimiento_id
       where c.empresa_id = $1`, [empresaId])).rows;
   return {
     recetas,
-    nombres: new Map(lineas.map((l) => [l.insumo_id, l.nombre])),
+    nombres: new Map([...lineas, ...lineasTanda].map((l) => [l.insumo_id, l.nombre])),
+    /** El primer día con algo que darles: la primera receta o la primera tanda. */
+    inicio: [recetas[0]?.vigente_desde, tandas[0]?.fecha].filter((f): f is string => Boolean(f)).sort()[0] ?? null,
+    /** Lo que se comió ese día de una tanda (ya descontada de bodega); null si ese día no había tanda. */
+    tandaDe: (dia: string) => {
+      const t = tandasDelDia(tandas, dia);
+      if (!t) return null;
+      const ids = new Set(t.tandas.map((x) => x.id));
+      return { fecha: t.tandas[0].fecha, lineas: lineasTanda.filter((l) => ids.has(l.tanda_id))
+        .map((l) => ({ insumo_id: l.insumo_id, cantidad_diaria: l.cantidad / t.dias })) };
+    },
     zonaUnica: zonas.size === 1 ? [...zonas][0] : null,
     recetaDe: (dia: string) => [...recetas].reverse().find((r) => r.vigente_desde <= dia) ?? null,
     lineasDe: (recetaId: string) => lineas.filter((l) => l.receta_id === recetaId),
@@ -63,23 +80,25 @@ export async function cabezasEnEstabulado(tx: Tx, empresaId: string, dia: string
 /**
  * Arma la mezcla de un día (salidas de bodega y costo de alimento de cada animal). Un día sin animales queda anotado
  * con 0 cabezas y sin gasto, para saber que ya se revisó (si luego se anota un animal con fecha atrasada, se rehace).
+ * Un día que se dio de una tanda no vuelve a sacar nada de bodega: solo se le carga su parte del costo a cada animal.
  */
 async function construirDia(tx: Tx, empresaId: string, d: Datos, dia: string): Promise<DiaAplicado | null> {
   const receta = d.recetaDe(dia);
-  if (!receta) return null;
+  const tanda = d.tandaDe(dia);
+  if (!receta && !tanda) return null;
   const animales = d.animalesEn(dia);
   if (!animales.length) {
-    await tx.query(`insert into mezclas (empresa_id, fecha, receta_id, cabezas) values ($1, $2, $3, 0)`, [empresaId, dia, receta.id]);
+    await tx.query(`insert into mezclas (empresa_id, fecha, receta_id, cabezas) values ($1, $2, $3, 0)`, [empresaId, dia, receta?.id ?? null]);
     return null;
   }
-  const lineas = d.lineasDe(receta.id);
+  const lineas = tanda ? tanda.lineas : d.lineasDe(receta!.id);
   const costo = costoMezcla(lineas.map((l) => ({ insumoId: l.insumo_id, cantidad: l.cantidad_diaria })),
-    new Map(lineas.map((l) => [l.insumo_id, d.costoHasta(l.insumo_id, dia)])));
+    new Map(lineas.map((l) => [l.insumo_id, d.costoHasta(l.insumo_id, tanda?.fecha ?? dia)])));
   const sinCosto = costo.sinCosto.map((id) => d.nombres.get(id) ?? id);
   const mezclaId = (await tx.query<{ id: string }>(
     `insert into mezclas (empresa_id, fecha, receta_id, cabezas, sin_costo) values ($1, $2, $3, $4, $5) returning id`,
-    [empresaId, dia, receta.id, animales.length, sinCosto])).rows[0].id;
-  if (lineas.length) {
+    [empresaId, dia, receta?.id ?? null, animales.length, sinCosto])).rows[0].id;
+  if (lineas.length && !tanda) {
     await tx.query(
       `insert into insumo_movimientos (empresa_id, insumo_id, fecha, tipo, cantidad, zona_id, mezcla_id)
        select $1, insumo, $2, 'salida', cantidad, $3, $4 from unnest($5::uuid[], $6::numeric[]) as l(insumo, cantidad)`,
@@ -112,11 +131,11 @@ async function borrarDia(tx: Tx, empresaId: string, mezclaId: string): Promise<v
  */
 export async function aplicarRecetasPendientes(tx: Tx, empresaId: string, hasta: string): Promise<DiaAplicado[]> {
   const d = await prepararDatos(tx, empresaId);
-  if (!d.recetas.length) return [];
+  if (!d.inicio) return [];
   const existentes = await mezclasExistentes(tx, empresaId);
   const ultima = [...existentes.keys()].sort().pop() ?? null;
   const aplicadas: DiaAplicado[] = [];
-  let dia = ultima && ultima >= d.recetas[0].vigente_desde ? siguiente(ultima) : d.recetas[0].vigente_desde;
+  let dia = ultima && ultima >= d.inicio ? siguiente(ultima) : d.inicio;
   for (; dia <= hasta; dia = siguiente(dia)) {
     if (existentes.has(dia)) continue;
     const hecho = await construirDia(tx, empresaId, d, dia);
@@ -135,8 +154,8 @@ export async function recalcularMezclas(tx: Tx, empresaId: string, desde: string
   const ultima = [...existentes.keys()].sort().pop() ?? null;
   if (!ultima) return 0;
   const d = await prepararDatos(tx, empresaId);
-  if (!d.recetas.length) return 0;
-  let dia = desde && desde > d.recetas[0].vigente_desde ? desde : d.recetas[0].vigente_desde;
+  if (!d.inicio) return 0;
+  let dia = desde && desde > d.inicio ? desde : d.inicio;
   let revisados = 0;
   for (; dia <= ultima; dia = siguiente(dia)) {
     const m = existentes.get(dia);

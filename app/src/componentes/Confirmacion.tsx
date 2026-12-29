@@ -13,7 +13,7 @@ const TABLAS: Record<string, string> = {
   pesaje_lineas: 'una pesa de un animal', pesajes: 'una pesa', insumo_movimientos: 'un movimiento de insumo',
   insumo_compras: 'una compra de insumo', gastos: 'un gasto', precios_mercado: 'un precio de mercado', ventas: 'una venta',
   ventas_lotes: 'un lote de venta', zonas: 'una zona', defunciones: 'una muerte', tratamientos: 'un tratamiento',
-  plan_sanitario: 'un plan sanitario',
+  plan_sanitario: 'un plan sanitario', tandas: 'una tanda del mixer (sus insumos vuelven a bodega)',
 };
 
 /** Borrar no es guardar: la tarjeta lo dice en rojo y avisa que no se deshace. */
@@ -32,8 +32,23 @@ const ETIQUETAS: Record<string, string> = {
   zonaId: 'zona', zonaDestino: 'zona de destino', insumoId: 'insumo', animalId: 'animal', cd: 'condición (CD)', iv: 'ivermectina (IV)',
   retiroDias: 'retiro carne (días)', motivoRetiro: 'vender en retiro: motivo', documentoId: 'factura o foto',
   avisoDias: 'avisar con (días de anticipación)',
+  cantidadDiaria: 'por día', sobranteKg: 'mezcla que había sobrado (kg)',
   tabla: 'qué', id: 'código', ids: 'códigos',
   respuestaId: 'respuesta de Hacienda', fechaIngreso: 'fecha de ingreso', vigenteDesde: 'desde', linea: 'línea', descripcion: 'descripción', categoria: 'categoría', asignacion: 'asignación',
+};
+
+/** Las llaves que en otras tarjetas quieren decir otra cosa (los días de una tanda no son los de unas vacaciones). */
+const PROPIAS: Record<string, Record<string, string>> = {
+  'registrar tanda mixer': { fecha: 'se preparó', dias: 'para cuántos días', cabezas: 'animales', lineas: 'lo que se rebaja de bodega', cantidad: 'en total', esOtraTanda: 'otra tanda igual ese día' },
+  'ajustar receta mixer': { porcentaje: 'cambio (%)', kgPorDiaAntes: 'hoy son (kg por día)', kgPorDiaDespues: 'queda en (kg por día)' },
+  'cambiar receta mixer': { lineas: 'lo que lleva' },
+};
+
+/** El título dicho como en la finca, cuando el nombre de la herramienta no se entiende solo. */
+const TITULOS: Record<string, string> = {
+  'registrar tanda mixer': 'Rebajar la tanda de bodega',
+  'ajustar receta mixer': 'Subir o bajar la dieta',
+  'cambiar receta mixer': 'Guardar la dieta del mixer',
 };
 
 /** `pesoKg` → "peso (kg)"; `numeroFactura` → "numero factura". */
@@ -138,13 +153,13 @@ export function datosDeLlamada(input: unknown): unknown {
   return input;
 }
 
-function Tabla({ filas }: { filas: Record<string, unknown>[] }) {
+function Tabla({ filas, nombre = etiqueta }: { filas: Record<string, unknown>[]; nombre?: (clave: string) => string }) {
   const columnas = [...new Set(filas.flatMap((f) => Object.keys(f)))];
   return (
     <div className="tabla-scroll" style={{ overflowX: 'auto' }}>
       <table>
         <thead>
-          <tr>{columnas.map((c) => <th key={c}>{etiqueta(c)}</th>)}</tr>
+          <tr>{columnas.map((c) => <th key={c}>{nombre(c)}</th>)}</tr>
         </thead>
         <tbody>
           {filas.map((f, i) => (
@@ -179,13 +194,15 @@ export function Confirmacion(p: {
   const datos = p.datos && typeof p.datos === 'object' && !Array.isArray(p.datos) ? (p.datos as Record<string, unknown>) : { dato: p.datos };
   const simples = ordenarRegistro(Object.entries(datos).filter(([, v]) => !esFilaDeTabla(v)));
   const tablas = Object.entries(datos).filter(([, v]) => esFilaDeTabla(v)) as [string, Record<string, unknown>[]][];
+  const propias = PROPIAS[nombreLegible(p.herramienta ?? p.titulo)] ?? {};
+  const nombre = (k: string) => propias[k] ?? etiqueta(k);
   const filas = nombreLegible(p.herramienta ?? p.titulo) === 'registrar entrada insumo' && 'cantidad' in datos
     ? filasEntradaInsumo(datos)
-    : simples.map(([k, v]): [string, string] => [etiqueta(k), valor(v, k)]);
+    : simples.map(([k, v]): [string, string] => [nombre(k), valor(v, k)]);
   const borra = esBorrado(p.herramienta ?? p.titulo);
   const retiro = borra ? 0 : retiroMasLargo(datos);
   const fecha = typeof datos.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(datos.fecha) ? datos.fecha : null;
-  const titulo = p.titulo.charAt(0).toUpperCase() + p.titulo.slice(1);
+  const titulo = TITULOS[nombreLegible(p.herramienta ?? p.titulo)] ?? p.titulo.charAt(0).toUpperCase() + p.titulo.slice(1);
   const verbo = borra ? 'Borrar' : 'Guardar';
 
   return (
@@ -209,8 +226,8 @@ export function Confirmacion(p: {
       )}
       {tablas.map(([k, filas]) => (
         <div key={k}>
-          <p className="suave tabla-nombre">{etiqueta(k)} ({filas.length})</p>
-          <Tabla filas={filas} />
+          <p className="suave tabla-nombre">{nombre(k)} ({filas.length})</p>
+          <Tabla filas={filas} nombre={nombre} />
         </div>
       ))}
       {retiro > 0 && (

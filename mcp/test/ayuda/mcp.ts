@@ -26,6 +26,8 @@ export interface Resultado {
   texto: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   datos: any;
+  /** Lo que el agente lee además de los datos (eve no le pasa el texto). */
+  mensaje: string;
   error: boolean;
 }
 
@@ -35,7 +37,8 @@ export async function llamar(db: Db, usuario: Usuario, herramienta: string, args
   try {
     const r = await c.callTool({ name: herramienta, arguments: args });
     const contenido = r.content as { type: string; text?: string }[];
-    return { texto: contenido.map((x) => x.text ?? '').join('\n'), datos: r.structuredContent, error: r.isError === true };
+    const { mensaje, ...datos } = (r.structuredContent ?? {}) as { mensaje?: string };
+    return { texto: contenido.map((x) => x.text ?? '').join('\n'), datos: r.structuredContent && datos, mensaje: mensaje ?? '', error: r.isError === true };
   } finally {
     await c.close();
   }
