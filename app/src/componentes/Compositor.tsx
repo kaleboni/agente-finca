@@ -167,7 +167,7 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
           ))}
         </ul>
       )}
-      <div className="fila-escribir">
+      <div className="fila-escribir vidrio">
         <div className="adjuntar">
           <button type="button" className="clip" aria-label="Adjuntar" aria-expanded={menu} onClick={() => setMenu((m) => !m)} disabled={deshabilitado}><Icono nombre="clip" tam={24} /></button>
           {menu && (

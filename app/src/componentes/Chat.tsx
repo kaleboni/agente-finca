@@ -1,12 +1,12 @@
 import { session as sesionDe, showsActivity } from 'eve/events';
 import { useEveAgent, type EveMessage, type EveToolPart } from 'eve/react';
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { tokenVigente } from '../sesion.js';
 import { Actividad, estaCorriendo } from './Actividad.js';
 import { LoDeAntes } from './LoDeAntes.js';
 import { anotarContinuacion, guardarPorSeguir, porSeguir, traerMensajes, type MensajeGuardado } from '../memoria.js';
-import { Horizonte, momentoDe, saludoDe, tonoCielo } from './Horizonte.js';
-import { Icono, MarcaAgente, type NombreIcono } from './Iconos.js';
+import { Horizonte, momentoDe, saludoDe } from './Horizonte.js';
+import { Icono, LogoApp, MarcaAgente, type NombreIcono } from './Iconos.js';
 import { separarSiguientes } from '../siguientes.js';
 import { Avisos } from './Avisos.js';
 import { guardarConversacion, listaConversaciones, tituloDe, type Conversacion } from '../conversaciones.js';
@@ -24,6 +24,7 @@ import { Mensaje } from './Mensaje.js';
 import { abrirCola, avisosVigentes, programarReintentos, sincronizar, sumarAvisos, type AvisoCampo, type Cola, type Pendiente, type RegistroPendiente } from '../manga/cola.js';
 import { RegistrosRechazados } from './RegistrosRechazados.js';
 import { mandarPendiente } from '../manga/enviar.js';
+import { useSenal } from '../senal.js';
 import { mensajeDeError, sesionMuerta } from '../sesion-muerta.js';
 import { esAfirmacion } from '../afirmacion.js';
 
@@ -178,6 +179,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const [esperando, setEsperando] = useState<string[]>([]);
   const [menu, setMenu] = useState(false);
   const [momento] = useState(() => momentoDe());
+  const senal = useSenal();
 
   // Lo anotado en el campo (pesas de la manga y registros sin señal): se manda en orden al abrir, cada minuto, al volver
   // a la app y cuando vuelve la red. Un solo envío a la vez, para no adelantar un tratamiento al movimiento que lo precede.
@@ -435,6 +437,12 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     setManga(p === 'manga');
     setCatalogo(p === 'documentos' ? {} : null);
   };
+  // El agente va siempre en el centro: con cinco pestañas quedan dos a cada lado; el peón y el contador tienen tres.
+  const pestanaDe = (p: 'campo' | 'manga' | 'documentos', nombre: string, icono: NombreIcono, etiqueta?: string) => (
+    <button type="button" className="pestana" aria-label={etiqueta} aria-current={pestana === p ? 'page' : undefined} onClick={() => irA(p)}>
+      <span className="pestana-icono"><Icono nombre={icono} tam={24} /></span><span className="pestana-nombre">{nombre}</span>
+    </button>
+  );
   /** Tocar un aviso lo pregunta en el chat. */
   const preguntarAviso = (texto: string) => {
     irA('agente');
@@ -444,135 +452,133 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const delMenu = (accion: () => void) => () => { setMenu(false); accion(); };
 
   return (
-    <div className="chat" style={{ '--cielo': tonoCielo(momento) } as CSSProperties}>
-      <header className="chat-cabeza">
-        <div className="finca-nombre">
-          <MarcaAgente tam={34} />
-          <div>
-            <strong>{finca.nombre}</strong>
-            <span>{PUESTO[finca.rol] ?? finca.rol}</span>
-          </div>
-        </div>
-        <div className="chat-iconos">
-          <button type="button" className="boton-icono" aria-label="Nueva conversación" title="Nueva conversación" onClick={nuevaConversacion}><Icono nombre="nuevo" tam={24} /></button>
-          <button type="button" className="boton-icono" aria-label="Menú" aria-expanded={menu} onClick={() => setMenu(true)}><Icono nombre="mas" tam={24} /></button>
-        </div>
-      </header>
-      <Consumo empresaId={finca.empresaId} rol={finca.rol} soloAlerta />
-      {cola && <RegistrosRechazados cola={cola} rechazados={rechazadas} ajenas={ajenas} onCambio={() => reintentar.current()} onCorregir={(p) => setCampo({ editar: p })} />}
-      {/* Lo que falta mandar va en dorado; lo que ya está en la finca, en verde. */}
-      {(quedan > 0 || enEspera.length > 0) && (
-        <div className="avisos-manga espera" role="status">
-          {quedan > 0 && <p className="con-icono"><Icono nombre={pendientes.otros ? 'libreta' : 'balanza'} /><span>{textoPendientes(pendientes)}</span></p>}
-          {enEspera.map((a) => <p key={a.texto} className="con-icono"><Icono nombre={a.icono} /><span>{a.texto}</span></p>)}
-          {enEspera.length > 0 && <button type="button" className="enlace" onClick={() => setAvisosManga(llegados)}>Listo</button>}
-        </div>
-      )}
-      {llegados.length > 0 && (
-        <div className="avisos-manga" role="status">
-          {llegados.map((a) => <p key={a.texto} className="con-icono"><Icono nombre={a.icono} /><span>{a.texto}</span></p>)}
-          <button type="button" className="enlace" onClick={() => setAvisosManga(enEspera)}>Listo</button>
-        </div>
-      )}
-
-      <div className="chat-mensajes" aria-live="polite">
-        {avisoCaida && (
-          <div className="aviso-caida" role="status">
-            <Icono nombre="charla" />
-            <p>{avisoCaida}</p>
-            <button type="button" className="boton-icono" aria-label="Cerrar aviso" onClick={() => setAvisoCaida('')}><Icono nombre="cerrar" /></button>
-          </div>
-        )}
-        <LoDeAntes mensajes={antes} />
-        {agente.messages.length === 0 && !reanudando && antes.length === 0 && (
-          <div className="bienvenida">
-            <div className="bienvenida-cielo">
-              <Horizonte momento={momento} alto={168} />
-              <h1 className="saludo">
-                <span>{saludoDe(momento)}.</span>
-                <span>¿Qué hacemos hoy en {finca.nombre}?</span>
-              </h1>
+    <div className="chat">
+      <div className="chat-corre">
+        <div className="chat-techo">
+          <header className="chat-cabeza">
+            <button type="button" className="finca-nombre vidrio" aria-expanded={menu} onClick={() => setMenu(true)}>
+              <MarcaAgente tam={32} />
+              <span>
+                <strong>{finca.nombre}</strong>{' '}
+                {senal ? <small>{PUESTO[finca.rol] ?? finca.rol}</small> : <small className="sin-senal">Sin señal</small>}
+              </span>
+            </button>
+            <div className="chat-iconos vidrio">
+              <button type="button" className="boton-icono" aria-label="Nueva conversación" title="Nueva conversación" onClick={nuevaConversacion}><Icono nombre="nuevo" tam={24} /></button>
+              <button type="button" className="boton-icono" aria-label="Menú" aria-expanded={menu} onClick={() => setMenu(true)}><Icono nombre="mas" tam={24} /></button>
             </div>
-            <p className="suave bienvenida-texto">{BIENVENIDA[finca.rol] ?? BIENVENIDA.dueno}</p>
-            <div className="sugerencias">
-              {sugerencias.map((s) => (
-                <button key={s.titulo} type="button" className="sugerencia" onClick={() => void mandar(s.pregunta)}>
-                  <span className="sugerencia-icono"><Icono nombre={s.icono} /></span>
-                  <span className="sugerencia-titulo">{s.titulo}</span>
-                  <span className="sugerencia-detalle">{s.detalle}</span>
-                  <span className="sugerencia-ir"><Icono nombre="adelante" tam={16} /></span>
-                </button>
+          </header>
+          <Consumo empresaId={finca.empresaId} rol={finca.rol} soloAlerta />
+          {cola && <RegistrosRechazados cola={cola} rechazados={rechazadas} ajenas={ajenas} onCambio={() => reintentar.current()} onCorregir={(p) => setCampo({ editar: p })} />}
+          {/* Lo que falta mandar va en dorado; lo que ya está en la finca, en verde. */}
+          {(quedan > 0 || enEspera.length > 0) && (
+            <div className="avisos-manga espera" role="status">
+              {quedan > 0 && <p className="con-icono"><Icono nombre={pendientes.otros ? 'libreta' : 'balanza'} /><span>{textoPendientes(pendientes)}</span></p>}
+              {enEspera.map((a) => <p key={a.texto} className="con-icono"><Icono nombre={a.icono} /><span>{a.texto}</span></p>)}
+              {enEspera.length > 0 && <button type="button" className="enlace" onClick={() => setAvisosManga(llegados)}>Listo</button>}
+            </div>
+          )}
+          {llegados.length > 0 && (
+            <div className="avisos-manga" role="status">
+              {llegados.map((a) => <p key={a.texto} className="con-icono"><Icono nombre={a.icono} /><span>{a.texto}</span></p>)}
+              <button type="button" className="enlace" onClick={() => setAvisosManga(enEspera)}>Listo</button>
+            </div>
+          )}
+        </div>
+
+        <div className="chat-mensajes" aria-live="polite">
+          {avisoCaida && (
+            <div className="aviso-caida" role="status">
+              <Icono nombre="charla" />
+              <p>{avisoCaida}</p>
+              <button type="button" className="boton-icono" aria-label="Cerrar aviso" onClick={() => setAvisoCaida('')}><Icono nombre="cerrar" /></button>
+            </div>
+          )}
+          <LoDeAntes mensajes={antes} />
+          {agente.messages.length === 0 && !reanudando && antes.length === 0 && (
+            <div className="bienvenida">
+              <div className="bienvenida-cielo">
+                <Horizonte momento={momento} alto={168} />
+                <h1 className="saludo">
+                  <span>{saludoDe(momento)}.</span>
+                  <span>¿Qué hacemos hoy en {finca.nombre}?</span>
+                </h1>
+              </div>
+              <p className="suave bienvenida-texto">{BIENVENIDA[finca.rol] ?? BIENVENIDA.dueno}</p>
+              <div className="sugerencias">
+                {sugerencias.map((s) => (
+                  <button key={s.titulo} type="button" className="sugerencia" onClick={() => void mandar(s.pregunta)}>
+                    <span className="icono-doc" aria-hidden="true"><Icono nombre={s.icono} /></span>
+                    <span className="fila-texto"><span className="nombre-doc">{s.titulo}</span>{' '}<span className="suave meta-doc">{s.detalle}</span></span>
+                    <span className="fila-ir"><Icono nombre="adelante" tam={16} /></span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {mensajes.map((m) => (
+            <article key={m.id} className={m.role === 'user' ? 'turno usuario' : 'turno agente'}>
+              {m.role === 'assistant' && (conTexto(m) ? <MarcaAgente tam={28} /> : <span className="marca-hueco" aria-hidden="true" />)}
+              <div className="turno-cuerpo">
+                <Mensaje partes={m.parts} deUsuario={m.role === 'user'} />
+                {m.role === 'assistant' && partesDe(m)}
+                {m.metadata?.status === 'failed' && (
+                  <div className="fallo-turno" role="alert">
+                    <Icono nombre="alerta" tam={16} />
+                    <span>No se pudo responder este mensaje.</span>
+                    {conArchivo(m) && <span>Mande el archivo otra vez.</span>}
+                    {m.role === 'user' && !ocupado && !conArchivo(m) && (
+                      <button type="button" onClick={() => reintentarMensaje(m)}><Icono nombre="reintentar" tam={16} />Intentar de nuevo</button>
+                    )}
+                    <button type="button" onClick={() => setQuitados((q) => [...q, m.id])}>Quitar</button>
+                  </div>
+                )}
+              </div>
+            </article>
+          ))}
+          {ocupado && !herramientaCorriendo && (
+            <div className="pensando" role="status">
+              {ultimo?.role === 'assistant' && conTexto(ultimo) ? <span className="marca-hueco" aria-hidden="true" /> : <MarcaAgente tam={28} />}
+              <span className="puntos" aria-hidden="true"><i /><i /><i /></span>
+              <span className="oculto">Pensando…</span>
+            </div>
+          )}
+          {siguientes.length > 0 && (
+            <div className="siguientes" aria-label="Siguientes pasos">
+              {siguientes.map((t) => (
+                <button key={t} type="button" className="siguiente" onClick={() => void mandar(t)}>{t}</button>
               ))}
             </div>
-          </div>
-        )}
-        {mensajes.map((m) => (
-          <article key={m.id} className={m.role === 'user' ? 'turno usuario' : 'turno agente'}>
-            {m.role === 'assistant' && (conTexto(m) ? <MarcaAgente tam={28} /> : <span className="marca-hueco" aria-hidden="true" />)}
-            <div className="turno-cuerpo">
-              <Mensaje partes={m.parts} deUsuario={m.role === 'user'} />
-              {m.role === 'assistant' && partesDe(m)}
-              {m.metadata?.status === 'failed' && (
-                <div className="fallo-turno" role="alert">
-                  <Icono nombre="alerta" tam={16} />
-                  <span>No se pudo responder este mensaje.</span>
-                  {conArchivo(m) && <span>Mande el archivo otra vez.</span>}
-                  {m.role === 'user' && !ocupado && !conArchivo(m) && (
-                    <button type="button" onClick={() => reintentarMensaje(m)}><Icono nombre="reintentar" tam={16} />Intentar de nuevo</button>
-                  )}
-                  <button type="button" onClick={() => setQuitados((q) => [...q, m.id])}>Quitar</button>
-                </div>
-              )}
-            </div>
-          </article>
-        ))}
-        {ocupado && !herramientaCorriendo && (
-          <div className="pensando" role="status">
-            {ultimo?.role === 'assistant' && conTexto(ultimo) ? <span className="marca-hueco" aria-hidden="true" /> : <MarcaAgente tam={28} />}
-            <span className="puntos" aria-hidden="true"><i /><i /><i /></span>
-            <span className="oculto">Pensando…</span>
-          </div>
-        )}
-        {siguientes.length > 0 && (
-          <div className="siguientes" aria-label="Siguientes pasos">
-            {siguientes.map((t) => (
-              <button key={t} type="button" className="siguiente" onClick={() => void mandar(t)}>{t}</button>
-            ))}
-          </div>
-        )}
-        {agente.error && !sesionMuerta(agente.error) && <p role="alert" className="aviso-chat error">{mensajeDeError(agente.error)}</p>}
-        {errorEnvio && <p role="alert" className="aviso-chat error">{errorEnvio}</p>}
+          )}
+          {agente.error && !sesionMuerta(agente.error) && <p role="alert" className="aviso-chat error">{mensajeDeError(agente.error)}</p>}
+          {errorEnvio && <p role="alert" className="aviso-chat error">{errorEnvio}</p>}
+        </div>
+
+        <div className="chat-pie">
+          {abiertas.length > 0 && (
+            <p className="aviso-pendiente" role="status">
+              <Icono nombre="alerta" />
+              <span>{avisoTarjeta || (abiertas.length === 1
+                ? <><strong>Todavía no está guardado:</strong> revise la tarjeta y toque el botón.</>
+                : <><strong>{abiertas.length} tarjetas sin guardar:</strong> revise cada una y toque su botón.</>)}</span>
+            </p>
+          )}
+          <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={(e) => mandarEnvio(e, false, true)}
+            yaSubidos={yaSubidos} onQuitarYaSubido={(id) => setYaSubidos((l) => l.filter((d) => d.id !== id))} />
+        </div>
         <div ref={fin} />
       </div>
-
-      {abiertas.length > 0 && (
-        <p className="aviso-pendiente" role="status">
-          <Icono nombre="alerta" />
-          <span>{avisoTarjeta || (abiertas.length === 1
-            ? <><strong>Todavía no está guardado:</strong> revise la tarjeta y toque el botón.</>
-            : <><strong>{abiertas.length} tarjetas sin guardar:</strong> revise cada una y toque su botón.</>)}</span>
-        </p>
-      )}
-      <Compositor empresaId={finca.empresaId} conversacion={agente.session?.sessionId} deshabilitado={reanudando} onMandar={(e) => mandarEnvio(e, false, true)}
-        yaSubidos={yaSubidos} onQuitarYaSubido={(id) => setYaSubidos((l) => l.filter((d) => d.id !== id))} />
       <nav className="pestanas-app" aria-label="Secciones">
-        <button type="button" className="pestana" aria-current={pestana === 'agente' ? 'page' : undefined} onClick={() => irA('agente')}>
-          <span className="pestana-icono"><Icono nombre="charla" tam={24} /></span><span className="pestana-nombre">Agente</span>
-        </button>
-        {puedeManga && (
-          <button type="button" className="pestana" aria-label="Anotar en el campo" aria-current={pestana === 'campo' ? 'page' : undefined} onClick={() => irA('campo')}>
-            <span className="pestana-icono"><Icono nombre="libreta" tam={24} /></span><span className="pestana-nombre">Anotar</span>
+        <div className={puedeManga ? 'barra-pestanas vidrio' : 'barra-pestanas pocas vidrio'}>
+          {puedeManga && pestanaDe('campo', 'Anotar', 'libreta', 'Anotar en el campo')}
+          {puedeManga && pestanaDe('manga', 'Manga', 'balanza')}
+          {!puedeManga && pestanaDe('documentos', 'Documentos', 'carpeta')}
+          <button type="button" className="pestana pestana-centro" aria-current={pestana === 'agente' ? 'page' : undefined} onClick={() => irA('agente')}>
+            <span className="pestana-icono"><LogoApp /></span><span className="pestana-nombre">Agente</span>
           </button>
-        )}
-        {puedeManga && (
-          <button type="button" className="pestana" aria-current={pestana === 'manga' ? 'page' : undefined} onClick={() => irA('manga')}>
-            <span className="pestana-icono"><Icono nombre="balanza" tam={24} /></span><span className="pestana-nombre">Manga</span>
-          </button>
-        )}
-        <button type="button" className="pestana" aria-current={pestana === 'documentos' ? 'page' : undefined} onClick={() => irA('documentos')}>
-          <span className="pestana-icono"><Icono nombre="carpeta" tam={24} /></span><span className="pestana-nombre">Documentos</span>
-        </button>
-        <Avisos empresaId={finca.empresaId} comoPestana onPreguntar={preguntarAviso} />
+          {puedeManga && pestanaDe('documentos', 'Documentos', 'carpeta')}
+          <Avisos empresaId={finca.empresaId} comoPestana onPreguntar={preguntarAviso} />
+        </div>
       </nav>
       {menu && (
         <Hoja titulo={finca.nombre} onCerrar={() => setMenu(false)}>

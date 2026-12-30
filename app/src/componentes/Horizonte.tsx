@@ -65,11 +65,6 @@ const CIELO: Record<Momento, Paleta> = {
   },
 };
 
-/** El color de arriba del cielo de este momento: tiñe la parte de arriba del chat (lo único que brilla). */
-export function tonoCielo(m: Momento): string {
-  return CIELO[m].arriba;
-}
-
 /** Estrellas fijas (siempre las mismas): posición, tamaño y brillo. */
 const ESTRELLAS: [number, number, number, number][] = (() => {
   let s = 7;

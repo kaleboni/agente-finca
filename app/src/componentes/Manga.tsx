@@ -208,7 +208,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
                   <ul className="lista-docs">
                     {zonas.map((z) => (
                       <li key={z.id}><button type="button" className="fila-doc" onClick={() => void elegir(z.id)}>
-                        <span className="icono-doc naranja" aria-hidden="true"><Icono nombre="vaca" /></span><span className="nombre-doc">{z.nombre}</span><span className="meta-doc suave">{z.cabezas} animales</span>
+                        <span className="icono-doc" aria-hidden="true"><Icono nombre="vaca" /></span><span className="fila-texto"><span className="nombre-doc">{z.nombre}</span>{' '}<span className="meta-doc suave">{z.cabezas} animales</span></span><span className="fila-ir"><Icono nombre="adelante" tam={16} /></span>
                       </button></li>
                     ))}
                   </ul>

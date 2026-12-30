@@ -208,7 +208,7 @@ export function Confirmacion(p: {
   return (
     <section className={borra ? 'confirmacion borra' : 'confirmacion'} aria-label={`${borra ? 'Confirmar borrado' : 'Confirmar'}: ${p.titulo}`}>
       <div className="confirmacion-cabeza">
-        <span className={`icono-doc ${borra ? 'rojo' : 'verde'}`} aria-hidden="true"><Icono nombre={borra ? 'basurero' : 'listo'} /></span>
+        <span className={borra ? 'icono-doc rojo' : 'icono-doc dorado'} aria-hidden="true"><Icono nombre={borra ? 'basurero' : 'listo'} /></span>
         <div>
           <p className="confirmacion-titulo"><strong>{titulo}</strong></p>
           <p className="suave confirmacion-sub">{borra ? 'Se borra para siempre: revise que sea este.' : 'Revise antes de guardar.'}</p>

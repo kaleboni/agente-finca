@@ -145,3 +145,41 @@ describe('un mensaje que no se pudo responder', () => {
     expect(screen.getByText(/Mande el archivo otra vez/)).toBeTruthy();
   });
 });
+
+describe('la barra de abajo', () => {
+  const nombres = () => [...document.querySelectorAll('.barra-pestanas .pestana-nombre')].map((e) => e.textContent);
+  const barra = (rol: string) => render(
+    <Chat usuarioId="u-1" finca={{ ...FINCA, rol } as never} onCambiarFinca={vi.fn()} onSalir={vi.fn()} puedeCambiar={false} onReiniciar={vi.fn()} />,
+  );
+
+  it.each(['peon', 'contador'])('el agente queda en el centro para el puesto %s, con tres pestañas', (rol) => {
+    armar();
+    barra(rol);
+    expect(nombres()).toEqual(['Documentos', 'Agente', 'Avisos']);
+  });
+
+  it('el agente lleva el logo de la app y empieza elegido', () => {
+    armar();
+    barra('peon');
+    const agente = screen.getByRole('button', { name: 'Agente' });
+    expect(agente.querySelector('.logo-app')).not.toBeNull();
+    expect(agente.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('los avisos se abren sobre toda la pantalla y no adentro de la barra', async () => {
+    armar();
+    barra('peon');
+    await userEvent.click(screen.getByRole('button', { name: /^Avisos/ }));
+    expect(screen.getByRole('dialog', { name: 'Avisos' }).closest('.barra-pestanas')).toBeNull();
+  });
+
+  it('sin red, la cabeza lo dice donde va el puesto', async () => {
+    armar();
+    barra('dueno');
+    expect(screen.queryByText('Sin señal')).toBeNull();
+    const red = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => { window.dispatchEvent(new Event('offline')); });
+    expect(screen.getByText('Sin señal')).toBeTruthy();
+    red.mockRestore();
+  });
+});
