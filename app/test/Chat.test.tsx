@@ -183,3 +183,26 @@ describe('la barra de abajo', () => {
     red.mockRestore();
   });
 });
+
+describe('el inicio', () => {
+  const avisos = [
+    { id: '1', tipo: 'pesa', texto: 'Mañana toca pesar Bajo 1.', creadoEn: '2026-12-30T12:00:00Z', leida: false },
+    { id: '2', tipo: 'insumo', texto: 'Quedan pacas para 12 días.', creadoEn: '2026-12-30T12:00:00Z', leida: false },
+    { id: '3', tipo: 'retiro', texto: 'D09 salió de retiro.', creadoEn: '2026-12-29T12:00:00Z', leida: true },
+  ];
+
+  it('enseña el primer aviso sin leer y cuántos más hay; tocarlo abre los avisos', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => (String(u).endsWith('/leida') ? new Response(null, { status: 204 }) : new Response(JSON.stringify({ notificaciones: avisos }), { status: 200 }))));
+    armar();
+    pintar();
+    const fila = await screen.findByRole('button', { name: /Mañana toca pesar Bajo 1\. Y 1 aviso más/ });
+    await userEvent.click(fila);
+    expect((await screen.findByRole('dialog', { name: 'Avisos' })).textContent).toContain('Quedan pacas para 12 días.');
+  });
+
+  it('con la conversación empezada ya no está', () => {
+    armar({ messages: [{ id: 'm', role: 'user', parts: [{ type: 'text', text: 'Hola' }], metadata: { status: 'complete' } }] });
+    pintar();
+    expect(screen.queryByText(/Qué hacemos hoy/)).toBeNull();
+  });
+});

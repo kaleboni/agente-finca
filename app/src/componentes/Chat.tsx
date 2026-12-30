@@ -1,6 +1,6 @@
 import { session as sesionDe, showsActivity } from 'eve/events';
 import { useEveAgent, type EveMessage, type EveToolPart } from 'eve/react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { tokenVigente } from '../sesion.js';
 import { Actividad, estaCorriendo } from './Actividad.js';
 import { LoDeAntes } from './LoDeAntes.js';
@@ -8,7 +8,7 @@ import { anotarContinuacion, guardarPorSeguir, porSeguir, traerMensajes, type Me
 import { Horizonte, momentoDe, saludoDe } from './Horizonte.js';
 import { Icono, LogoApp, MarcaAgente, type NombreIcono } from './Iconos.js';
 import { separarSiguientes } from '../siguientes.js';
-import { Avisos } from './Avisos.js';
+import { Avisos, iconoDeAviso, type Aviso } from './Avisos.js';
 import { guardarConversacion, listaConversaciones, tituloDe, type Conversacion } from '../conversaciones.js';
 import { Catalogo } from './Catalogo.js';
 import { Conversaciones } from './Conversaciones.js';
@@ -21,6 +21,7 @@ import { Campo } from './Campo.js';
 import { Hoja } from './Hoja.js';
 import { Manga } from './Manga.js';
 import { Mensaje } from './Mensaje.js';
+import { mensajeGuardado, ReciboDeTarjeta } from './Recibo.js';
 import { abrirCola, avisosVigentes, programarReintentos, sincronizar, sumarAvisos, type AvisoCampo, type Cola, type Pendiente, type RegistroPendiente } from '../manga/cola.js';
 import { RegistrosRechazados } from './RegistrosRechazados.js';
 import { mandarPendiente } from '../manga/enviar.js';
@@ -106,22 +107,14 @@ const SUGERENCIAS: Record<'peon' | 'administrador' | 'dueno' | 'contador', Suger
   ],
 };
 
-/** Lo que cada puesto puede hacer con el agente: el peón y el contador consultan, no anotan. */
-const BIENVENIDA: Record<string, string> = {
-  dueno: 'Pregunte lo que quiera de la finca o cuéntele qué pasó, escrito o con el micrófono: pesas, tratamientos, gastos, compras, lo que vio en el potrero.',
-  administrador: 'Pregunte lo que quiera de la finca o cuéntele qué pasó, escrito o con el micrófono: pesas, tratamientos, gastos, compras, lo que vio en el potrero.',
-  peon: 'Pregunte lo que quiera de la finca, escrito o con el micrófono: lo que toca hoy, los animales por atender, las pacas y los potreros.',
-  contador: 'Pregunte por las compras, las ventas, los gastos y las facturas, escrito o con el micrófono.',
-};
-
-/** Si el mensaje ya trae texto: la marca del agente va solo junto al texto, no junto a una respuesta que aún no empieza. */
+/** Si el mensaje ya trae texto: mientras no haya, la firma del agente va con los puntos de «pensando». */
 const conTexto = (m: EveMessage) => m.parts.some((p) => p.type === 'text' && Boolean((p as { text?: string }).text?.trim()));
 
 /** Un envío fallido con archivo: eve solo guarda «[file: nombre]» en el texto, así que reintentarlo mandaría el texto sin el archivo. */
 const conArchivo = (m: EveMessage) => m.parts.some((p) => p.type === 'text' && /\[file: .+\]/.test((p as { text: string }).text));
 
 const CERRADA = 'La conversación anterior se cerró. Seguimos en una nueva: lo que está guardado en la finca no se pierde.';
-const CERRADA_CON_MEMORIA = 'La conversación se había cerrado, pero aquí está lo que hablaron. Siga escribiendo: el agente lo tiene presente.';
+const CERRADA_CON_MEMORIA = 'La conversación se había cerrado, pero aquí está lo que hablaron. Siga donde quedó: el agente lo tiene presente.';
 
 export default Chat;
 
@@ -178,6 +171,9 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   /** Las claves de lo anotado en este teléfono que todavía no llega a la finca (ni lo rechazó). */
   const [esperando, setEsperando] = useState<string[]>([]);
   const [menu, setMenu] = useState(false);
+  // El inicio enseña el primer aviso sin leer; tocarlo abre la misma hoja de la pestaña (un número nuevo cada vez).
+  const [sinLeer, setSinLeer] = useState<Aviso[]>([]);
+  const [verAvisos, setVerAvisos] = useState(0);
   const [momento] = useState(() => momentoDe());
   const senal = useSenal();
 
@@ -413,7 +409,13 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     if (p.state === 'rejected') return <p key={p.callId ?? i} className="actividad hecho">No se guardó: {nombreLegible(nombre)}</p>;
     const salida = 'output' in p ? p.output : undefined;
     if (p.state === 'completed' && salida) {
-      return <DocumentoChip key={p.callId ?? i} salida={salida} onAbrir={(id) => setCatalogo({ abrirId: id })} />;
+      const guardado = mensajeGuardado(p);
+      return (
+        <Fragment key={p.callId ?? i}>
+          {guardado && <ReciboDeTarjeta nombre={nombre} datos={datos} mensaje={guardado} />}
+          <DocumentoChip salida={salida} onAbrir={(id) => setCatalogo({ abrirId: id })} />
+        </Fragment>
+      );
     }
     return <Actividad key={p.callId ?? i} nombre={nombre} estado={p.state} />;
   });
@@ -449,11 +451,43 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     void mandar(`Sobre este aviso: «${texto}» ¿Qué hago?`);
   };
 
+  // El inicio: sin nada hablado todavía. El potrero va de orilla a orilla debajo de la cabeza y lo demás en una hoja.
+  const enCasa = agente.messages.length === 0 && !reanudando && antes.length === 0;
+  const caida = avisoCaida && (
+    <div className="aviso-caida" role="status">
+      <Icono nombre="charla" />
+      <p>{avisoCaida}</p>
+      <button type="button" className="boton-icono" aria-label="Cerrar aviso" onClick={() => setAvisoCaida('')}><Icono nombre="cerrar" /></button>
+    </div>
+  );
+  const firma = <p className="firma" aria-hidden="true"><MarcaAgente tam={24} />Agente</p>;
+  /** Lo que la finca no aceptó, lo que falta mandar y lo que ya llegó: en el inicio va en la hoja y en el chat, bajo la cabeza. */
+  const franjas = (
+    <>
+      <Consumo empresaId={finca.empresaId} rol={finca.rol} soloAlerta />
+      {cola && <RegistrosRechazados cola={cola} rechazados={rechazadas} ajenas={ajenas} onCambio={() => reintentar.current()} onCorregir={(p) => setCampo({ editar: p })} />}
+      {/* Lo que falta mandar va en dorado; lo que ya está en la finca, en verde. */}
+      {(quedan > 0 || enEspera.length > 0) && (
+        <div className="avisos-manga espera" role="status">
+          {quedan > 0 && <p className="con-icono"><Icono nombre={pendientes.otros ? 'libreta' : 'balanza'} /><span>{textoPendientes(pendientes)}</span></p>}
+          {enEspera.map((a) => <p key={a.texto} className="con-icono"><Icono nombre={a.icono} /><span>{a.texto}</span></p>)}
+          {enEspera.length > 0 && <button type="button" className="enlace" onClick={() => setAvisosManga(llegados)}>Listo</button>}
+        </div>
+      )}
+      {llegados.length > 0 && (
+        <div className="avisos-manga" role="status">
+          {llegados.map((a) => <p key={a.texto} className="con-icono"><Icono nombre={a.icono} /><span>{a.texto}</span></p>)}
+          <button type="button" className="enlace" onClick={() => setAvisosManga(enEspera)}>Listo</button>
+        </div>
+      )}
+    </>
+  );
+
   const delMenu = (accion: () => void) => () => { setMenu(false); accion(); };
 
   return (
     <div className="chat">
-      <div className="chat-corre">
+      <div className={enCasa ? 'chat-corre casa' : 'chat-corre'}>
         <div className="chat-techo">
           <header className="chat-cabeza">
             <button type="button" className="finca-nombre vidrio" aria-expanded={menu} onClick={() => setMenu(true)}>
@@ -468,43 +502,27 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
               <button type="button" className="boton-icono" aria-label="Menú" aria-expanded={menu} onClick={() => setMenu(true)}><Icono nombre="mas" tam={24} /></button>
             </div>
           </header>
-          <Consumo empresaId={finca.empresaId} rol={finca.rol} soloAlerta />
-          {cola && <RegistrosRechazados cola={cola} rechazados={rechazadas} ajenas={ajenas} onCambio={() => reintentar.current()} onCorregir={(p) => setCampo({ editar: p })} />}
-          {/* Lo que falta mandar va en dorado; lo que ya está en la finca, en verde. */}
-          {(quedan > 0 || enEspera.length > 0) && (
-            <div className="avisos-manga espera" role="status">
-              {quedan > 0 && <p className="con-icono"><Icono nombre={pendientes.otros ? 'libreta' : 'balanza'} /><span>{textoPendientes(pendientes)}</span></p>}
-              {enEspera.map((a) => <p key={a.texto} className="con-icono"><Icono nombre={a.icono} /><span>{a.texto}</span></p>)}
-              {enEspera.length > 0 && <button type="button" className="enlace" onClick={() => setAvisosManga(llegados)}>Listo</button>}
-            </div>
-          )}
-          {llegados.length > 0 && (
-            <div className="avisos-manga" role="status">
-              {llegados.map((a) => <p key={a.texto} className="con-icono"><Icono nombre={a.icono} /><span>{a.texto}</span></p>)}
-              <button type="button" className="enlace" onClick={() => setAvisosManga(enEspera)}>Listo</button>
-            </div>
-          )}
+          {!enCasa && franjas}
         </div>
 
-        <div className="chat-mensajes" aria-live="polite">
-          {avisoCaida && (
-            <div className="aviso-caida" role="status">
-              <Icono nombre="charla" />
-              <p>{avisoCaida}</p>
-              <button type="button" className="boton-icono" aria-label="Cerrar aviso" onClick={() => setAvisoCaida('')}><Icono nombre="cerrar" /></button>
+        {enCasa && (
+          <>
+            <div className="portada">
+              <Horizonte momento={momento} alto="100%" />
+              <h1><small>{saludoDe(momento)}</small>{' '}¿Qué hacemos hoy?</h1>
             </div>
-          )}
-          <LoDeAntes mensajes={antes} />
-          {agente.messages.length === 0 && !reanudando && antes.length === 0 && (
-            <div className="bienvenida">
-              <div className="bienvenida-cielo">
-                <Horizonte momento={momento} alto={168} />
-                <h1 className="saludo">
-                  <span>{saludoDe(momento)}.</span>
-                  <span>¿Qué hacemos hoy en {finca.nombre}?</span>
-                </h1>
-              </div>
-              <p className="suave bienvenida-texto">{BIENVENIDA[finca.rol] ?? BIENVENIDA.dueno}</p>
+            <div className="sobre">
+              {caida}
+              {franjas}
+              {sinLeer.length > 0 && (
+                <div className="lista-docs">
+                  <button type="button" className="fila-doc" onClick={() => setVerAvisos((n) => n + 1)}>
+                    <span className="icono-doc dorado" aria-hidden="true"><Icono nombre={iconoDeAviso(sinLeer[0].tipo)} /></span>
+                    <span className="fila-texto"><span className="nombre-doc">{sinLeer[0].texto}</span>{' '}<span className="suave meta-doc">{sinLeer.length === 1 ? 'Aviso de la finca' : sinLeer.length === 2 ? 'Y 1 aviso más' : `Y ${sinLeer.length - 1} avisos más`}</span></span>
+                    <span className="fila-ir"><Icono nombre="adelante" tam={16} /></span>
+                  </button>
+                </div>
+              )}
               <div className="sugerencias">
                 {sugerencias.map((s) => (
                   <button key={s.titulo} type="button" className="sugerencia" onClick={() => void mandar(s.pregunta)}>
@@ -515,22 +533,24 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
                 ))}
               </div>
             </div>
-          )}
-          {mensajes.map((m) => (
+          </>
+        )}
+        <div className="chat-mensajes" aria-live="polite">
+          <LoDeAntes mensajes={antes} />
+          {!enCasa && caida}
+          {mensajes.map((m, i) => (
             <article key={m.id} className={m.role === 'user' ? 'turno usuario' : 'turno agente'}>
-              {m.role === 'assistant' && (conTexto(m) ? <MarcaAgente tam={28} /> : <span className="marca-hueco" aria-hidden="true" />)}
+              {m.role === 'assistant' && mensajes[i - 1]?.role !== 'assistant' && firma}
               <div className="turno-cuerpo">
                 <Mensaje partes={m.parts} deUsuario={m.role === 'user'} />
                 {m.role === 'assistant' && partesDe(m)}
                 {m.metadata?.status === 'failed' && (
                   <div className="fallo-turno" role="alert">
-                    <Icono nombre="alerta" tam={16} />
-                    <span>No se pudo responder este mensaje.</span>
-                    {conArchivo(m) && <span>Mande el archivo otra vez.</span>}
+                    <p className="aviso-chat con-icono"><Icono nombre="alerta" /><span><strong>No se pudo responder este mensaje.</strong> {conArchivo(m) ? <span>Mande el archivo otra vez.</span> : 'Aquí sigue, no se perdió.'}</span></p>
+                    <button type="button" className="siguiente gris" onClick={() => setQuitados((q) => [...q, m.id])}>Quitar</button>
                     {m.role === 'user' && !ocupado && !conArchivo(m) && (
-                      <button type="button" onClick={() => reintentarMensaje(m)}><Icono nombre="reintentar" tam={16} />Intentar de nuevo</button>
+                      <button type="button" className="siguiente" onClick={() => reintentarMensaje(m)}><Icono nombre="reintentar" tam={16} />Intentar de nuevo</button>
                     )}
-                    <button type="button" onClick={() => setQuitados((q) => [...q, m.id])}>Quitar</button>
                   </div>
                 )}
               </div>
@@ -538,7 +558,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
           ))}
           {ocupado && !herramientaCorriendo && (
             <div className="pensando" role="status">
-              {ultimo?.role === 'assistant' && conTexto(ultimo) ? <span className="marca-hueco" aria-hidden="true" /> : <MarcaAgente tam={28} />}
+              {ultimo?.role === 'assistant' && conTexto(ultimo) ? null : firma}
               <span className="puntos" aria-hidden="true"><i /><i /><i /></span>
               <span className="oculto">Pensando…</span>
             </div>
@@ -577,7 +597,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
             <span className="pestana-icono"><LogoApp /></span><span className="pestana-nombre">Agente</span>
           </button>
           {puedeManga && pestanaDe('documentos', 'Documentos', 'carpeta')}
-          <Avisos empresaId={finca.empresaId} comoPestana onPreguntar={preguntarAviso} />
+          <Avisos empresaId={finca.empresaId} comoPestana onPreguntar={preguntarAviso} onSinLeer={setSinLeer} pedido={verAvisos} />
         </div>
       </nav>
       {menu && (

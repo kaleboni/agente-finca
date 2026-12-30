@@ -72,8 +72,8 @@ lista de fincas dentro de su tarjeta.
 | `--radio-minimo` | 4 | Muestras de color, código, la punta de la burbuja |
 | `--radio-chico` | 12 | Cuadritos de ícono |
 | `--radio-medio` | 14 | Campos y avisos |
-| `--radio-grande` | 22 | Tarjetas, listas, menús y el paisaje |
-| `--radio-hoja` | 30 | Lo que sube desde abajo |
+| `--radio-grande` | 22 | Tarjetas, listas y menús |
+| `--radio-hoja` | 30 | Lo que sube desde abajo y la hoja del inicio |
 | `--radio-pastilla` | 999 | Botones, pastillas y barras |
 
 ## Altos de lo que se toca
@@ -104,9 +104,16 @@ lista de fincas dentro de su tarjeta.
 - **Pantalla entera** (`.capa-pesa`, `.capa-entera`): un trabajo de principio a fin tapa la barra de pestañas y trae su
   botón redondo de volver o cerrar.
 - **Esqueleto** (`Esqueleto`): mientras baja una lista se ve su forma. El texto de qué se busca queda para quien no ve.
-- **Aviso** (`.nota`, `.aviso-*`, `.fallo-turno`, `.mapa-instruccion`, `.mapa-estado`): un recuadro de 12 de relleno.
+- **Aviso** (`.nota`, `.aviso-*`, `.mapa-instruccion`, `.mapa-estado`): un recuadro de 12 de relleno.
 - **Franja** (`.avisos-manga`, `.aviso-pendiente`, `.consumo`): un aviso fijo debajo de la cabeza o encima del cuadro de
   escribir. Flota como ellos.
+- **Inicio** (`.casa`, `.portada`, `.sobre`): el potrero va de orilla a orilla debajo de la cabeza y lo de hoy en una hoja
+  encima: primero lo que la finca no aceptó o falta mandar, después el primer aviso sin leer y de último las sugerencias.
+- **Firma** (`.firma`): quién habla, una vez arriba de la respuesta del agente. El texto, las tablas y las tarjetas usan todo el
+  ancho.
+- **Recibo** (`Recibo`): lo que ya quedó en la finca, donde estaba la tarjeta. Sale solo si la persona tocó el botón y el
+  servidor contestó bien; si no se sabe, no se dice.
+- **Tabla**: los números a la derecha y las palabras a la izquierda (lo decide `numerosALaDerecha` en `Mensaje.tsx`).
 - **Barra de pestañas** (`.barra-pestanas`): una pastilla que flota abajo. El agente va siempre en el centro con el logo de la
   app: Anotar, Manga, **Agente**, Documentos y Avisos; el peón y el contador tienen Documentos, **Agente** y Avisos, y la
   pastilla se encoge a lo suyo. Lo que corre por debajo deja libre `--alto-pestanas` al final.
@@ -151,8 +158,8 @@ la del teléfono (SF Pro en el iPhone), también en los títulos: no se baja nad
 | Variable | Puntos | Para qué |
 | --- | --- | --- |
 | `--t-pantalla` | 34 | El título de una pantalla |
-| `--t-titulo` | 28 | El título de la entrada y las teclas de la manga |
-| `--t-saludo` | 22 | El saludo y el título de una tarjeta de confirmar |
+| `--t-titulo` | 28 | El saludo del inicio, el título de la entrada y las teclas de la manga |
+| `--t-saludo` | 22 | El título de una tarjeta de confirmar |
 | `--t-campo` | 20 | Lo que se llena en el campo; el encabezado de una sección |
 | `--t-cuerpo` | 17 | El texto, los botones y las filas |
 | `--t-apoyo` | 15 | Avisos, tablas y etiquetas |

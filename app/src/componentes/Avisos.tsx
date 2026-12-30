@@ -3,9 +3,9 @@ import { api } from '../api.js';
 import { avisosNuevos, notificarSistema, pedirPermisoNotificar } from '../notificar.js';
 import { tokenVigente } from '../sesion.js';
 import { Hoja } from './Hoja.js';
-import { Icono } from './Iconos.js';
+import { Icono, type NombreIcono } from './Iconos.js';
 
-interface Aviso {
+export interface Aviso {
   id: string;
   tipo: string;
   texto: string;
@@ -16,12 +16,27 @@ interface Aviso {
 const CADA_MS = 60_000;
 const fecha = new Intl.DateTimeFormat('es-CR', { timeZone: 'America/Costa_Rica', day: '2-digit', month: '2-digit', year: 'numeric' });
 
+/** El dibujo de lo que trata el aviso (los tipos salen de mcp/src/dominio). Uno que no se conozca lleva la campana. */
+export function iconoDeAviso(tipo: string): NombreIcono {
+  if (/pesa|peso|engorda/.test(tipo)) return 'balanza';
+  if (/insumo|paca|existencia/.test(tipo)) return 'paca';
+  if (/retiro|tratamiento|sanitari|hallazgo|salud/.test(tipo)) return 'salud';
+  if (/ndvi|potrero|zona|pasto/.test(tipo)) return 'hoja';
+  if (/precio|perdida|venta|vender|gasto|consumo/.test(tipo)) return 'moneda';
+  if (/planilla|ccss|aguinaldo/.test(tipo)) return 'calendario';
+  if (/resumen/.test(tipo)) return 'pulso';
+  return /documento|factura/.test(tipo) ? 'carpeta' : 'campana';
+}
+
 /**
  * Campana con los avisos de la finca (recordatorios de pesa, insumos, potreros, resumen del lunes, consumo de IA).
  * Como pestaña de la barra de abajo, con su número de sin leer; los avisos se abren en una hoja de iOS y tocar
- * uno lo pregunta en el chat (onPreguntar).
+ * uno lo pregunta en el chat (onPreguntar). El inicio muestra el primero sin leer: lo recibe por `onSinLeer` y, al
+ * tocarlo, abre esta misma hoja cambiando `pedido`.
  */
-export function Avisos({ empresaId, comoPestana = false, onPreguntar }: { empresaId: string; comoPestana?: boolean; onPreguntar?(texto: string): void }) {
+export function Avisos({ empresaId, comoPestana = false, onPreguntar, onSinLeer, pedido = 0 }: {
+  empresaId: string; comoPestana?: boolean; onPreguntar?(texto: string): void; onSinLeer?(avisos: Aviso[]): void; pedido?: number;
+}) {
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [abierto, setAbierto] = useState(false);
   const vistos = useRef<string[] | null>(null);
@@ -70,6 +85,11 @@ export function Avisos({ empresaId, comoPestana = false, onPreguntar }: { empres
   }
 
   const sinLeer = avisos.filter((a) => !a.leida).length;
+  useEffect(() => { onSinLeer?.(avisos.filter((a) => !a.leida)); }, [avisos, onSinLeer]);
+  useEffect(() => {
+    if (pedido && !abierto) void abrir();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedido]);
 
   return (
     <div className={comoPestana ? 'avisos pestana-avisos' : 'avisos'}>

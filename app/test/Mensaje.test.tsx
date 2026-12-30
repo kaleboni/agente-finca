@@ -23,6 +23,13 @@ describe('mensaje', () => {
     expect(getComputedStyle(caja).overflowX === 'auto' || caja.style.overflowX === 'auto').toBe(true);
   });
 
+  it('las columnas de números van a la derecha; las de palabras, no', () => {
+    const texto = ['| Zona | Promedio | Costo | Cambio | Estado | Último |', '| --- | --- | --- | --- | --- | --- |', '| Bajo 1 | 361,9 kg | ₡3 140 | +4 % | Listo | 3 dic |', '| Alto | — | ₡900 | -1,5 % | 2 cojos y 1 herido | ayer |'].join('\n');
+    const { container } = render(<Mensaje deUsuario={false} partes={[{ type: 'text', id: 'p1', text: texto }] as never} />);
+    expect([...container.querySelectorAll('th')].filter((c) => c.className === 'numero').map((c) => c.textContent)).toEqual(['Promedio', 'Costo', 'Cambio']);
+    expect(container.querySelectorAll('td.numero')).toHaveLength(6);
+  });
+
   it('el mensaje del usuario va como texto, sin markdown', () => {
     const { container } = render(<Mensaje deUsuario partes={[{ type: 'text', text: '**hola**' }] as never} />);
     expect(container.textContent).toContain('**hola**');
@@ -33,7 +40,7 @@ describe('mensaje', () => {
 describe('actividad', () => {
   it('dice qué está revisando mientras corre', () => {
     const { container } = render(<Actividad nombre="finca__existencias_insumos" estado="running" />);
-    expect(container.textContent).toContain('Revisando existencias insumos');
+    expect(container.textContent).toContain('Revisando los insumos…');
   });
 
   it('cuando termina no dice nada', () => {

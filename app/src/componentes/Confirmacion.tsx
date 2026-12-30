@@ -163,6 +163,15 @@ function Tabla({ filas, nombre = etiqueta }: { filas: Record<string, unknown>[];
   );
 }
 
+/** El título de la tarjeta, dicho como en la finca. El recibo de lo ya guardado usa el mismo, para que se reconozca. */
+export function tituloTarjeta(nombre: string, datos: unknown): string {
+  const d = datos && typeof datos === 'object' && !Array.isArray(datos) ? (datos as Record<string, unknown>) : {};
+  const legible = nombreLegible(nombre);
+  if (esBorrado(nombre)) return `Borrar ${esteDe(d.tabla) || 'esto'}`;
+  const aplicaciones = legible === 'registrar tratamiento' ? aplicacionesDe(d.aplicaciones) : null;
+  return aplicaciones ? tituloTratamiento(aplicaciones) : (TITULOS[legible] ?? conMayuscula(legible));
+}
+
 export function Confirmacion(p: {
   titulo: string; datos: unknown;
   /** Si devuelve una promesa que falla (sin señal), la tarjeta se vuelve a abrir para intentar otra vez. */

@@ -4,7 +4,7 @@
  * el chat y al entrar. Es un SVG dibujado aquí (no una foto): pesa poco y se ve nítido en cualquier pantalla.
  *
  * Cómo se recorta: el dibujo es de 400 × 200 y se ancla abajo al centro. Al entrar (alto) se cortan los lados,
- * y la tarjeta tapa lo de abajo de y = 160; en el chat (ancho) se corta un poco de cielo, y el saludo va arriba
+ * y la tarjeta tapa lo de abajo de y = 160; en el inicio la hoja tapa los últimos 30 px, y el saludo va arriba
  * a la izquierda. Por eso lo importante vive entre x = 50 y x = 350, el astro a la derecha y lo de abajo es cerca y pasto.
  */
 export type Momento = 'madrugada' | 'dia' | 'tarde' | 'noche';
@@ -105,7 +105,7 @@ function Nube({ x, y, ancho, id, c }: { x: number; y: number; ancho: number; id:
   );
 }
 
-export function Horizonte({ momento, alto = 150 }: { momento: Momento; alto?: number }) {
+export function Horizonte({ momento, alto = 150 }: { momento: Momento; alto?: number | string }) {
   const c = CIELO[momento];
   const id = `hz-${momento}`;
   const noche = momento === 'noche';

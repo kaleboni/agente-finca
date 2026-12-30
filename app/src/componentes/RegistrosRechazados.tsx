@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { corregirRechazada, esPesa, type Cola, type Pendiente, type PesaPendiente, type RegistroPendiente } from '../manga/cola.js';
 import { fechaHora, fmt, NOMBRE_TIPO } from '../manga/enviar.js';
-import { Icono } from './Iconos.js';
+import { Icono, type NombreIcono } from './Iconos.js';
 
+const ICONO_TIPO: Record<RegistroPendiente['tipo'], NombreIcono> = { tratamiento: 'jeringa', movimiento: 'mover', muerte: 'baja', nota: 'nota' };
 const fechaCorta = (f: string) => f.split('-').reverse().join('/');
 
 /**
@@ -23,29 +24,34 @@ export function RegistrosRechazados({ cola, rechazados, ajenas = 0, onCambio, on
     }
   };
   const descartar = (p: Pendiente) => (
-    <button type="button" className="boton peligro" disabled={ocupado} onClick={() => void hacer(() => cola.quitar(p.clave))}>Descartar</button>
+    <button type="button" className="boton texto peligro" disabled={ocupado} onClick={() => void hacer(() => cola.quitar(p.clave))}>Descartar</button>
+  );
+  /** Qué era, por qué no se aceptó y qué se había anotado. */
+  const que = (icono: NombreIcono, titulo: string, motivo: string | undefined, anotado: string) => (
+    <div className="rechazo">
+      <span className="icono-doc rojo" aria-hidden="true"><Icono nombre={icono} /></span>
+      <div><strong>{titulo}</strong><p>{motivo}</p><p className="suave">{anotado}</p></div>
+    </div>
   );
   const pesa = (p: PesaPendiente) => (
     <div key={p.clave}>
-      <p className="con-icono"><Icono nombre="balanza" /><span><strong>Pesa de {p.zonaNombre} del {fechaCorta(p.fecha)} no se guardó.</strong> {p.error}</span></p>
-      <p className="suave">{p.lineas.map((l) => `${l.arete}: ${fmt(l.pesoKg)} kg`).join(' · ')}</p>
-      <div className="acciones-visor">
+      {que('balanza', `Pesa de ${p.zonaNombre} del ${fechaCorta(p.fecha)} no se guardó.`, p.error, p.lineas.map((l) => `${l.arete}: ${fmt(l.pesoKg)} kg`).join(' · '))}
+      <div className="acciones">
+        {descartar(p)}
         {p.desconocidos?.length ? (
-          <button type="button" className="boton" disabled={ocupado} onClick={() => void hacer(() => corregirRechazada(cola, p.clave))}>
+          <button type="button" className="boton secundario" disabled={ocupado} onClick={() => void hacer(() => corregirRechazada(cola, p.clave))}>
             {`Mandar sin ${p.desconocidos.join(', ')}`}
           </button>
         ) : null}
-        {descartar(p)}
       </div>
     </div>
   );
   const registro = (p: RegistroPendiente) => (
     <div key={p.clave}>
-      <p className="con-icono"><Icono nombre="libreta" /><span><strong>{NOMBRE_TIPO[p.tipo]} del {fechaHora(p.ocurridoEn)} no se guardó.</strong> {p.error}</span></p>
-      <p className="suave">{p.resumen.join(' ')}</p>
-      <div className="acciones-visor">
-        <button type="button" className="boton" disabled={ocupado} onClick={() => onCorregir(p)}>Corregir</button>
+      {que(ICONO_TIPO[p.tipo], `${NOMBRE_TIPO[p.tipo]} del ${fechaHora(p.ocurridoEn)} no se guardó.`, p.error, p.resumen.join(' '))}
+      <div className="acciones">
         {descartar(p)}
+        <button type="button" className="boton secundario" disabled={ocupado} onClick={() => onCorregir(p)}>Corregir</button>
       </div>
     </div>
   );
