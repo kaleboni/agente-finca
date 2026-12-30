@@ -509,7 +509,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .confirmacion .tabla-scroll { box-shadow: none; border: var(--contorno); border-radius: var(--radio-medio); }
 .respuesta .tabla-scroll { margin-bottom: var(--esp-3); }
 table { border-collapse: collapse; font-size: var(--t-apoyo); min-width: 100%; }
-th, td { text-align: left; padding: 10px var(--esp-3); border-bottom: var(--separador); white-space: nowrap; }
+th, td { text-align: left; padding: 10px var(--esp-2); border-bottom: var(--separador); white-space: nowrap; }
 tr:last-child td { border-bottom: 0; }
 th { font-weight: 500; font-size: var(--t-chico); color: var(--suave); vertical-align: bottom; }
 td { font-variant-numeric: tabular-nums; }
