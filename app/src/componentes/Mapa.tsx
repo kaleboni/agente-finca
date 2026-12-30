@@ -184,12 +184,12 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
     <section className="mapa" aria-label="Mapa de potreros">
       <header className="mapa-cabeza">
         <h2>Mapa de potreros</h2>
-        <button type="button" className="boton-icono" aria-label="Cerrar el mapa" onClick={onCerrar}><Icono nombre="cerrar" /></button>
+        <button type="button" className="boton-icono" aria-label="Cerrar el mapa" onClick={onCerrar}><Icono nombre="cerrar" tam={24} /></button>
       </header>
       <div className="mapa-cuerpo">
         <div ref={div} className="mapa-lienzo" data-testid="lienzo" />
         <button type="button" className="mapa-ubicarme" onClick={ubicarme} disabled={ubicando}>
-          <Icono nombre="ubicacion" tam={18} />{ubicando ? 'Buscando…' : 'Mi ubicación'}
+          <Icono nombre="ubicacion" tam={20} />{ubicando ? 'Buscando…' : 'Mi ubicación'}
         </button>
         {fondo.estado === 'cargando' && hayDatos && <p className="mapa-estado" role="status">Bajando la foto del satélite…</p>}
         {(fondo.estado === 'falta' || fondo.estado === 'error') && <p className="mapa-estado aviso" role="status">{fondo.texto}</p>}
@@ -215,7 +215,7 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
                   <i className="mapa-color" style={{ background: colorDe(zona) ?? 'transparent' }} aria-hidden="true" />
                   <h3>{zona.nombre}</h3>
                   {zona.areaHa !== null && <span className="suave">{numero.format(zona.areaHa)} ha dibujadas</span>}
-                  <button type="button" className="boton-icono" aria-label="Quitar selección" onClick={() => { cancelar(); setSel(null); }}><Icono nombre="cerrar" tam={18} /></button>
+                  <button type="button" className="boton-icono" aria-label="Quitar selección" onClick={() => { cancelar(); setSel(null); }}><Icono nombre="cerrar" tam={20} /></button>
                 </div>
                 {lineasVerde(zona).map((l) => <p key={l}>{l}</p>)}
                 {modo === 'dibujando' && <p className="mapa-instruccion">Toque cada esquina del potrero en el mapa. Para cerrarlo, toque la primera esquina.</p>}
@@ -225,7 +225,7 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
                 <div className="mapa-acciones">
                   {!editando && modo !== 'borrar' && (
                     <button type="button" className="boton secundario" onClick={() => onPreguntar(`¿Cómo está el pasto de ${zona.nombre}? ¿Ya está listo para entrar?`)}>
-                      <Icono nombre="charla" tam={18} />Preguntar al agente
+                      <Icono nombre="charla" tam={20} />Preguntar al agente
                     </button>
                   )}
                   {datos.puedeDibujar && modo === 'ver' && (zona.geometria
@@ -234,14 +234,14 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
                       <button type="button" className="boton peligro" onClick={() => setModo('borrar')}>Borrar dibujo</button>
                     </>
                     : <button type="button" className="boton" onClick={() => empezar('dibujando')}>Dibujar {zona.nombre}</button>)}
+                  {editando && <button type="button" className="boton secundario" disabled={guardando} onClick={cancelar}>Cancelar</button>}
                   {modo === 'dibujado' && <button type="button" className="boton" disabled={guardando} onClick={() => void guardar(lienzo.current?.dibujoActual() ?? null)}>{guardando ? 'Guardando…' : 'Guardar dibujo'}</button>}
                   {modo === 'corrigiendo' && <button type="button" className="boton" disabled={guardando} onClick={() => void guardar(lienzo.current?.dibujoActual() ?? null)}>{guardando ? 'Guardando…' : 'Guardar cambios'}</button>}
-                  {editando && <button type="button" className="boton secundario" disabled={guardando} onClick={cancelar}>Cancelar</button>}
                   {modo === 'borrar' && (
                     <>
                       <p className="mapa-instruccion">¿Borrar el dibujo de {zona.nombre}? También se borra su verde del satélite.</p>
-                      <button type="button" className="boton peligro-lleno" disabled={guardando} onClick={() => void guardar(null)}>Sí, borrar el dibujo</button>
                       <button type="button" className="boton secundario" onClick={() => setModo('ver')}>No</button>
+                      <button type="button" className="boton peligro-lleno" disabled={guardando} onClick={() => void guardar(null)}>Sí, borrar el dibujo</button>
                     </>
                   )}
                 </div>

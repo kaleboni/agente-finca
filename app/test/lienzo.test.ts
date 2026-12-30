@@ -7,6 +7,14 @@ afterEach(() => {
 });
 
 describe('lienzo del mapa (Leaflet de verdad)', () => {
+  it('acercar y alejar van abajo: arriba tapaban el aviso del mapa', () => {
+    const div = document.body.appendChild(document.createElement('div'));
+    const lienzo = crearLienzo(div, { alTocar: vi.fn() });
+    expect(div.querySelector('.leaflet-bottom.leaflet-left .leaflet-control-zoom')).not.toBeNull();
+    expect(div.querySelector('.leaflet-top .leaflet-control-zoom')).toBeNull();
+    lienzo.destruir();
+  });
+
   it('el nombre de una zona sale como texto, nunca como HTML (lo escribe la gente)', () => {
     const div = document.createElement('div');
     div.style.width = '400px';

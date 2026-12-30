@@ -1,4 +1,7 @@
-/** Íconos de trazo, del mismo grosor, en lugar de emojis (que cambian de un teléfono a otro). */
+/**
+ * Íconos de trazo, del mismo grosor, en lugar de emojis (que cambian de un teléfono a otro).
+ * Cada uno quiere decir una sola cosa en toda la app: si hace falta otra idea, se dibuja otro ícono.
+ */
 const TRAZOS = {
   carpeta: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   balanza: <><path d="M12 3v18M5 21h14M6 7h12" /><path d="M6 7l-3 7a3 3 0 0 0 6 0zM18 7l-3 7a3 3 0 0 0 6 0z" /></>,
@@ -37,14 +40,38 @@ const TRAZOS = {
   // Mapa doblado en tres (el mapa de potreros) y la flecha de "mi ubicación".
   mapa: <><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z" /><path d="M9 4v14M15 6v14" /></>,
   ubicacion: <path d="M20 4L3 11l7 3 3 7z" />,
+  campana: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>,
+  atras: <path d="M15 5l-7 7 7 7" />,
+  // Lo que se anota en el campo: aplicar, pasar de un corral a otro, una muerte y algo que recordar.
+  // «mover» no lleva una puerta con flecha (eso es Salir) y «baja» no lleva la cara de la vaca (eso es una zona con animales).
+  jeringa: <path d="M18 2l4 4M20 4l-4 4M15 6l3 3-9 9H6v-3zM12 9l3 3M9 12l3 3M6 18l-4 4" />,
+  mover: <><rect x="2.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="14.5" y="13.5" width="7" height="7" rx="1.5" /><path d="M6 10a6 6 0 0 1 12 0M15 7.5l3 3 3-3" /></>,
+  baja: <path d="M6 20.5V9.5a6 6 0 0 1 12 0v11M3 20.5h18M12 7.5v8M9 10.5h6" />,
+  nota: <><path d="M5 4h14v10l-6 6H5z" /><path d="M19 14h-6v6M8.5 8.5h7M8.5 12h4" /></>,
+  // Borrar para siempre es el basurero; la equis solo cierra o quita de la vista.
+  basurero: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />,
+  retroceso: <path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7zM12 9.5l5 5M17 9.5l-5 5" />,
 } as const;
 
 export type NombreIcono = keyof typeof TRAZOS;
 
-export function Icono({ nombre, tam = 22 }: { nombre: NombreIcono; tam?: number }) {
+/** 16 junto a letra chica, 20 en filas y botones con palabra, 24 cuando el ícono va solo. */
+export type TamIcono = 16 | 20 | 24;
+/** El grosor de la línea en pantalla: igual en los tres tamaños. */
+const LINEA = 1.6;
+
+/** El ícono de un archivo por lo que es: foto, factura de Hacienda, tabla o documento. */
+export function iconoDeArchivo(nombre: string, mime = ''): NombreIcono {
+  if (mime.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/i.test(nombre)) return 'foto';
+  if (mime === 'application/xml' || /\.xml$/i.test(nombre)) return 'factura';
+  if (/\.(xlsx?|csv)$/i.test(nombre)) return 'tabla';
+  return 'pdf';
+}
+
+export function Icono({ nombre, tam = 20 }: { nombre: NombreIcono; tam?: TamIcono }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width={tam} height={tam} fill="none" stroke="currentColor"
-      strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="icono">
+      strokeWidth={(LINEA * 24) / tam} strokeLinecap="round" strokeLinejoin="round" className="icono">
       {TRAZOS[nombre]}
     </svg>
   );

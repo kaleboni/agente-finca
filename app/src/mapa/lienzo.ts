@@ -38,7 +38,9 @@ function etiqueta(nombre: string): HTMLElement {
 }
 
 export function crearLienzo(div: HTMLElement, o: { alTocar(zonaId: string): void }): Lienzo {
-  const mapa = L.map(div, { zoomControl: true, attributionControl: true, maxZoom: 19, minZoom: 6 });
+  const mapa = L.map(div, { zoomControl: false, attributionControl: true, maxZoom: 19, minZoom: 6 });
+  // Abajo a la izquierda: arriba tapaban el aviso del mapa, y abajo quedan al alcance del pulgar.
+  L.control.zoom({ position: 'bottomleft', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(mapa);
   mapa.fitBounds(CR);
   mapa.attributionControl.setPrefix(false);
   let fondo: L.Layer | null = null;

@@ -1,6 +1,6 @@
 // Guarda la cáscara de la app (HTML, JS, CSS, ícono) para abrirla sin señal.
 // Las llamadas a /api (MCP), /eve y /.well-known (agente) nunca se guardan: siempre van a la red.
-const CACHE = 'finca-cascara-v2';
+const CACHE = 'finca-cascara-v3';
 const BASE = ['/', '/index.html', '/manifest.webmanifest', '/icono.svg', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

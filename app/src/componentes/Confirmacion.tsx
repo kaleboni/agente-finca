@@ -208,7 +208,7 @@ export function Confirmacion(p: {
   return (
     <section className={borra ? 'confirmacion borra' : 'confirmacion'} aria-label={`${borra ? 'Confirmar borrado' : 'Confirmar'}: ${p.titulo}`}>
       <div className="confirmacion-cabeza">
-        <span className={`icono-doc ${borra ? 'rojo' : 'verde'}`} aria-hidden="true"><Icono nombre={borra ? 'cerrar' : 'listo'} tam={18} /></span>
+        <span className={`icono-doc ${borra ? 'rojo' : 'verde'}`} aria-hidden="true"><Icono nombre={borra ? 'basurero' : 'listo'} /></span>
         <div>
           <p className="confirmacion-titulo"><strong>{titulo}</strong></p>
           <p className="suave confirmacion-sub">{borra ? 'Se borra para siempre: revise que sea este.' : 'Revise antes de guardar.'}</p>
@@ -232,14 +232,14 @@ export function Confirmacion(p: {
       ))}
       {retiro > 0 && (
         <p className="aviso-retiro" role="note">
-          <Icono nombre="alerta" tam={18} />
+          <Icono nombre="alerta" />
           <span>{fecha
             ? <>Con retiro: <strong>no se puede vender hasta el {fechaLarga.format(new Date(`${masDias(fecha, retiro)}T12:00:00Z`))}</strong>.</>
             : <>Con retiro: <strong>no se puede vender por {retiro} {retiro === 1 ? 'día' : 'días'}</strong>.</>}</span>
         </p>
       )}
       {borra && datos.tabla === 'animales' && (
-        <p className="aviso-retiro peligro" role="note"><Icono nombre="alerta" tam={18} /><span>Borrar un animal borra también sus pesas, movimientos, compra, costos y venta.</span></p>
+        <p className="aviso-retiro peligro" role="note"><Icono nombre="alerta" /><span>Borrar un animal borra también sus pesas, movimientos, compra, costos y venta.</span></p>
       )}
       {noLlego && <p role="alert" className="aviso-chat error">No llegó al agente: revise la señal y toque el botón otra vez.</p>}
       {corrigiendo && !enviado && (

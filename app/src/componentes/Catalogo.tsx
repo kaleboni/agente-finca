@@ -40,7 +40,7 @@ function Miniatura({ empresaId, d, onAbrir }: { empresaId: string; d: DocumentoR
   }, [empresaId, d.id, d.conMiniatura]);
   return (
     <button type="button" className="miniatura" onClick={onAbrir} aria-label={`Abrir ${d.nombre}`}>
-      {url ? <img src={url} alt={d.nombre} /> : <Icono nombre="foto" tam={28} />}
+      {url ? <img src={url} alt={d.nombre} /> : <Icono nombre="foto" tam={24} />}
     </button>
   );
 }
@@ -126,10 +126,10 @@ export function Catalogo({ empresaId, abrirId, onCerrar, onUsarEnChat, puedeIrA,
           {docs?.map((d) => (
             <li key={d.id}>
               <button type="button" className="fila-doc" onClick={() => setAbierto(d)}>
-                {d.mime.startsWith('image/') ? <span className="icono-doc azul" aria-hidden="true"><Icono nombre="foto" tam={18} /></span>
-                  : d.mime === 'application/pdf' ? <span className="icono-doc rojo" aria-hidden="true"><Icono nombre="pdf" tam={18} /></span>
-                    : d.mime === 'application/xml' ? <span className="icono-doc naranja" aria-hidden="true"><Icono nombre="factura" tam={18} /></span>
-                      : <span className="icono-doc verde" aria-hidden="true"><Icono nombre="tabla" tam={18} /></span>}
+                {d.mime.startsWith('image/') ? <span className="icono-doc azul" aria-hidden="true"><Icono nombre="foto" tam={20} /></span>
+                  : d.mime === 'application/pdf' ? <span className="icono-doc rojo" aria-hidden="true"><Icono nombre="pdf" tam={20} /></span>
+                    : d.mime === 'application/xml' ? <span className="icono-doc naranja" aria-hidden="true"><Icono nombre="factura" tam={20} /></span>
+                      : <span className="icono-doc verde" aria-hidden="true"><Icono nombre="tabla" tam={20} /></span>}
                 <span className="nombre-doc">{d.nombre}</span>
                 <span className="suave meta-doc">{TIPOS[d.tipo] ?? d.tipo} · {fechaCorta(d.creadoEn)} · {tamano(d.tamano)}{d.recibido ? ' · recibido' : ''}</span>
               </button>

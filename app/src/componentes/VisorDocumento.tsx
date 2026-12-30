@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { bajarArchivo, borrarDocumento, detalleDocumento, enviarDocumento, miembros, type DetalleDocumento, type DocumentoResumen, type ResumenHacienda } from '../documentos/api.js';
 import { tokenVigente } from '../sesion.js';
 import { PUESTO } from './ElegirFinca.js';
+import { HojaAcciones } from './Hoja.js';
+import { Icono } from './Iconos.js';
 
 const colones = new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const dinero = (monto: number, moneda: string | null) => (!moneda || moneda === 'CRC' ? colones.format(monto)
@@ -129,7 +131,7 @@ export function VisorDocumento({ empresaId, documento, onVolver, onBorrado, onUs
   return (
     <section className="catalogo visor" aria-label={documento.nombre}>
       <header className="catalogo-cabeza">
-        <button type="button" className="enlace" onClick={onVolver}>← Documentos</button>
+        <button type="button" className="enlace con-icono" onClick={onVolver}><Icono nombre="atras" />Documentos</button>
       </header>
       <h2 className="nombre-visor">{documento.nombre}</h2>
       <div className="vista">
@@ -158,24 +160,20 @@ export function VisorDocumento({ empresaId, documento, onVolver, onBorrado, onUs
         {documento.propio && !detalle?.vinculos.length && <button type="button" className="boton secundario peligro" onClick={() => setPreguntarBorrar(true)}>Borrar</button>}
       </div>
       {preguntarBorrar && (
-        <div className="hoja-acciones" role="alertdialog" aria-label="Borrar documento">
-          <div className="grupo">
-            <p className="suave">Se borra del catálogo de la finca para todos. No se puede deshacer.</p>
-            <button type="button" className="accion-peligro" onClick={() => { setPreguntarBorrar(false); void borrar(); }}>Borrar {documento.nombre}</button>
-          </div>
-          <button type="button" className="accion-cancelar" onClick={() => setPreguntarBorrar(false)}>Cancelar</button>
-        </div>
+        <HojaAcciones alerta etiqueta="Borrar documento" onCancelar={() => setPreguntarBorrar(false)}>
+          <p className="suave">Se borra del catálogo de la finca para todos. No se puede deshacer.</p>
+          <button type="button" className="accion-peligro" onClick={() => { setPreguntarBorrar(false); void borrar(); }}>Borrar {documento.nombre}</button>
+        </HojaAcciones>
       )}
       {lista && (
-        <div className="lista-miembros" role="dialog" aria-label="Mandar a">
+        <HojaAcciones etiqueta="Mandar a" onCancelar={() => setLista(null)}>
           {lista.length === 0 && <p className="suave">No hay otros miembros en la finca.</p>}
           {lista.map((m) => (
             <button key={m.usuarioId} type="button" className="fila-finca" onClick={() => void mandarA(m)}>
               {m.email} <span className="suave">· {PUESTO[m.rol] ?? m.rol}</span>
             </button>
           ))}
-          <button type="button" className="enlace" onClick={() => setLista(null)}>Cancelar</button>
-        </div>
+        </HojaAcciones>
       )}
     </section>
   );

@@ -14,7 +14,7 @@ vi.mock('../src/manga/cola.js', () => ({
   abrirCola: () => new Promise(() => undefined),
   programarReintentos: () => () => undefined,
   sincronizar: async () => undefined,
-  sumarAvisos: (a: string[], b: string[]) => [...a, ...b],
+  sumarAvisos: (a: unknown[], b: unknown[]) => [...a, ...b],
 }));
 
 const { Chat } = await import('../src/componentes/Chat.js');

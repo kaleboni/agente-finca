@@ -52,7 +52,7 @@ describe('la tecla Enter', () => {
 });
 
 describe('escribir y adjuntar', () => {
-  it('elegir un PDF muestra la ficha y ✕ la quita', async () => {
+  it('elegir un PDF muestra la ficha y la equis la quita', async () => {
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={vi.fn()} />);
     await userEvent.upload(screen.getByLabelText('Foto, PDF o XML'), PDF());
     expect(screen.getByText('factura.pdf')).toBeTruthy();
