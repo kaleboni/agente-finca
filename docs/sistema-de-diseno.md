@@ -62,8 +62,7 @@ Cada línea dice una sola cosa.
 
 La línea entre filas empieza donde empieza el texto (`--sangria`), no debajo del ícono.
 
-Una superficie (lista, tarjeta, hoja) no lleva línea: se distingue por su color. La excepción es papel sobre papel, como la
-lista de fincas dentro de su tarjeta.
+Una superficie (lista, tarjeta, hoja) no lleva línea: se distingue por su color. La excepción es papel sobre papel.
 
 ## Radios
 
@@ -87,11 +86,11 @@ lista de fincas dentro de su tarjeta.
 
 ## Piezas
 
-- **Lista** (`.grupo`, `.lista-docs`, `.lista-fincas`, `.sugerencias`, `.mapa-lista`, `.menu-adjuntar`): una
+- **Lista** (`.grupo`, `.lista-docs`, `.sugerencias`, `.mapa-lista`, `.menu-adjuntar`): una
   superficie con filas y un separador entre ellas.
-- **Fila** (`.fila-doc`, `.fila-finca`, `.fila-aviso`, `.opcion-menu`, `.sugerencia`, `.mapa-fila`): se toca entera, 60 de alto. El ícono en su cuadrito
+- **Fila** (`.fila-doc`, `.fila-finca`, `.opcion-menu`, `.sugerencia`, `.mapa-fila`): se toca entera, 60 de alto. El ícono en su cuadrito
   (`.icono-doc`), el nombre y el dato en `.fila-texto`, y la flecha si abre algo. El nombre ocupa hasta dos renglones.
-- **Tarjeta** (`.tarjeta`, `.confirmacion`): 16 de relleno, radio grande y sombra.
+- **Tarjeta** (`.confirmacion`): 16 de relleno, radio grande y sombra.
 - **Tarjeta de confirmar** (`.confirmacion`): la misma en el chat y al anotar en el campo, porque es la misma decisión. Arriba
   qué es y a quién («Tratamiento a D09») con su pastilla «Sin guardar»; después un renglón por dato (`.linea`); lo que tiene
   consecuencia (el retiro) en dorado; y de último «Guardar» lleno y «Corregir» en letra. **Todo dato que se va a guardar se
@@ -99,7 +98,7 @@ lista de fincas dentro de su tarjeta.
 - **Pastilla** (`Pastilla`): el estado en una o dos palabras. Verde, bien; dorada, falta algo; roja, falló o se borra; gris,
   solo informa.
 - **Grupo de campos** (`.grupo-campos` con `.campito`): una superficie con el nombre a la izquierda y lo que se llena a la
-  derecha. El contorno de «aquí se escribe» lo lleva el grupo entero.
+  derecha; para un correo o una clave, el nombre va arriba (`.campo-alto`). El contorno de «aquí se escribe» lo lleva el grupo entero.
 - **Barra de acción** (`.barra-accion`): el paso que sigue, fijo abajo, con lo que falta dicho encima.
 - **Pantalla entera** (`.capa-pesa`, `.capa-entera`): un trabajo de principio a fin tapa la barra de pestañas y trae su
   botón redondo de volver o cerrar.
@@ -109,11 +108,15 @@ lista de fincas dentro de su tarjeta.
   escribir. Flota como ellos.
 - **Inicio** (`.casa`, `.portada`, `.sobre`): el potrero va de orilla a orilla debajo de la cabeza y lo de hoy en una hoja
   encima: primero lo que la finca no aceptó o falta mandar, después el primer aviso sin leer y de último las sugerencias.
+- **Entrada** (`.pantalla-entrada`): entrar y elegir finca. El potrero arriba y, en una hoja, lo único que hay que hacer. Al
+  equivocarse, el grupo entero se pone en rojo y se quita apenas la persona corrige.
 - **Firma** (`.firma`): quién habla, una vez arriba de la respuesta del agente. El texto, las tablas y las tarjetas usan todo el
   ancho.
 - **Recibo** (`Recibo`): lo que ya quedó en la finca, donde estaba la tarjeta. Sale solo si la persona tocó el botón y el
   servidor contestó bien; si no se sabe, no se dice.
 - **Segmentos** (`.segmentos`, `.opciones-modo`): una de varias listas o maneras. Se ven todas a la vez.
+- **Por fecha** (`agrupar`, `cuando` en `fechas.ts`): los documentos por mes; los avisos en Hoy y Antes; las conversaciones en
+  Hoy, Esta semana y Antes. Lo de hoy dice la hora, lo de ayer «Ayer» y lo demás el día; el año, solo si no es este.
 - **Buscar** (`.busca`): la palabra y el tipo en una sola barra. El filtro puesto sale debajo, con su equis.
 - **Sin nada** (`Nada`): un dibujo, qué va ahí y cómo llega, y el botón del paso que sigue. Si falló, el dibujo es la alerta en
   rojo y el botón, «Intentar de nuevo». Nunca un renglón gris solo.

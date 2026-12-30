@@ -201,29 +201,29 @@ h1 { font-size: var(--t-titulo); margin: 0; color: var(--tinta); font-weight: 70
 :where(.aviso-caida) { padding: var(--esp-1) var(--esp-1) var(--esp-1) var(--esp-3); }
 
 /* Fila: se toca entera. */
-:where(.opcion-menu, .fila-aviso, .fila-doc, .fila-finca, .sugerencia, .mapa-fila, .menu-adjuntar button) {
+:where(.opcion-menu, .fila-doc, .fila-finca, .sugerencia, .mapa-fila, .menu-adjuntar button) {
   font: inherit; width: 100%; min-height: var(--alto-fila); padding: var(--esp-3) var(--esp-4);
   text-align: left; cursor: pointer;
   background: none; color: var(--tinta); border: 0; border-radius: 0;
 }
 
 /* Lista: una sola superficie con filas y una línea fina entre ellas. */
-:where(.grupo, .lista-docs, .lista-fincas, .sugerencias, .mapa-lista, .menu-adjuntar) {
+:where(.grupo, .lista-docs, .sugerencias, .mapa-lista, .menu-adjuntar) {
   list-style: none; margin: 0; padding: 0; overflow: hidden;
   display: flex; flex-direction: column;
   background: var(--papel); border: 0; border-radius: var(--radio-grande);
   box-shadow: var(--aro), var(--sombra);
 }
 /* La línea entre filas empieza donde empieza el texto (--sangria), no debajo del ícono. */
-:where(.grupo, .lista-docs, .lista-fincas, .sugerencias, .mapa-lista, .menu-adjuntar) > :where(* + *) { position: relative; }
-:is(.grupo, .lista-docs, .lista-fincas, .sugerencias, .mapa-lista, .menu-adjuntar) > * + *::before {
+:where(.grupo, .lista-docs, .sugerencias, .mapa-lista, .menu-adjuntar) > :where(* + *) { position: relative; }
+:is(.grupo, .lista-docs, .sugerencias, .mapa-lista, .menu-adjuntar) > * + *::before {
   content: ''; position: absolute; top: 0; right: 0; left: var(--sangria, 0px); border-top: var(--separador); pointer-events: none;
 }
 :where(.lista-docs, .sugerencias) { --sangria: 68px; }
 :where(.lista-docs, .mapa-lista):empty { display: none; }
 
-/* Tarjeta: algo con cuerpo propio (entrar, confirmar). */
-:where(.tarjeta, .confirmacion) {
+/* Tarjeta: algo con cuerpo propio. */
+.confirmacion {
   display: flex; flex-direction: column;
   padding: var(--esp-4); background: var(--papel); border: 0; border-radius: var(--radio-grande);
   box-shadow: var(--aro), var(--sombra);
@@ -240,7 +240,7 @@ h1 { font-size: var(--t-titulo); margin: 0; color: var(--tinta); font-weight: 70
 .seccion > :is(h3, legend) { float: left; width: 100%; margin: 0; padding: 0 var(--esp-1); font-size: var(--t-apoyo); font-weight: 600; letter-spacing: inherit; color: var(--suave); }
 
 /* Mientras baja una lista se ve su forma, y no brinca al llegar. */
-.hueco { display: block; height: 15px; border-radius: var(--radio-minimo); background: linear-gradient(100deg, var(--relleno) 30%, color-mix(in srgb, var(--papel) 60%, var(--relleno)) 50%, var(--relleno) 70%); background-size: 220% 100%; animation: brillar 1.5s linear infinite; }
+.hueco { display: block; height: 15px; border-radius: var(--radio-minimo); background-color: var(--relleno); background-image: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--papel) 60%, transparent) 50%, transparent 70%); background-size: 220% 100%; animation: brillar 1.5s linear infinite; }
 .hueco.corto { width: 30%; height: 12px; }
 .hueco.cuadro { flex: none; width: 40px; height: 40px; border-radius: var(--radio-chico); }
 .esqueleto .fila-texto { gap: var(--esp-2); }
@@ -269,7 +269,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
   outline-offset: 2px;
 }
 /* En una lista que recorta sus orillas, el aro va hacia adentro: afuera no se vería. */
-:is(.opcion-menu, .fila-aviso, .fila-doc, .fila-finca, .sugerencia, .mapa-fila, .menu-adjuntar button, .hoja-acciones button):focus-visible { outline-offset: -3px; }
+:is(.opcion-menu, .fila-doc, .fila-finca, .sugerencia, .mapa-fila, .menu-adjuntar button, .hoja-acciones button):focus-visible { outline-offset: -3px; }
 
 /* El botón no trae margen: el espacio lo pone quien lo contiene. */
 .boton {
@@ -337,22 +337,28 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 
 .nota { color: var(--suave); font-size: var(--t-apoyo); }
 
-/* ── Pantallas de entrar y elegir finca ── */
+/* ── Pantallas de entrar y elegir finca ── el potrero arriba y, en una hoja, lo único que hay que hacer. */
 .pantalla-centro { min-height: 100dvh; display: grid; place-items: center; padding: var(--orilla); }
-
-.tarjeta { width: min(100%, 420px); padding: var(--esp-6); gap: var(--esp-2); }
-.tarjeta p { margin: 0; }
-/* La etiqueta va a 8 de su campo y a 16 del campo de arriba: se ve de cuál es. */
-.tarjeta > :is(label, .boton, .lista-fincas, .nota) { margin-top: var(--esp-2); }
-
-.pantalla-entrar { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; }
-.entrar-cielo { width: 100%; line-height: 0; }
-.entrar-cielo .horizonte { width: 100%; display: block; }
-.tarjeta-entrar { width: min(calc(100% - 2 * var(--orilla)), 420px); margin: -48px var(--orilla) var(--esp-8); position: relative; }
+.pantalla-entrada { min-height: 100dvh; display: flex; flex-direction: column; }
+.pantalla-entrada > .portada { flex: 1 1 auto; height: auto; min-height: 30dvh; }
+/* Aquí no hay letra sobre el cielo: el velo es solo para la hora y la batería del teléfono. */
+.pantalla-entrada > .portada::after { background: linear-gradient(to bottom, rgb(10 58 98 / 0.3), transparent 90px); }
+.pantalla-entrada > .sobre { flex: none; width: min(100%, 520px); align-self: center; padding: var(--esp-6) var(--esp-5) calc(var(--esp-8) + env(safe-area-inset-bottom)); gap: var(--esp-4); }
+.pantalla-entrada .sobre p { margin: 0; }
 .titulo-app { font-size: var(--t-pantalla); font-weight: 700; color: var(--tinta); }
-
-/* Papel sobre papel: aquí la lista sí necesita su contorno para verse como algo que se toca. */
-.tarjeta .lista-fincas { border: var(--contorno); }
+.pantalla-entrada .titulo-app + p { margin-top: var(--esp-1); line-height: 1.4; }
+/* El nombre arriba y lo que se escribe debajo, a todo el ancho: un correo largo no cabe al lado de su nombre. */
+.campo-alto { display: flex; flex-direction: column; padding: var(--esp-3) var(--esp-4) var(--esp-1); font-weight: 400; }
+.campo-alto + .campo-alto { border-top: var(--separador); }
+.campo-alto label { flex: 1; min-width: 0; font-weight: 400; }
+.campo-alto span { font-size: var(--t-chico); color: var(--suave); }
+.campo-alto input { min-height: var(--alto-toque); padding: 0; border: 0; border-radius: 0; background: none; }
+.campo-alto input:focus-visible { outline: none; }
+.campo-alto:focus-within { background: color-mix(in srgb, var(--brote) 55%, transparent); }
+.campo-alto.con-boton { flex-direction: row; align-items: center; padding-right: var(--esp-1); }
+.con-boton .boton-icono { color: var(--suave); }
+.con-boton .boton-icono[aria-pressed='true'] { color: var(--pasto); background: var(--brote); }
+.grupo-campos.mal { border-color: var(--rojo); box-shadow: 0 0 0 1px var(--rojo); }
 
 /* ── Chat ── */
 .chat {
@@ -656,11 +662,16 @@ td { font-variant-numeric: tabular-nums; }
   display: grid; place-items: center; box-shadow: 0 0 0 2px var(--fondo);
 }
 .consumo { font-size: var(--t-apoyo); }
+.consumo-linea { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--esp-3); font-variant-numeric: tabular-nums; }
+.consumo-linea strong { font-weight: 600; }
+/* En el menú es un dato más, no un aviso: papel y una barra fina. */
+.hoja-cuerpo .consumo.normal { background: var(--papel); border-radius: var(--radio-grande); padding: var(--esp-4); box-shadow: var(--aro), var(--sombra); }
+.hoja-cuerpo .consumo.normal span { color: var(--suave); }
 .consumo p { margin: 0; }
 .consumo.aviso { background: var(--sabana-suave); color: var(--ambar); font-weight: 700; }
 .consumo.tope { background: var(--rojo-suave); color: var(--rojo); font-weight: 700; }
 .consumo .frase-tope { font-weight: 400; margin-top: var(--esp-1); }
-.barra-consumo { margin-bottom: var(--esp-2); }
+.barra-consumo { margin-top: var(--esp-2); }
 .consumo.aviso .barra-consumo span { background: var(--sabana); }
 .consumo.tope .barra-consumo span { background: var(--rojo); }
 
@@ -716,6 +727,12 @@ td { font-variant-numeric: tabular-nums; }
 .hoja-arrastre { touch-action: none; padding-top: var(--esp-2); }
 .agarradera { display: block; width: 36px; height: 5px; border-radius: var(--radio-pastilla); background: var(--linea-control); margin: 0 auto; }
 .hoja-cabeza { position: relative; display: flex; justify-content: center; align-items: center; min-height: var(--alto-toque); padding: 0 72px; }
+.hoja-cabeza.ancha { justify-content: flex-start; padding: var(--esp-1) 72px var(--esp-1) var(--orilla); }
+.menu-finca { display: flex; align-items: center; gap: var(--esp-3); min-width: 0; text-align: left; }
+.menu-finca > .marca-agente { border-radius: 50%; }
+.menu-finca > span:last-child { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.hoja-cabeza .menu-finca strong { font-size: var(--t-campo); font-weight: 700; }
+.menu-finca small { font-size: var(--t-apoyo); }
 .hoja-cabeza strong { font-weight: 600; font-size: var(--t-cuerpo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hoja-listo {
   position: absolute; right: 0; top: 0; min-height: var(--alto-toque); padding: 0 var(--orilla);
@@ -734,16 +751,10 @@ td { font-variant-numeric: tabular-nums; }
 .pie-grupo { margin: calc(var(--esp-2) - var(--esp-6)) var(--esp-4) 0; font-size: var(--t-chico); }
 .opcion-menu { display: flex; align-items: center; gap: var(--esp-3); }
 .opcion-menu .icono { color: var(--pasto); }
-.opcion-menu.salir, .opcion-menu.salir .icono { color: var(--rojo); }
-.fila-aviso { display: flex; align-items: center; gap: var(--esp-3); padding-left: var(--esp-3); }
-button.fila-aviso:active { background: var(--relleno); }
-div.fila-aviso { cursor: default; }
-.fila-aviso > .icono { color: var(--suave); }
-.punto-aviso { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--pasto); }
-.punto-aviso.leido { background: transparent; }
-.texto-aviso { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sin-leer .texto-aviso > span { font-weight: 600; }
-.texto-aviso time { font-size: var(--t-chico); }
+div.fila-doc { cursor: default; }
+/* Un aviso se lee entero: por eso no se corta en dos renglones como el nombre de un archivo. */
+.texto-aviso { overflow-wrap: anywhere; }
+.texto-aviso.nuevo { font-weight: 600; }
 
 /* Íconos de las filas: cuadritos suaves. El color solo cuando quiere decir algo: dorado, falta algo; rojo, falló o borra. */
 .icono-doc { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radio-chico); background: var(--brote); color: var(--pasto); }
@@ -826,6 +837,9 @@ div.fila-aviso { cursor: default; }
 .hoja-acciones .accion-peligro { background: none; color: var(--rojo); border-top: var(--separador); }
 .hoja-acciones .accion-hoja { background: none; color: var(--pasto); }
 .accion-cancelar { background: var(--papel); color: var(--pasto); font-weight: 600 !important; border-radius: var(--radio-grande); }
+.cabeza-botones { display: flex; justify-content: space-between; margin-bottom: calc(-1 * var(--esp-2)); }
+.boton-icono.lleno { background: var(--lleno); color: var(--sobre-lleno); box-shadow: var(--filo); }
+.lista-docs.sin-icono { --sangria: var(--esp-4); }
 .fila-conversacion { display: flex; align-items: center; }
 .fila-conversacion .fila-doc { flex: 1; min-width: 0; }
 .fila-conversacion .quitar { color: var(--suave); }

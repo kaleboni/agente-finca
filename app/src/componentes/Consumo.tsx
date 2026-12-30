@@ -37,10 +37,10 @@ export function Consumo({ empresaId, rol, soloAlerta = false }: { empresaId: str
   const tope = estado.topeUsd !== null ? ` de ${numero(estado.topeUsd)} (${String(estado.porcentaje).replace('.', ',')} %)` : ' (sin tope)';
   return (
     <div className={`consumo ${estado.nivel}${soloAlerta ? ' franja' : ''}`}>
+      <p className="consumo-linea"><strong>IA este mes</strong>{' '}<span>{dolares(estado.costoMes)}{tope}</span></p>
       {!soloAlerta && estado.porcentaje !== null && (
         <div className="barra-consumo" aria-hidden="true"><span style={{ width: `${Math.min(100, estado.porcentaje)}%` }} /></div>
       )}
-      <p>IA este mes: {dolares(estado.costoMes)}{tope}</p>
       {estado.nivel === 'tope' && (
         <p className="frase-tope">Se alcanzó el tope del mes: el agente responde más breve y con un modelo más barato hasta el próximo mes.</p>
       )}

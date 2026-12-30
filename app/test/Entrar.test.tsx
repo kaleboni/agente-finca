@@ -23,6 +23,21 @@ describe('pantalla de entrar', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
     expect((await screen.findByRole('alert')).textContent).toContain('No hay un usuario con ese correo.');
     expect(onEntrar).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Correo').getAttribute('aria-invalid')).toBe('true');
+    // Al corregir se quita el rojo.
+    await userEvent.type(screen.getByLabelText('Correo'), 'x');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('Correo').getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('la clave va tapada y se puede ver lo escrito', async () => {
+    render(<Entrar onEntrar={vi.fn()} />);
+    const clave = screen.getByLabelText('Clave') as HTMLInputElement;
+    expect(clave.type).toBe('password');
+    await userEvent.click(screen.getByRole('button', { name: 'Ver lo escrito' }));
+    expect(clave.type).toBe('text');
+    await userEvent.click(screen.getByRole('button', { name: 'Esconder lo escrito' }));
+    expect(clave.type).toBe('password');
   });
 
   it('con un correo bueno, entra', async () => {
@@ -71,6 +86,16 @@ describe('elegir finca', () => {
     render(<ElegirFinca sesion={{ ...sesion, token: 'tok-viejo' }} onElegir={vi.fn()} />);
     await waitFor(() => expect(f).toHaveBeenCalled());
     expect((f.mock.calls[0] as unknown as [string, RequestInit])[1].headers).toMatchObject({ Authorization: 'Bearer tok-nuevo' });
+  });
+
+  it('si no se pudieron traer, deja intentar de nuevo', async () => {
+    let falla = true;
+    vi.stubGlobal('fetch', vi.fn(async () => (falla ? respuesta(500, { error: 'Algo falló.' }) : respuesta(200, { usuarioId: 'u-1', empresas: [{ empresaId: 'e-1', nombre: 'BIV', rol: 'dueno' }] }))));
+    const onElegir = vi.fn();
+    render(<ElegirFinca sesion={sesion} onElegir={onElegir} />);
+    falla = Boolean(await screen.findByRole('alert')) && false;
+    await userEvent.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
+    await waitFor(() => expect(onElegir).toHaveBeenCalled());
   });
 
   it('sin fincas, lo dice', async () => {

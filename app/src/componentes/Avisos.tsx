@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
+import { agrupar, cuando, diasDesde } from '../fechas.js';
 import { avisosNuevos, notificarSistema, pedirPermisoNotificar } from '../notificar.js';
 import { tokenVigente } from '../sesion.js';
 import { Hoja } from './Hoja.js';
 import { Icono, type NombreIcono } from './Iconos.js';
+import { Nada } from './Piezas.js';
 
 export interface Aviso {
   id: string;
@@ -14,7 +16,6 @@ export interface Aviso {
 }
 
 const CADA_MS = 60_000;
-const fecha = new Intl.DateTimeFormat('es-CR', { timeZone: 'America/Costa_Rica', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /** El dibujo de lo que trata el aviso (los tipos salen de mcp/src/dominio). Uno que no se conozca lleva la campana. */
 export function iconoDeAviso(tipo: string): NombreIcono {
@@ -39,6 +40,8 @@ export function Avisos({ empresaId, comoPestana = false, onPreguntar, onSinLeer,
 }) {
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [abierto, setAbierto] = useState(false);
+  // Los que estaban sin leer al abrir la hoja: se marcan leídos de una vez, pero mientras siga abierta se ve cuáles son nuevos.
+  const [frescos, setFrescos] = useState<string[]>([]);
   const vistos = useRef<string[] | null>(null);
 
   const cargar = useCallback(async () => {
@@ -74,6 +77,7 @@ export function Avisos({ empresaId, comoPestana = false, onPreguntar, onSinLeer,
     if (!abrirAhora) return;
     pedirPermisoNotificar();
     const sinLeer = avisos.filter((a) => !a.leida);
+    setFrescos(sinLeer.map((a) => a.id));
     if (!sinLeer.length) return;
     try {
       const token = await tokenVigente();
@@ -99,31 +103,35 @@ export function Avisos({ empresaId, comoPestana = false, onPreguntar, onSinLeer,
       </button>
       {abierto && (
         <Hoja titulo="Avisos" onCerrar={() => setAbierto(false)}>
-          {avisos.length === 0 && <p className="suave vacio">No hay avisos.</p>}
-          {avisos.length > 0 && (
-            <ul className="grupo lista-avisos">
-              {avisos.map((a) => {
-                const contenido = (
-                  <>
-                    <span className={a.leida ? 'punto-aviso leido' : 'punto-aviso'} aria-hidden="true" />
-                    <span className="texto-aviso">
-                      <span>{a.texto}</span>
-                      <time className="suave" dateTime={a.creadoEn}>{fecha.format(new Date(a.creadoEn))}</time>
-                    </span>
-                  </>
-                );
-                return (
-                  <li key={a.id} className={a.leida ? '' : 'sin-leer'}>
-                    {onPreguntar ? (
-                      <button type="button" className="fila-aviso" onClick={() => { setAbierto(false); onPreguntar(a.texto); }}>
-                        {contenido}<Icono nombre="adelante" tam={16} />
-                      </button>
-                    ) : <div className="fila-aviso">{contenido}</div>}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          {avisos.length === 0 && <Nada titulo="No hay avisos">Aquí salen las pesas que tocan, lo que se está acabando y los animales que salen de retiro.</Nada>}
+          {agrupar(avisos, (a) => (diasDesde(a.creadoEn) <= 0 ? 'Hoy' : 'Antes')).map((g) => (
+            <section key={g.nombre} className="seccion" aria-label={g.nombre}>
+              <h3>{g.nombre}</h3>
+              <ul className="lista-docs">
+                {g.de.map((a) => {
+                  const nuevo = !a.leida || frescos.includes(a.id);
+                  const contenido = (
+                    <>
+                      <span className={nuevo ? 'icono-doc dorado' : 'icono-doc gris'} aria-hidden="true"><Icono nombre={iconoDeAviso(a.tipo)} /></span>
+                      <span className="fila-texto">
+                        <span className={nuevo ? 'texto-aviso nuevo' : 'texto-aviso'}>{nuevo && <span className="oculto">Nuevo: </span>}<span>{a.texto}</span></span>{' '}
+                        <time className="suave meta-doc" dateTime={a.creadoEn}>{cuando(a.creadoEn)}</time>
+                      </span>
+                    </>
+                  );
+                  return (
+                    <li key={a.id}>
+                      {onPreguntar ? (
+                        <button type="button" className="fila-doc" onClick={() => { setAbierto(false); onPreguntar(a.texto); }}>
+                          {contenido}<span className="fila-ir"><Icono nombre="adelante" tam={16} /></span>
+                        </button>
+                      ) : <div className="fila-doc">{contenido}</div>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
           {onPreguntar && avisos.length > 0 && <p className="suave pie-grupo">Toque un aviso para preguntarle al agente qué hacer.</p>}
         </Hoja>
       )}
