@@ -61,7 +61,7 @@
   --radio-minimo: 4px;   /* muestras de color, código, la punta de la burbuja */
   --radio-chico: 12px;   /* cuadritos de ícono */
   --radio-medio: 14px;   /* campos y avisos */
-  --radio-grande: 22px;  /* tarjetas, listas, menús y el paisaje */
+  --radio-grande: 22px;  /* tarjetas, listas y menús */
   --radio-hoja: 30px;    /* lo que sube desde abajo */
   --radio-pastilla: 999px; /* botones, pastillas y barras */
 
@@ -88,8 +88,8 @@
   /* Ocho tamaños, los de iOS, en rem para que crezcan con la letra que la persona eligió. Al lado, los puntos. */
   /* El título de pantalla y las pestañas crecen hasta donde caben a lo ancho, como en iOS. */
   --t-pantalla: min(2rem, 9.5vw); /* 34 · el título de una pantalla */
-  --t-titulo: 1.647rem;     /* 28 · el título de una tarjeta; las teclas de la manga */
-  --t-saludo: 1.294rem;     /* 22 · el saludo */
+  --t-titulo: 1.647rem;     /* 28 · el saludo del inicio; las teclas de la manga */
+  --t-saludo: 1.294rem;     /* 22 · el título de una tarjeta de confirmar */
   --t-campo: 1.176rem;      /* 20 · lo que se llena en el campo; el encabezado de una sección */
   --t-cuerpo: 1rem;         /* 17 · el texto, los botones y las filas */
   --t-apoyo: 0.882rem;      /* 15 · avisos, tablas y etiquetas */
@@ -191,14 +191,14 @@ h1 { font-size: var(--t-titulo); margin: 0; color: var(--tinta); font-weight: 70
 .chat-techo > :where(.avisos-manga, .consumo) { margin: 0 var(--esp-3) var(--esp-2); border-radius: var(--radio-grande); box-shadow: var(--aro), var(--flota); }
 
 /* Aviso: un recuadro con algo que leer. El color dice de qué clase es (vea el encabezado). */
-:where(.nota, .aviso-guardado, .aviso-senal, .aviso-retiro, .aviso-caida, .aviso-chat, .fallo-turno, .mapa-instruccion, .mapa-estado, .hoja-cuerpo .consumo) {
+:where(.nota, .aviso-guardado, .aviso-senal, .aviso-retiro, .aviso-caida, .aviso-chat, .mapa-instruccion, .mapa-estado, .hoja-cuerpo .consumo) {
   margin: 0; padding: var(--esp-3); border: 0; border-radius: var(--radio-medio);
   background: var(--brote); color: var(--tinta);
 }
 :where(.aviso-senal, .aviso-retiro) { background: var(--sabana-suave); }
-:where(.aviso-chat, .fallo-turno, .aviso-retiro.peligro) { background: var(--rojo-suave); }
+:where(.aviso-chat, .aviso-retiro.peligro) { background: var(--rojo-suave); }
 /* Con un botón adentro: el botón ya trae su aire, así que el recuadro no lo suma otra vez. */
-:where(.aviso-caida, .fallo-turno) { padding: var(--esp-1) var(--esp-1) var(--esp-1) var(--esp-3); }
+:where(.aviso-caida) { padding: var(--esp-1) var(--esp-1) var(--esp-1) var(--esp-3); }
 
 /* Fila: se toca entera. */
 :where(.opcion-menu, .fila-aviso, .fila-doc, .fila-finca, .sugerencia, .mapa-fila, .menu-adjuntar button) {
@@ -385,9 +385,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .finca-nombre small { color: var(--suave); font-size: var(--t-chico); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .finca-nombre small.sin-senal { color: var(--ambar); font-weight: 600; }
 .finca-nombre:active { opacity: 0.7; }
-.marca-hueco { flex: none; width: 28px; }
-/* La tarjeta por confirmar usa todo el ancho: el hueco de la marca le quitaba 40 y partía los datos en dos renglones. */
-.turno.agente:has(.confirmacion) > .marca-hueco { display: none; }
 .turno.agente:has(.turno-cuerpo:empty) { display: none; }
 .chat-iconos { display: flex; align-items: center; flex: none; border-radius: var(--radio-pastilla); }
 
@@ -405,32 +402,26 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
   display: flex; flex-direction: column; gap: var(--esp-5);
 }
 
-/* Bienvenida: el momento memorable. */
-.bienvenida { margin: auto 0; display: flex; flex-direction: column; gap: var(--esp-4); }
-.bienvenida-cielo {
-  position: relative; border-radius: var(--radio-grande); overflow: hidden; line-height: 0;
-  box-shadow: var(--sombra);
+/* El inicio: el potrero de orilla a orilla, debajo de la cabeza, y lo de hoy en una hoja que lo tapa un poco. */
+.portada { position: relative; flex: none; height: clamp(224px, 34dvh, 300px); overflow: hidden; }
+.portada .horizonte { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Velo arriba, donde van el saludo y la cabeza: la letra blanca se lee igual sobre el cielo claro del día. */
+.portada::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgb(10 58 98 / 0.56), rgb(10 58 98 / 0.44) 45%, transparent 74%); }
+.portada h1 {
+  position: absolute; z-index: 1; left: var(--esp-5); right: var(--esp-8); top: calc(env(safe-area-inset-top) + 72px);
+  color: #fff; letter-spacing: -0.028em; line-height: 1.1; text-shadow: 0 1px 14px rgb(6 26 40 / 0.4);
 }
-.bienvenida-cielo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22); pointer-events: none; }
-.bienvenida-cielo .horizonte { width: 100%; display: block; }
-/* Velo suave arriba a la izquierda, donde va el saludo: el texto blanco se lee igual sobre el cielo claro del día. */
-.bienvenida-cielo::before {
-  content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(105% 110% at 0% 0%, rgb(0 0 0 / 0.34), rgb(0 0 0 / 0.14) 45%, transparent 80%);
+.portada h1 small { display: block; font-size: var(--t-cuerpo); font-weight: 600; letter-spacing: -0.01em; margin-bottom: var(--esp-1); }
+.sobre {
+  position: relative; z-index: 1; flex: 1 0 auto; margin-top: calc(-1 * var(--radio-hoja)); border-radius: var(--radio-hoja) var(--radio-hoja) 0 0;
+  background: var(--fondo); padding: var(--esp-5) var(--orilla) var(--esp-2); display: flex; flex-direction: column; gap: var(--esp-3);
 }
-.saludo {
-  position: absolute; left: 0; right: 0; top: 0;
-  padding: var(--esp-4);
-  margin: 0;
-  display: flex; flex-direction: column; gap: var(--esp-1);
-  line-height: 1.12;
-  color: #fff;
-  text-shadow: 0 1px 12px rgb(0 0 0 / 0.25);
-  z-index: 1;
-}
-.saludo span:first-child { font-size: var(--t-cuerpo); font-weight: 600; opacity: 0.92; font-family: var(--letra); }
-.saludo span:last-child { font-size: var(--t-saludo); font-weight: 700; max-width: 16ch; }
-.bienvenida-texto { margin: 0; }
+.sobre > .avisos-manga, .sobre > .consumo { border-radius: var(--radio-grande); box-shadow: var(--aro), var(--sombra); }
+/* La cabeza no ocupa sitio en el inicio: sus dos pastillas flotan sobre el potrero. */
+.casa > .chat-techo { height: 0; }
+.casa .chat-cabeza { background: none; }
+.casa > .chat-mensajes { flex: none; }
+.casa > .chat-mensajes:empty { display: none; }
 
 /* Las sugerencias: una lista de filas a todo lo ancho (se tocan con el pulgar y no cortan palabras). */
 .sugerencia { display: flex; align-items: center; gap: var(--esp-3); transition: background 120ms; }
@@ -439,8 +430,12 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 /* Turnos */
 .turno { display: flex; gap: var(--esp-3); animation: aparecer 200ms ease-out; }
 .turno.usuario { justify-content: flex-end; }
-.turno.agente { align-items: flex-start; }
-.turno-cuerpo { display: flex; flex-direction: column; gap: var(--esp-3); min-width: 0; flex: 1; }
+.turno.agente { flex-direction: column; gap: var(--esp-2); }
+/* Quién habla, una vez arriba de la respuesta: así el texto, las tablas y las tarjetas usan todo el ancho. */
+.firma { display: flex; align-items: center; gap: var(--esp-2); margin: 0; font-size: var(--t-chico); font-weight: 600; color: var(--suave); }
+.firma .marca-agente { border-radius: 50%; }
+.turno-cuerpo { display: flex; flex-direction: column; gap: var(--esp-3); min-width: 0; max-width: 100%; }
+.turno.usuario .turno-cuerpo { flex: 1; }
 .turno.usuario .turno-cuerpo { align-items: flex-end; gap: var(--esp-2); }
 @keyframes aparecer { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
@@ -454,18 +449,11 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 }
 
 /* Un mensaje que no se pudo responder: debajo de la burbuja (nunca a la par), con qué hacer. */
-.fallo-turno {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-1) var(--esp-2);
-  color: var(--rojo);
-  font-size: var(--t-apoyo); font-weight: 600;
-  max-width: 100%;
-}
-.fallo-turno button {
-  font: inherit; display: inline-flex; align-items: center; gap: var(--esp-1);
-  min-height: var(--alto-toque); padding: 0 var(--esp-4); cursor: pointer;
-  background: var(--papel-alto); color: var(--tinta);
-  border: 0; border-radius: var(--radio-pastilla);
-}
+.fallo-turno { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--esp-2); width: 100%; }
+.fallo-turno > p { width: 100%; margin: 0; font-size: var(--t-apoyo); line-height: 1.38; }
+.fallo-turno > p .icono { color: var(--rojo); }
+.siguiente:has(> .icono) { display: inline-flex; align-items: center; gap: var(--esp-1); }
+.siguiente.gris { color: var(--suave); }
 
 /* Avisos del chat: la conversación se cerró y seguimos en otra; o un error, siempre en español. */
 .aviso-caida {
@@ -477,9 +465,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 /* Lo hablado en la conversación que se cerró: se lee igual, un poco más apagado, y una raya dice dónde sigue la nueva. */
 .lo-de-antes { display: flex; flex-direction: column; gap: inherit; }
 .lo-de-antes .turno { animation: none; opacity: 0.82; }
-.guardado-antes { display: flex; align-items: flex-start; gap: var(--esp-2); margin: 0 0 0 calc(28px + var(--esp-3)); font-size: var(--t-apoyo); color: var(--suave); line-height: 1.35; overflow-wrap: anywhere; }
-.guardado-antes .icono { flex: none; margin-top: 0.15rem; color: var(--pasto); }
-.guardado-antes span { min-width: 0; }
 .corte-antes { display: flex; align-items: center; gap: var(--esp-3); margin: 0; font-size: var(--t-chico); color: var(--suave); }
 .corte-antes::before, .corte-antes::after { content: ''; flex: 1; border-top: var(--separador); }
 /* Arriba del cuadro de escribir mientras haya tarjetas sin tocar: que nadie dé por guardado lo que no lo está. */
@@ -490,6 +475,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .aviso-pendiente .icono { color: var(--ambar); }
 .aviso-chat { font-size: var(--t-apoyo); }
 .texto-usuario { white-space: pre-wrap; margin: 0; }
+
+/* El recibo de lo que ya está en la finca: queda donde estaba la tarjeta. No se toca, por eso no lleva flecha. */
+.recibo { display: flex; align-items: center; gap: var(--esp-3); min-height: var(--alto-fila); padding: var(--esp-3) var(--esp-4); background: var(--papel); border-radius: var(--radio-grande); box-shadow: var(--aro), var(--sombra); }
+.recibo .meta-doc { white-space: normal; }
 
 /* La respuesta del agente: a lo ancho, sin burbuja, fácil de leer de un vistazo. */
 .respuesta { min-width: 0; padding-top: 2px; }
@@ -508,34 +497,34 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 
 .tabla-scroll {
   overflow-x: auto; max-width: 100%; margin: 0;
-  border: var(--contorno); border-radius: var(--radio-medio); background: var(--papel);
+  border-radius: var(--radio-grande); background: var(--papel); box-shadow: var(--aro);
   -webkit-overflow-scrolling: touch;
 }
+/* Papel sobre papel, dentro de la tarjeta de confirmar: ahí la tabla sí lleva su raya. */
+.confirmacion .tabla-scroll { box-shadow: none; border: var(--contorno); border-radius: var(--radio-medio); }
 .respuesta .tabla-scroll { margin-bottom: var(--esp-3); }
 table { border-collapse: collapse; font-size: var(--t-apoyo); min-width: 100%; }
-th, td { text-align: left; padding: var(--esp-2) var(--esp-3); border-bottom: var(--separador); white-space: nowrap; }
+th, td { text-align: left; padding: 10px var(--esp-3); border-bottom: var(--separador); white-space: nowrap; }
 tr:last-child td { border-bottom: 0; }
-th { background: var(--brote); font-weight: 700; font-size: var(--t-chico); color: var(--pasto); }
+th { font-weight: 500; font-size: var(--t-chico); color: var(--suave); vertical-align: bottom; }
 td { font-variant-numeric: tabular-nums; }
+:is(th, td):first-child { padding-left: var(--esp-4); }
+:is(th, td):last-child { padding-right: var(--esp-4); }
+/* El nombre de la fila puede ocupar dos renglones; los números van a la derecha, para compararlos. */
+.respuesta td:first-child { font-weight: 600; white-space: normal; min-width: 6rem; }
+:is(th, td).numero { text-align: right; }
 
-.actividad {
-  display: inline-flex; align-items: center; gap: var(--esp-2); align-self: flex-start;
-  margin: 0; padding: var(--esp-1) var(--esp-3);
-  font-size: var(--t-apoyo); color: var(--suave);
-  background: var(--papel); border: 1px solid transparent; border-radius: var(--radio-pastilla);
-}
-.actividad .girando { width: 12px; height: 12px; color: var(--sabana); }
-.actividad.hecho { background: none; border: 1px dashed var(--linea-control); }
+.actividad { display: flex; align-items: center; gap: var(--esp-2); margin: 0; font-size: var(--t-apoyo); color: var(--suave); }
 
-.pensando { display: flex; align-items: center; gap: var(--esp-3); }
+.pensando { display: flex; flex-direction: column; align-items: flex-start; gap: var(--esp-2); }
 .puntos { display: inline-flex; gap: var(--esp-1); padding: var(--esp-2) 0; }
-.puntos i { width: 8px; height: 8px; border-radius: 50%; background: var(--sabana); animation: brincar 1.1s ease-in-out infinite; }
+.puntos i { width: 7px; height: 7px; border-radius: 50%; background: var(--sabana); animation: brincar 1.1s ease-in-out infinite; }
 .puntos i:nth-child(2) { animation-delay: 0.15s; }
 .puntos i:nth-child(3) { animation-delay: 0.3s; }
 @keyframes brincar { 0%, 70%, 100% { transform: translateY(0); opacity: 0.45; } 35% { transform: translateY(-5px); opacity: 1; } }
 
 /* Los siguientes pasos son parte de la respuesta: van a 8 de ella (no a 20, como otro turno) y en su misma raya. */
-.siguientes { display: flex; flex-wrap: wrap; gap: var(--esp-2); padding-left: calc(28px + var(--esp-3)); margin-top: calc(var(--esp-2) - var(--esp-5)); animation: aparecer 220ms ease-out; }
+.siguientes { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin-top: calc(var(--esp-2) - var(--esp-5)); animation: aparecer 220ms ease-out; }
 .siguiente {
   font: inherit; font-size: var(--t-apoyo); font-weight: 600; cursor: pointer;
   padding: var(--esp-2) var(--esp-4); min-height: var(--alto-toque);
@@ -876,14 +865,17 @@ div.fila-aviso { cursor: default; }
 /* Lo que todavía no llega a la finca: falta algo, así que va en dorado. */
 .avisos-manga.espera { background: var(--sabana-suave); }
 .avisos-manga.espera .icono { color: var(--ambar); }
-/* Lo que la finca no aceptó es un error, no una buena noticia: va en rojo, y cada registro con sus botones. */
-.avisos-manga.rechazadas { background: var(--rojo-suave); gap: var(--esp-3); }
+/* Lo que la finca no aceptó es un error: cada registro lleva su dibujo en rojo, el motivo y sus dos botones. */
+.avisos-manga.rechazadas { background: var(--papel); gap: var(--esp-3); }
 .rechazadas > div { display: flex; flex-direction: column; gap: var(--esp-2); }
 .rechazadas > * + * { border-top: var(--separador); padding-top: var(--esp-3); }
-.rechazadas .boton.peligro { background: var(--papel); }
+.rechazo { display: flex; align-items: flex-start; gap: var(--esp-3); }
+.rechazo > div { min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.rechazo strong { font-weight: 600; }
+.rechazo p { font-size: var(--t-apoyo); }
 
 /* Al tocar: cada fila y botón se oscurece un poco, como en iOS. */
-:is(.fila-doc, .fila-finca, .opcion-menu, .mapa-fila, .menu-adjuntar button, .documento-chip, .siguiente, .boton-icono, .campana, .clip, .fallo-turno button, .enlace):active {
+:is(.fila-doc, .fila-finca, .opcion-menu, .mapa-fila, .menu-adjuntar button, .documento-chip, .siguiente, .boton-icono, .campana, .clip, .enlace):active {
   background: var(--relleno);
 }
 .enlace:active { opacity: 0.6; background: none; }
@@ -897,9 +889,9 @@ div.fila-aviso { cursor: default; }
   /* Borrar sigue rojo con el mouse encima: antes se ponía verde. */
   .boton.peligro:hover:not(:disabled) { background: var(--rojo-suave); }
   .boton.peligro-lleno:hover:not(:disabled) { background: color-mix(in srgb, var(--rojo) 88%, var(--tinta)); }
-  :is(.boton-icono, .campana, .clip, .siguiente, .documento-chip, .fallo-turno button):hover,
+  :is(.boton-icono, .campana, .clip, .siguiente, .documento-chip):hover,
   :is(.fila-doc, .fila-finca, .opcion-menu, .sugerencia, .mapa-fila:not(:disabled), .menu-adjuntar button):hover { background: var(--brote); }
-  .fallo-turno button:hover, .clip:hover { color: var(--pasto); }
+  .clip:hover { color: var(--pasto); }
   .enviar:hover:not(:disabled) { filter: brightness(1.08); }
   .enviar.microfono:hover:not(:disabled) { background: color-mix(in srgb, var(--sabana) 85%, #fff); }
   .enviar.microfono.grabando:hover:not(:disabled) { background: var(--rojo); }
