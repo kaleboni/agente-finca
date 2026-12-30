@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { tokenVigente, type SesionApp } from '../sesion.js';
+import { Horizonte, momentoDe } from './Horizonte.js';
+import { Icono, MarcaAgente } from './Iconos.js';
+import { Esqueleto, Nada } from './Piezas.js';
 
 export interface Finca {
   empresaId: string;
@@ -13,6 +16,7 @@ export const PUESTO: Record<string, string> = { dueno: 'dueño', administrador: 
 export function ElegirFinca({ sesion, onElegir, onSalir }: { sesion: SesionApp; onElegir: (f: Finca) => void; onSalir?: () => void }) {
   const [fincas, setFincas] = useState<Finca[] | null>(null);
   const [error, setError] = useState('');
+  const [vuelta, setVuelta] = useState(0);
 
   useEffect(() => {
     let vivo = true;
@@ -28,29 +32,34 @@ export function ElegirFinca({ sesion, onElegir, onSalir }: { sesion: SesionApp; 
     return () => {
       vivo = false;
     };
-  }, [sesion.token, onElegir]);
+  }, [sesion.token, onElegir, vuelta]);
 
   return (
-    <main className="pantalla-centro">
-      <section className="tarjeta">
-        <h1>Elija la finca</h1>
-        {error && <p role="alert" className="error">{error}</p>}
-        {!error && fincas === null && <p className="suave">Buscando sus fincas…</p>}
+    <main className="pantalla-entrada">
+      <div className="portada">
+        <Horizonte momento={momentoDe()} alto="100%" />
+      </div>
+      <section className="sobre">
+        <h1 className="titulo-app">Elija la finca</h1>
+        {error && <Nada fallo titulo="No se pudieron traer sus fincas" boton="Intentar de nuevo" onBoton={() => { setError(''); setVuelta((v) => v + 1); }}>{error}</Nada>}
+        {!error && fincas === null && <Esqueleto texto="Buscando sus fincas…" />}
         {fincas?.length === 0 && (
-          <p>Usted no tiene ninguna finca todavía. Pídale al dueño que lo agregue con el correo {sesion.email}.</p>
+          <Nada titulo="Usted no tiene ninguna finca todavía">Pídale al dueño que lo agregue con el correo {sesion.email}.</Nada>
         )}
         {fincas && fincas.length > 1 && (
-          <ul className="lista-fincas">
+          <ul className="lista-docs">
             {fincas.map((f) => (
               <li key={f.empresaId}>
-                <button type="button" className="fila-finca" onClick={() => onElegir(f)}>
-                  <strong>{f.nombre}</strong> <span className="suave">· {PUESTO[f.rol] ?? f.rol}</span>
+                <button type="button" className="fila-doc" onClick={() => onElegir(f)}>
+                  <MarcaAgente tam={40} />
+                  <span className="fila-texto"><span className="nombre-doc">{f.nombre}</span>{' '}<span className="suave meta-doc">{PUESTO[f.rol] ?? f.rol}</span></span>
+                  <span className="fila-ir"><Icono nombre="adelante" tam={16} /></span>
                 </button>
               </li>
             ))}
           </ul>
         )}
-        {onSalir && <button type="button" className="enlace" onClick={onSalir}>Salir</button>}
+        {onSalir && <button type="button" className="boton texto peligro" onClick={onSalir}>Salir</button>}
       </section>
     </main>
   );

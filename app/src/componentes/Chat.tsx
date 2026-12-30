@@ -602,7 +602,9 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
         </div>
       </nav>
       {menu && (
-        <Hoja titulo={finca.nombre} onCerrar={() => setMenu(false)}>
+        <Hoja etiqueta={finca.nombre} onCerrar={() => setMenu(false)} titulo={(
+          <span className="menu-finca"><MarcaAgente tam={48} /><span><strong>{finca.nombre}</strong><small className="suave">{PUESTO[finca.rol] ?? finca.rol}</small></span></span>
+        )}>
           <nav className="grupo" aria-label="Menú">
             <button type="button" className="opcion-menu" onClick={delMenu(nuevaConversacion)}><Icono nombre="nuevo" />Nueva conversación</button>
             <button type="button" className="opcion-menu" onClick={delMenu(() => setVerConversaciones(true))}><Icono nombre="charla" />Conversaciones</button>
@@ -610,9 +612,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
             {puedeCambiar && <button type="button" className="opcion-menu" onClick={delMenu(onCambiarFinca)}><Icono nombre="cambiar" />Cambiar finca</button>}
           </nav>
           <Consumo empresaId={finca.empresaId} rol={finca.rol} />
-          <div className="grupo">
-            <button type="button" className="opcion-menu salir" onClick={delMenu(onSalir)}><Icono nombre="salir" />Salir</button>
-          </div>
+          <button type="button" className="boton texto peligro" onClick={delMenu(onSalir)}>Salir</button>
         </Hoja>
       )}
       {verConversaciones && (

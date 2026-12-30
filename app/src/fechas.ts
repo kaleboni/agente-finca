@@ -55,3 +55,13 @@ export function agrupar<T>(lista: T[], nombre: (x: T) => string): { nombre: stri
   }
   return grupos;
 }
+
+export const diaCR = (iso: string): string => (esFecha(iso) ? iso : new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' }));
+/** Cuántos días de calendario hace, en la hora de Costa Rica: 0 es hoy y 1 es ayer. */
+export const diasDesde = (iso: string): number => Math.round((alMediodia(hoyCR()).getTime() - alMediodia(diaCR(iso)).getTime()) / 86_400_000);
+
+/** Cuándo fue, con lo que hace falta: la hora si es de hoy, «Ayer», o el día. */
+export function cuando(iso: string): string {
+  const dias = diasDesde(iso);
+  return dias <= 0 ? horaCR(iso) : dias === 1 ? 'Ayer' : diaCorto(iso);
+}

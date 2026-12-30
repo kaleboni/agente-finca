@@ -5,8 +5,8 @@ import { createPortal } from 'react-dom';
  * Hoja modal al estilo de iOS: sube desde abajo con su agarradera, se cierra con «Listo», tocando afuera,
  * con Escape o deslizándola hacia abajo desde la agarradera o la cabecera.
  */
-export function Hoja({ titulo, onCerrar, children, etiquetaCerrar = 'Listo' }: {
-  titulo: ReactNode; onCerrar(): void; children: ReactNode; etiquetaCerrar?: string;
+export function Hoja({ titulo, etiqueta, onCerrar, children, etiquetaCerrar = 'Listo' }: {
+  titulo: ReactNode; /** El nombre para quien no ve, si el título no es solo texto. */ etiqueta?: string; onCerrar(): void; children: ReactNode; etiquetaCerrar?: string;
 }) {
   const hoja = useRef<HTMLDivElement>(null);
   const inicio = useRef<number | null>(null);
@@ -40,11 +40,11 @@ export function Hoja({ titulo, onCerrar, children, etiquetaCerrar = 'Listo' }: {
   // En el body: la barra de abajo es de vidrio, y adentro de ella una hoja fija se mide contra la barra y no contra la pantalla.
   return createPortal(
     <div className="capa-hoja" onClick={onCerrar}>
-      <div className="hoja" ref={hoja} role="dialog" aria-label={typeof titulo === 'string' ? titulo : undefined} onClick={(e) => e.stopPropagation()}>
+      <div className="hoja" ref={hoja} role="dialog" aria-label={etiqueta ?? (typeof titulo === 'string' ? titulo : undefined)} onClick={(e) => e.stopPropagation()}>
         <div className="hoja-arrastre" onPointerDown={bajar} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}>
           <span className="agarradera" aria-hidden="true" />
-          <div className="hoja-cabeza">
-            <strong>{titulo}</strong>
+          <div className={typeof titulo === 'string' ? 'hoja-cabeza' : 'hoja-cabeza ancha'}>
+            {typeof titulo === 'string' ? <strong>{titulo}</strong> : titulo}
             <button type="button" className="hoja-listo" onClick={onCerrar}>{etiquetaCerrar}</button>
           </div>
         </div>
