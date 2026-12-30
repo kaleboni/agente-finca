@@ -255,8 +255,9 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const ocupado = agente.status === 'busy';
   const reanudando = agente.status === 'resuming';
 
+  // Con algo hablado, siempre lo último a la vista. En el inicio no: empieza arriba, por el potrero.
   useEffect(() => {
-    fin.current?.scrollIntoView?.({ block: 'end' });
+    if (agente.messages.length || antes.length) fin.current?.scrollIntoView?.({ block: 'end' });
   }, [agente.messages, antes]);
 
   // Cada conversación con mensajes queda en la lista (título: el primer mensaje del usuario).
