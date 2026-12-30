@@ -222,8 +222,8 @@ h1 { font-size: var(--t-titulo); margin: 0; color: var(--tinta); font-weight: 70
 :where(.lista-docs, .sugerencias) { --sangria: 68px; }
 :where(.lista-docs, .mapa-lista):empty { display: none; }
 
-/* Tarjeta: algo con cuerpo propio (entrar, confirmar, el potrero elegido). */
-:where(.tarjeta, .confirmacion, .mapa-tarjeta) {
+/* Tarjeta: algo con cuerpo propio (entrar, confirmar). */
+:where(.tarjeta, .confirmacion) {
   display: flex; flex-direction: column;
   padding: var(--esp-4); background: var(--papel); border: 0; border-radius: var(--radio-grande);
   box-shadow: var(--aro), var(--sombra);
@@ -321,9 +321,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 }
 
 /* Botones en fila: parejos, con el principal a la derecha. Si no caben, bajan. */
-:is(.acciones, .acciones-visor, .mapa-acciones) { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
+:is(.acciones, .mapa-acciones) { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
 .acciones .boton { flex: 1; }
-.acciones-visor .boton { flex: 1 1 9rem; }
 
 .girando {
   display: inline-block; width: 14px; height: 14px; flex: none;
@@ -762,15 +761,26 @@ div.fila-aviso { cursor: default; }
 .catalogo > .catalogo-sub { margin: calc(-1 * var(--esp-3)) 0 0; }
 .catalogo-cabeza .enlace { align-self: center; font-weight: 400; white-space: nowrap; }
 .catalogo-cabeza h2 + .enlace { margin-left: auto; }
-/* Se ven todas: se reparten el ancho y, con la letra grande, bajan de renglón en vez de esconderse a un lado. */
-.pestanas { display: flex; flex-wrap: wrap; border-bottom: var(--contorno); }
-.pestanas button { font: inherit; font-size: var(--t-apoyo); flex: 1 0 auto; background: none; border: 0; padding: var(--esp-2) var(--esp-1); min-height: var(--alto-toque); cursor: pointer; color: var(--suave); border-bottom: var(--marcado) solid transparent; white-space: nowrap; }
-.pestanas button.activa { color: var(--pasto); border-bottom-color: var(--pasto); font-weight: 700; }
-.pestanas button:focus-visible { outline-offset: -3px; }
-/* El tipo se lee entero; si no cabe al lado de «Buscar», baja. */
-.filtros { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
-.filtros input { flex: 1 1 6rem; min-width: 0; width: auto; }
-.filtros select { flex: 1 1 auto; max-width: 100%; width: auto; }
+/* Una de varias listas: se ven todas a la vez y, con la letra grande, bajan de renglón en vez de esconderse a un lado. */
+.segmentos { display: flex; flex-wrap: wrap; padding: 3px; border-radius: var(--radio-grande); background: var(--relleno); }
+.segmentos button { font: inherit; font-size: var(--t-apoyo); font-weight: 600; letter-spacing: -0.02em; flex: 1 0 auto; min-height: 40px; padding: 0 var(--esp-2); border: 0; border-radius: var(--radio-pastilla); background: none; color: var(--suave); cursor: pointer; white-space: nowrap; }
+.segmentos button[aria-selected='true'] { background: var(--papel-alto); color: var(--tinta); box-shadow: var(--aro), 0 1px 3px rgb(16 42 26 / 0.16); }
+/* Buscar y escoger el tipo en una sola barra. El menú del teléfono va encima de la palabra «Tipo», sin verse. */
+.busca { display: flex; align-items: center; min-height: 48px; border: var(--contorno-control); border-radius: var(--radio-pastilla); background: var(--papel); color: var(--suave); padding-left: var(--esp-4); }
+.busca:focus-within { border-color: var(--pasto); }
+.busca input { flex: 1; min-width: 0; min-height: var(--alto-toque); border: 0; background: none; padding: 0 var(--esp-2); }
+.busca input:focus-visible { outline: none; }
+.busca-tipo { position: relative; flex: none; display: flex; align-items: center; gap: var(--esp-1); min-height: var(--alto-toque); padding: 0 var(--esp-4) 0 var(--esp-3); color: var(--pasto); border-radius: var(--radio-pastilla); }
+.busca-tipo.puesto { background: var(--brote); }
+.busca-tipo select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.busca-tipo:focus-within { outline: 3px solid color-mix(in srgb, var(--pasto) 50%, transparent); }
+.filtro-puesto { align-self: flex-start; }
+.nada { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--esp-2); padding: var(--esp-8) var(--esp-4) var(--esp-5); }
+.nada-dibujo { width: 190px; height: auto; margin-bottom: var(--esp-1); }
+.nada > .icono-doc { width: 56px; height: 56px; border-radius: var(--radio-grande); margin-bottom: var(--esp-2); }
+.nada h3 { margin: 0; font-size: var(--t-campo); }
+.nada p { margin: 0; max-width: 30ch; color: var(--suave); font-size: var(--t-apoyo); line-height: 1.4; }
+.nada .boton { margin-top: var(--esp-2); padding-inline: var(--esp-6); }
 .fila-doc { display: flex; align-items: center; gap: var(--esp-3); }
 .fila-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
 /* Un nombre largo ocupa hasta dos renglones: se lee, en vez de cortarse en el primero. */
@@ -781,18 +791,27 @@ div.fila-aviso { cursor: default; }
 .miniatura { aspect-ratio: 1; display: grid; place-items: center; border: 0; border-radius: var(--radio-medio); background: var(--papel); color: var(--suave); padding: 0; overflow: hidden; cursor: pointer; }
 .miniatura img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .vacio { text-align: center; padding: var(--esp-8) 0; }
-.nombre-visor { margin: 0; font-size: var(--t-campo); overflow-wrap: anywhere; }
-.vista { background: var(--papel); border: 0; border-radius: var(--radio-grande); min-height: 12rem; display: grid; place-items: center; overflow: hidden; }
+.cabeza-volver h2 small { display: block; font-size: var(--t-chico); font-weight: 400; color: var(--suave); }
+.nombre-visor { font-size: var(--t-chico); text-align: center; overflow-wrap: anywhere; }
+.vista { background: var(--papel); border: 0; border-radius: var(--radio-grande); box-shadow: var(--aro), var(--sombra); min-height: 12rem; display: grid; place-items: center; overflow: hidden; }
 .vista img { max-width: 100%; max-height: 70vh; object-fit: contain; }
 .vista iframe { width: 100%; height: 70vh; border: 0; }
-/* La factura electrónica se lee como factura: arriba quién y cuándo, las líneas y el total. */
-.vista .factura-xml { width: 100%; align-self: start; padding: var(--esp-4); display: grid; gap: var(--esp-3); }
-.vista .factura-xml p { margin: 0; }
-.vista .factura-xml td:last-child, .vista .factura-xml th:last-child { text-align: right; white-space: nowrap; }
-/* En el teléfono la descripción se parte en renglones (con la cantidad abajo) y el total queda a la derecha. */
-.vista .factura-xml td:first-child { white-space: normal; width: 100%; }
-.vista .factura-xml .cantidad-linea { display: block; font-size: var(--t-chico); }
-.vista .factura-xml table { font-size: var(--t-apoyo); }
+/* La factura electrónica se lee como un recibo: de quién, el total en grande, su estado y las líneas. */
+.factura-xml { width: 100%; align-self: start; padding: var(--esp-5) var(--esp-4) var(--esp-4); display: flex; flex-direction: column; gap: var(--esp-2); }
+.factura-xml > p { margin: 0; }
+.factura-de { font-weight: 600; }
+.factura-total { font-family: var(--letra-titulo); font-size: var(--t-pantalla); font-weight: 700; letter-spacing: -0.035em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pastillas { display: flex; flex-wrap: wrap; gap: var(--esp-2); margin: var(--esp-1) 0 var(--esp-2); }
+.linea-monto { margin-left: auto; font-variant-numeric: tabular-nums; }
+.factura-xml .linea { flex-wrap: nowrap; }
+.factura-pie { font-size: var(--t-chico); padding-top: var(--esp-3); border-top: var(--separador); }
+.factura-pie span { display: block; margin-top: var(--esp-1); overflow-wrap: anywhere; }
+.herramientas { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.6rem, 1fr)); gap: var(--esp-3) var(--esp-1); }
+.herramienta { font: inherit; font-size: var(--t-chico); font-weight: 500; line-height: 1.2; border: 0; background: none; color: var(--tinta); cursor: pointer; padding: 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.herramienta > span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--papel); color: var(--pasto); box-shadow: var(--aro), var(--sombra); }
+.herramienta:active > span { background: var(--relleno); }
+.herramienta:disabled { opacity: 0.5; cursor: default; }
+.herramienta.peligro, .herramienta.peligro > span { color: var(--rojo); }
 .vinculos p { margin: 0; }
 .vinculos ul { margin: var(--esp-1) 0 0; padding-left: var(--esp-5); }
 .hoja-acciones {
@@ -803,8 +822,9 @@ div.fila-aviso { cursor: default; }
 .hoja-acciones .grupo { overflow-y: auto; }
 .hoja-acciones .grupo > * { flex-shrink: 0; }
 .hoja-acciones .grupo p { margin: 0; padding: var(--esp-3) var(--esp-4); text-align: center; font-size: var(--t-chico); }
-.hoja-acciones :is(.accion-peligro, .accion-cancelar) { font: inherit; font-size: var(--t-campo); flex: none; width: 100%; min-height: var(--alto-fila); border: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--esp-4); }
+.hoja-acciones :is(.accion-peligro, .accion-hoja, .accion-cancelar) { font: inherit; font-size: var(--t-campo); flex: none; width: 100%; min-height: var(--alto-fila); border: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--esp-4); }
 .hoja-acciones .accion-peligro { background: none; color: var(--rojo); border-top: var(--separador); }
+.hoja-acciones .accion-hoja { background: none; color: var(--pasto); }
 .accion-cancelar { background: var(--papel); color: var(--pasto); font-weight: 600 !important; border-radius: var(--radio-grande); }
 .fila-conversacion { display: flex; align-items: center; }
 .fila-conversacion .fila-doc { flex: 1; min-width: 0; }
@@ -890,7 +910,7 @@ div.fila-aviso { cursor: default; }
   .boton.peligro:hover:not(:disabled) { background: var(--rojo-suave); }
   .boton.peligro-lleno:hover:not(:disabled) { background: color-mix(in srgb, var(--rojo) 88%, var(--tinta)); }
   :is(.boton-icono, .campana, .clip, .siguiente, .documento-chip):hover,
-  :is(.fila-doc, .fila-finca, .opcion-menu, .sugerencia, .mapa-fila:not(:disabled), .menu-adjuntar button):hover { background: var(--brote); }
+  :is(.fila-doc, .fila-finca, .opcion-menu, .sugerencia, .mapa-fila, .menu-adjuntar button):hover { background: var(--brote); }
   .clip:hover { color: var(--pasto); }
   .enviar:hover:not(:disabled) { filter: brightness(1.08); }
   .enviar.microfono:hover:not(:disabled) { background: color-mix(in srgb, var(--sabana) 85%, #fff); }
@@ -953,53 +973,71 @@ div.fila-aviso { cursor: default; }
 }
 .barra-accion > p { margin: 0; text-align: center; font-size: var(--t-apoyo); }
 
-/* ── Mapa de potreros: el mapa arriba y, abajo, la leyenda, la tarjeta del potrero y la lista ── */
+/* ── Mapa de potreros ── el mapa de orilla a orilla y, encima de su parte baja, una hoja con el potrero elegido y la lista. */
 .capa-mapa { position: fixed; inset: 0; z-index: 30; background: var(--fondo); animation: oscurecer 140ms ease-out; }
-.chat .mapa-panel { padding-bottom: calc(var(--alto-pestanas) + var(--esp-6)); }
-.mapa { height: 100%; display: flex; flex-direction: column; max-width: 980px; margin: 0 auto; }
-.mapa-cabeza { display: flex; justify-content: space-between; align-items: center; padding: calc(var(--esp-2) + env(safe-area-inset-top)) var(--esp-1) var(--esp-2) var(--orilla); }
-.mapa-cabeza h2 { margin: 0; font-size: var(--t-pantalla); font-weight: 700; }
-.mapa-cuerpo { position: relative; flex: 1 1 55%; min-height: 260px; }
+.mapa { height: 100%; display: flex; flex-direction: column; position: relative; max-width: 980px; margin: 0 auto; }
+.mapa-cabeza { position: absolute; z-index: 600; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: var(--esp-2); padding: calc(var(--esp-2) + env(safe-area-inset-top)) var(--esp-3) 0; pointer-events: none; }
+.mapa-cabeza > * { pointer-events: auto; }
+.mapa-cabeza h2 { margin: 0; font-size: var(--t-cuerpo); font-weight: 600; letter-spacing: -0.015em; min-height: var(--alto-toque); padding: 0 var(--esp-5); border-radius: var(--radio-pastilla); display: flex; align-items: center; }
+.mapa-cuerpo { position: relative; flex: 1 1 52%; min-height: 260px; }
 .mapa-lienzo { position: absolute; inset: 0; background: #1d2a22; }
-.mapa-ubicarme {
-  position: absolute; z-index: 500; right: var(--orilla); bottom: var(--esp-8); display: inline-flex; align-items: center; gap: var(--esp-1);
-  font: inherit; font-size: var(--t-apoyo); min-height: var(--alto-toque); padding: 0 var(--esp-4); border: 0; border-radius: var(--radio-pastilla);
-  background: var(--papel); color: var(--pasto); box-shadow: var(--sombra); cursor: pointer;
-}
+.mapa-ubicarme { position: absolute; z-index: 500; right: var(--esp-3); top: calc(env(safe-area-inset-top) + 64px); }
 .mapa-estado {
-  position: absolute; z-index: 500; left: var(--orilla); right: var(--orilla); top: var(--esp-3);
+  position: absolute; z-index: 500; left: var(--esp-3); right: calc(var(--alto-toque) + var(--esp-6)); top: calc(env(safe-area-inset-top) + 64px);
   background: rgb(0 0 0 / 0.65); color: #fff; font-size: var(--t-apoyo);
 }
 .mapa-estado.aviso { background: var(--sabana-suave); color: var(--tinta); }
-.mapa-panel { flex: 1 1 45%; overflow-y: auto; padding: var(--esp-3) var(--orilla) var(--esp-6); display: flex; flex-direction: column; gap: var(--esp-3); }
+.mapa-panel {
+  position: relative; z-index: 1; flex: 1 1 48%; min-height: 0; margin-top: calc(-1 * var(--radio-hoja)); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--fondo); border-radius: var(--radio-hoja) var(--radio-hoja) 0 0; box-shadow: var(--flota);
+  padding: var(--esp-5) var(--orilla) var(--esp-6); display: flex; flex-direction: column; gap: var(--esp-4);
+}
+.chat .mapa-panel { padding-bottom: calc(var(--alto-pestanas) + var(--esp-4)); }
+/* Al dibujar, la hoja se queda en la instrucción y sus botones: lo demás es mapa. */
+.mapa.editando .mapa-panel { flex: 0 0 auto; }
 /* En una columna con scroll, los hijos no se encogen: la lista se ve entera y el panel corre. */
 .mapa-panel > * { flex-shrink: 0; }
 .mapa-panel > p { margin: 0; }
-.mapa-leyenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--esp-1) var(--esp-3); font-size: var(--t-apoyo); color: var(--suave); }
-.mapa-leyenda li { display: inline-flex; align-items: center; gap: var(--esp-1); }
-.mapa-leyenda i, .mapa-color { display: inline-block; width: 14px; height: 14px; border-radius: var(--radio-minimo); border: var(--contorno-control); flex: none; }
+.mapa-zona { display: flex; flex-direction: column; gap: var(--esp-3); }
+.mapa-zona p { margin: 0; line-height: 1.4; }
+.mapa-zona-cabeza { display: flex; align-items: center; gap: var(--esp-2); }
+.mapa-zona-cabeza > div { flex: 1; min-width: 0; }
+.mapa-zona-cabeza h3 { margin: 0; font-size: var(--t-titulo); font-weight: 700; overflow-wrap: anywhere; }
+.mapa-zona-cabeza .suave { font-size: var(--t-apoyo); }
+.mapa-zona-cabeza .boton-icono { margin-right: calc(-1 * var(--esp-3)); color: var(--suave); }
+.mapa-zona-cabeza .mapa-ndvi { text-align: right; line-height: 1; }
+.mapa-ndvi strong { display: block; font-size: var(--t-pantalla); font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.mapa-ndvi small { font-size: var(--t-chico); font-weight: 600; color: var(--suave); }
+/* La escala: cinco colores del mismo ancho, con su nombre debajo. El punto es hoy; la rayita, su promedio. */
+.escala ul { list-style: none; margin: 0; padding: 0; display: flex; }
+.escala li { flex: 1 1 0; min-width: 0; padding: 0 2px; text-align: center; font-size: var(--t-chico); line-height: 1.2; color: var(--suave); }
+.escala li[aria-current] { color: var(--tinta); font-weight: 700; }
+.escala b { display: block; height: 10px; margin: 0 -2px var(--esp-2); }
+.escala li:first-child b { border-radius: var(--radio-pastilla) 0 0 var(--radio-pastilla); }
+.escala li:last-child b { border-radius: 0 var(--radio-pastilla) var(--radio-pastilla) 0; }
+.escala-barra { position: relative; height: 0; z-index: 1; }
+.escala-barra > * { position: absolute; top: 5px; transform: translate(-50%, -50%); }
+.escala-barra i { width: 22px; height: 22px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 0.35); }
+.escala-barra u { width: 3px; height: 18px; border-radius: var(--radio-minimo); background: var(--tinta); }
+.mapa .mapa-acciones { flex-wrap: nowrap; }
+.mapa-acciones .boton { flex: 1 1 auto; }
+.mapa-acciones .mapa-mas { flex: none; width: var(--alto-control); padding: 0; display: grid; place-items: center; color: var(--tinta); }
+.mapa-color { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.mapa-color.vacio-color { border: 1.5px dashed var(--linea-control); }
 .mapa-epoca summary { cursor: pointer; color: var(--pasto); font-weight: 600; min-height: var(--alto-toque); display: flex; align-items: center; }
 .mapa-epoca p { margin: 0 0 var(--esp-1); color: var(--suave); line-height: 1.45; }
-.mapa-tarjeta { gap: var(--esp-2); }
-.mapa-tarjeta p { margin: 0; line-height: 1.4; }
-.mapa-tarjeta-cabeza { display: flex; align-items: center; gap: var(--esp-2); }
-.mapa-tarjeta-cabeza h3 { margin: 0; font-size: var(--t-campo); }
-.mapa-tarjeta-cabeza .boton-icono { margin: calc(-1 * var(--esp-2)) calc(-1 * var(--esp-3)) calc(-1 * var(--esp-2)) auto; }
-.mapa-tarjeta-cabeza .mapa-color { width: 18px; height: 18px; }
-.mapa-listo { color: var(--pasto); font-weight: 600; }
-.mapa-acciones { margin-top: var(--esp-1); }
-.mapa-acciones .boton { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: var(--esp-1); }
-.mapa-acciones > p { flex: 1 0 100%; }
-.mapa-fila { display: flex; align-items: center; gap: var(--esp-3); }
-.mapa-fila span:nth-of-type(2) { margin-left: auto; font-size: var(--t-apoyo); }
-.mapa-fila:disabled { opacity: 0.5; cursor: default; }
+.mapa-lista { --sangria: 40px; }
+.mapa-fila { display: flex; align-items: center; gap: var(--esp-3); min-height: 54px; }
+.mapa-fila span:nth-of-type(1) { font-weight: 600; }
+.mapa-fila span:nth-of-type(2) { margin-left: auto; text-align: right; font-size: var(--t-apoyo); font-variant-numeric: tabular-nums; }
 .mapa-fuente { font-size: var(--t-chico); margin: 0; }
 /* Más específico que el CSS de Leaflet, que se carga después con el mapa. */
 .leaflet-tooltip.mapa-etiqueta { background: rgb(0 0 0 / 0.55); color: #fff; border: 0; box-shadow: none; font-weight: 600; font-size: var(--t-chico); padding: 2px var(--esp-2); }
 .leaflet-tooltip.mapa-etiqueta::before { display: none; }
 /* Acercar y alejar con el dedo: del mismo alto que todo lo que se toca (Leaflet los trae de 30). */
-/* En la misma raya de «Mi ubicación», y arriba de los créditos de la foto. */
-.mapa .mapa-lienzo .leaflet-bottom.leaflet-left .leaflet-control-zoom { margin: 0 0 var(--esp-8) var(--orilla); }
+/* La hoja tapa los últimos 30: los botones y los créditos de la foto suben eso para quedar a la vista. */
+.mapa .mapa-lienzo .leaflet-bottom { bottom: var(--radio-hoja); }
+.mapa .mapa-lienzo .leaflet-bottom.leaflet-left .leaflet-control-zoom { margin: 0 0 var(--esp-3) var(--esp-3); }
 .mapa .mapa-lienzo .leaflet-bar a { width: var(--alto-toque); height: var(--alto-toque); line-height: var(--alto-toque); }
 @media (min-width: 760px) {
   .mapa-cuerpo { flex-basis: 62%; }

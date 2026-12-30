@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ErrorSesion } from '../api.js';
-import { colorDe, GRIS_NUBES, lineasVerde, NIVELES, type Poligono, type ZonaMapa } from '../mapa/colores.js';
+import { colorDe, enEscala, fechaDia, lineasVerde, NIVELES, textoNdvi, type Poligono, type ZonaMapa } from '../mapa/colores.js';
 import { crearLienzo, type Lienzo } from '../mapa/lienzo.js';
 import { salir, tokenVigente } from '../sesion.js';
+import { HojaAcciones } from './Hoja.js';
 import { Icono } from './Iconos.js';
+import { Esqueleto } from './Piezas.js';
 
 interface DatosMapa {
   zonas: ZonaMapa[];
@@ -37,6 +39,21 @@ async function bajarFondo(empresaId: string, punto: [number, number] | null) {
   return { blob: await r.blob(), caja: JSON.parse(r.headers.get('X-Caja') ?? '[]') as [number, number, number, number], fecha: r.headers.get('X-Fecha') ?? '' };
 }
 
+/** La escala del verde, de pelado a muy verde. Con un potrero elegido dice dónde está hoy y, con la rayita, dónde anda siempre. */
+function Escala({ ndvi, promedio, nivel }: { ndvi?: number; promedio?: number | null; nivel?: string | null }) {
+  return (
+    <div className="escala">
+      <div className="escala-barra" aria-hidden="true">
+        {ndvi !== undefined && promedio != null && <u style={{ left: `${enEscala(promedio)}%` }} />}
+        {ndvi !== undefined && <i style={{ left: `${enEscala(ndvi)}%`, background: NIVELES.find((n) => n.nivel === nivel)?.color }} />}
+      </div>
+      <ul aria-label="Qué quiere decir cada color">
+        {[...NIVELES].reverse().map((n) => <li key={n.nivel} aria-current={n.nivel === nivel ? 'true' : undefined}><b style={{ background: n.color }} aria-hidden="true" />{n.nivel}</li>)}
+      </ul>
+    </div>
+  );
+}
+
 /** El mapa de potreros: cada zona dibujada pintada por su verde (NDVI del satélite); el dueño y el administrador dibujan. */
 export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: string; onCerrar(): void; onPreguntar(texto: string): void }) {
   const div = useRef<HTMLDivElement>(null);
@@ -49,6 +66,7 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState<{ texto: string; error: boolean } | null>(null);
   const [ubicando, setUbicando] = useState(false);
+  const [opciones, setOpciones] = useState(false);
   const centrado = useRef(false);
   const urlFondo = useRef<string | null>(null);
   // Lo que el lienzo (creado una vez) necesita leer al momento: si se está editando, y si la pantalla sigue abierta.
@@ -181,15 +199,15 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
   const sinDibujo = datos?.zonas.filter((z) => !z.geometria && z.tipo === 'potrero') ?? [];
 
   return (
-    <section className="mapa" aria-label="Mapa de potreros">
+    <section className={editando ? 'mapa editando' : 'mapa'} aria-label="Mapa de potreros">
       <header className="mapa-cabeza">
-        <h2>Mapa de potreros</h2>
-        <button type="button" className="boton-icono" aria-label="Cerrar el mapa" onClick={onCerrar}><Icono nombre="cerrar" tam={24} /></button>
+        <h2 className="vidrio">Mapa de potreros</h2>
+        <button type="button" className="boton-icono vidrio" aria-label="Cerrar el mapa" onClick={onCerrar}><Icono nombre="cerrar" tam={24} /></button>
       </header>
       <div className="mapa-cuerpo">
         <div ref={div} className="mapa-lienzo" data-testid="lienzo" />
-        <button type="button" className="mapa-ubicarme" onClick={ubicarme} disabled={ubicando}>
-          <Icono nombre="ubicacion" tam={20} />{ubicando ? 'Buscando…' : 'Mi ubicación'}
+        <button type="button" className="boton-icono vidrio mapa-ubicarme" aria-label={ubicando ? 'Buscando su ubicación' : 'Mi ubicación'} onClick={ubicarme} disabled={ubicando}>
+          {ubicando ? <span className="girando" aria-hidden="true" /> : <Icono nombre="ubicacion" tam={24} />}
         </button>
         {fondo.estado === 'cargando' && hayDatos && <p className="mapa-estado" role="status">Bajando la foto del satélite…</p>}
         {(fondo.estado === 'falta' || fondo.estado === 'error') && <p className="mapa-estado aviso" role="status">{fondo.texto}</p>}
@@ -197,80 +215,87 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
 
       <div className="mapa-panel">
         {error && <p role="alert" className="aviso-chat error">{error}</p>}
-        {!datos && !error && <p className="suave">Abriendo el mapa…</p>}
+        {!datos && !error && <Esqueleto texto="Abriendo el mapa…" />}
         {datos && (
           <>
-            <ul className="mapa-leyenda" aria-label="Qué quiere decir cada color">
-              {NIVELES.map((n) => <li key={n.nivel}><i style={{ background: n.color }} />{n.nivel}</li>)}
-              <li><i style={{ background: GRIS_NUBES }} />sin dato (nubes)</li>
-            </ul>
-            <details className="mapa-epoca">
-              <summary>Época: {datos.epoca.momento}</summary>
-              <p>{datos.epoca.texto}</p>
-            </details>
-
             {zona ? (
-              <article className="mapa-tarjeta" aria-label={zona.nombre}>
-                <div className="mapa-tarjeta-cabeza">
-                  <i className="mapa-color" style={{ background: colorDe(zona) ?? 'transparent' }} aria-hidden="true" />
-                  <h3>{zona.nombre}</h3>
-                  {zona.areaHa !== null && <span className="suave">{numero.format(zona.areaHa)} ha dibujadas</span>}
-                  <button type="button" className="boton-icono" aria-label="Quitar selección" onClick={() => { cancelar(); setSel(null); }}><Icono nombre="cerrar" tam={20} /></button>
+              <article className="mapa-zona" aria-label={zona.nombre}>
+                <div className="mapa-zona-cabeza">
+                  <div>
+                    <h3>{zona.nombre}</h3>
+                    <p className="suave">{[zona.areaHa !== null && `${numero.format(zona.areaHa)} ha`, zona.verde?.ultima && `foto del ${fechaDia(zona.verde.ultima.fecha)}`].filter(Boolean).join(' · ')}</p>
+                  </div>
+                  {zona.geometria && zona.verde?.ultima && <p className="mapa-ndvi"><strong>{textoNdvi(zona.verde.ultima.ndvi)}</strong>{' '}<small>{zona.nivel}</small></p>}
+                  {!editando && <button type="button" className="boton-icono" aria-label="Quitar selección" onClick={() => { cancelar(); setSel(null); }}><Icono nombre="cerrar" tam={20} /></button>}
                 </div>
-                {lineasVerde(zona).map((l) => <p key={l}>{l}</p>)}
+                {!editando && zona.geometria && zona.verde?.ultima && <Escala ndvi={zona.verde.ultima.ndvi} promedio={zona.verde.promedio} nivel={zona.nivel} />}
+                {/* El verde y su fecha ya están arriba en grande: aquí va solo lo que falta decir. */}
+                {!editando && lineasVerde(zona).slice(zona.geometria && zona.verde?.ultima ? 1 : 0).map((l) => <p key={l}>{l}</p>)}
                 {modo === 'dibujando' && <p className="mapa-instruccion">Toque cada esquina del potrero en el mapa. Para cerrarlo, toque la primera esquina.</p>}
                 {modo === 'dibujado' && <p className="mapa-instruccion">Si hace falta, arrastre las esquinas. Después toque «Guardar dibujo».</p>}
                 {modo === 'corrigiendo' && <p className="mapa-instruccion">Arrastre las esquinas a su lugar y toque «Guardar cambios».</p>}
-                {mensaje && <p role={mensaje.error ? 'alert' : 'status'} className={mensaje.error ? 'aviso-chat error' : 'mapa-listo'}>{mensaje.texto}</p>}
+                {mensaje && <p role={mensaje.error ? 'alert' : 'status'} className={mensaje.error ? 'aviso-chat error' : 'aviso-guardado'}>{mensaje.texto}</p>}
                 <div className="mapa-acciones">
-                  {!editando && modo !== 'borrar' && (
-                    <button type="button" className="boton secundario" onClick={() => onPreguntar(`¿Cómo está el pasto de ${zona.nombre}? ¿Ya está listo para entrar?`)}>
+                  {!editando && datos.puedeDibujar && !zona.geometria && <button type="button" className="boton" onClick={() => empezar('dibujando')}>Dibujar {zona.nombre}</button>}
+                  {!editando && (
+                    <button type="button" className={datos.puedeDibujar && !zona.geometria ? 'boton secundario con-dibujo' : 'boton con-dibujo'} onClick={() => onPreguntar(`¿Cómo está el pasto de ${zona.nombre}? ¿Ya está listo para entrar?`)}>
                       <Icono nombre="charla" tam={20} />Preguntar al agente
                     </button>
                   )}
-                  {datos.puedeDibujar && modo === 'ver' && (zona.geometria
-                    ? <>
-                      <button type="button" className="boton secundario" onClick={() => empezar('corrigiendo')}>Corregir dibujo</button>
-                      <button type="button" className="boton peligro" onClick={() => setModo('borrar')}>Borrar dibujo</button>
-                    </>
-                    : <button type="button" className="boton" onClick={() => empezar('dibujando')}>Dibujar {zona.nombre}</button>)}
+                  {/* Corregir o borrar el dibujo pasa una vez al año: va detrás de un botón y no al lado de lo de todos los días. */}
+                  {!editando && datos.puedeDibujar && zona.geometria && <button type="button" className="boton secundario mapa-mas" aria-label="Corregir o borrar el dibujo" onClick={() => setOpciones(true)}><Icono nombre="mas" tam={24} /></button>}
                   {editando && <button type="button" className="boton secundario" disabled={guardando} onClick={cancelar}>Cancelar</button>}
                   {modo === 'dibujado' && <button type="button" className="boton" disabled={guardando} onClick={() => void guardar(lienzo.current?.dibujoActual() ?? null)}>{guardando ? 'Guardando…' : 'Guardar dibujo'}</button>}
                   {modo === 'corrigiendo' && <button type="button" className="boton" disabled={guardando} onClick={() => void guardar(lienzo.current?.dibujoActual() ?? null)}>{guardando ? 'Guardando…' : 'Guardar cambios'}</button>}
-                  {modo === 'borrar' && (
-                    <>
-                      <p className="mapa-instruccion">¿Borrar el dibujo de {zona.nombre}? También se borra su verde del satélite.</p>
-                      <button type="button" className="boton secundario" onClick={() => setModo('ver')}>No</button>
-                      <button type="button" className="boton peligro-lleno" disabled={guardando} onClick={() => void guardar(null)}>Sí, borrar el dibujo</button>
-                    </>
-                  )}
                 </div>
               </article>
             ) : (
-              <p className="suave">
-                {dibujadas.length ? 'Toque un potrero en el mapa o en la lista para ver su verde.'
-                  : datos.puedeDibujar ? 'Todavía no hay potreros dibujados. Elija uno de la lista y dibújelo tocando sus esquinas en el mapa.'
-                    : 'Todavía no hay potreros dibujados: el dueño o el administrador los dibuja.'}
-              </p>
+              <>
+                <p className="suave">
+                  {dibujadas.length ? 'Toque un potrero en el mapa o en la lista para ver su verde.'
+                    : datos.puedeDibujar ? 'Todavía no hay potreros dibujados. Elija uno de la lista y dibújelo tocando sus esquinas en el mapa.'
+                      : 'Todavía no hay potreros dibujados: el dueño o el administrador los dibuja.'}
+                </p>
+                {dibujadas.length > 0 && <Escala />}
+              </>
             )}
-            {mensaje && !zona && <p role={mensaje.error ? 'alert' : 'status'} className={mensaje.error ? 'aviso-chat error' : 'mapa-listo'}>{mensaje.texto}</p>}
+            {mensaje && !zona && <p role={mensaje.error ? 'alert' : 'status'} className={mensaje.error ? 'aviso-chat error' : 'aviso-guardado'}>{mensaje.texto}</p>}
 
-            <ul className="mapa-lista" aria-label="Zonas">
-              {[...dibujadas, ...sinDibujo].map((z) => (
-                <li key={z.id}>
-                  <button type="button" className="mapa-fila" aria-current={z.id === sel ? 'true' : undefined} disabled={editando}
-                    onClick={() => elegir(z.id)}>
-                    <i className="mapa-color" style={{ background: colorDe(z) ?? 'transparent' }} aria-hidden="true" />
-                    <span>{z.nombre}</span>
-                    <span className="suave">{!z.geometria ? 'sin dibujar' : z.verde?.ultima ? `${z.verde.ultima.ndvi.toFixed(2).replace('.', ',')} ${z.nivel}` : z.verde?.ultimaImagen ? 'sin dato (nubes)' : 'sin foto todavía'}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {fondo.estado === 'listo' && <p className="suave mapa-fuente">{fondo.texto}</p>}
+            {!editando && (
+              <>
+                <ul className="mapa-lista" aria-label="Zonas">
+                  {[...dibujadas, ...sinDibujo].map((z) => (
+                    <li key={z.id}>
+                      <button type="button" className="mapa-fila" aria-current={z.id === sel ? 'true' : undefined} onClick={() => elegir(z.id)}>
+                        <i className={colorDe(z) ? 'mapa-color' : 'mapa-color vacio-color'} style={{ background: colorDe(z) ?? undefined }} aria-hidden="true" />
+                        <span>{z.nombre}</span>
+                        <span className="suave">{!z.geometria ? 'sin dibujar' : z.verde?.ultima ? `${textoNdvi(z.verde.ultima.ndvi)} ${z.nivel}` : z.verde?.ultimaImagen ? 'sin dato (nubes)' : 'sin foto todavía'}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <details className="mapa-epoca">
+                  <summary>Época: {datos.epoca.momento}</summary>
+                  <p>{datos.epoca.texto}</p>
+                </details>
+                {fondo.estado === 'listo' && <p className="suave mapa-fuente">{fondo.texto}</p>}
+              </>
+            )}
           </>
         )}
       </div>
+      {opciones && zona && (
+        <HojaAcciones etiqueta={`El dibujo de ${zona.nombre}`} onCancelar={() => setOpciones(false)}>
+          <button type="button" className="accion-hoja" onClick={() => { setOpciones(false); empezar('corrigiendo'); }}>Corregir dibujo</button>
+          <button type="button" className="accion-peligro" onClick={() => { setOpciones(false); setModo('borrar'); }}>Borrar dibujo</button>
+        </HojaAcciones>
+      )}
+      {modo === 'borrar' && zona && (
+        <HojaAcciones alerta etiqueta="Borrar dibujo" onCancelar={() => setModo('ver')}>
+          <p className="suave">¿Borrar el dibujo de {zona.nombre}? También se borra su verde del satélite.</p>
+          <button type="button" className="accion-peligro" disabled={guardando} onClick={() => { setModo('ver'); void guardar(null); }}>Sí, borrar el dibujo</button>
+        </HojaAcciones>
+      )}
     </section>
   );
 }

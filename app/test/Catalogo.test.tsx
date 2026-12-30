@@ -44,6 +44,27 @@ describe('catálogo', () => {
     expect(await screen.findByAltText('potrero.jpg')).toBeTruthy();
   });
 
+  it('agrupa por mes y dice la clase de archivo', async () => {
+    servidor((url) => (url.startsWith('/api/documentos?') ? json(200, { documentos: [
+      doc('a', 'factura.pdf', { tipo: 'factura_compra', mime: 'application/pdf', creadoEn: '2025-12-29T15:00:00Z' }),
+      doc('b', 'carpeta.xlsx', { tipo: 'reporte', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', creadoEn: '2025-11-30T15:00:00Z' }),
+    ] }) : undefined));
+    abrir();
+    expect((await screen.findByRole('region', { name: 'Diciembre 2025' })).textContent).toContain('Factura de compra · 29 dic 2025 · PDF');
+    expect(screen.getByRole('region', { name: 'Noviembre 2025' }).textContent).toContain('Reporte · 30 nov 2025 · Excel');
+  });
+
+  it('si no se pudo traer lo dice y deja intentar de nuevo; vacío dice cómo llega algo ahí', async () => {
+    let falla = true;
+    servidor((url) => (url.startsWith('/api/documentos?') ? (falla ? json(500, { error: 'El servicio no contestó.' }) : json(200, { documentos: [] })) : undefined));
+    abrir();
+    expect((await screen.findByRole('alert')).textContent).toContain('El servicio no contestó.');
+    falla = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Intentar de nuevo' }));
+    expect(await screen.findByRole('heading', { name: 'Aquí van sus papeles' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('buscar manda el texto', async () => {
     servidor((url) => (url.startsWith('/api/documentos?') ? json(200, { documentos: [] }) : undefined));
     abrir();
@@ -138,9 +159,12 @@ describe('factura electrónica (XML de Hacienda)', () => {
     expect(fila.querySelector('.icono-doc:not(.gris) svg')).not.toBeNull();
     await userEvent.click(fila);
     expect(await screen.findByText('Bomba de mochila')).toBeTruthy();
-    expect(screen.getByText(/00100001010000000123/).textContent).toContain('Agroveterinaria La Prueba S.A.');
-    expect(screen.getByText(/^Total:/).textContent).toMatch(/113.*57\s?206,25/);
-    expect(screen.getByText('Aceptada por Hacienda.')).toBeTruthy();
+    expect(screen.getByText(/00100001010000000123/)).toBeTruthy();
+    expect(screen.getByText('Agroveterinaria La Prueba S.A.')).toBeTruthy();
+    expect(screen.getByLabelText(/^Total:/).textContent).toMatch(/113/);
+    expect(screen.getByText(/^Son/).textContent).toMatch(/57\s?206,25/);
+    expect(screen.getByText('Aceptada por Hacienda')).toBeTruthy();
+    expect(screen.getByText('Sin registrar')).toBeTruthy();
     expect(screen.getByText(/Todavía no está registrada/)).toBeTruthy();
     expect(screen.queryByText('Este archivo se abre al descargarlo.')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Usar en el chat' }));
