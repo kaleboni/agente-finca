@@ -7,29 +7,34 @@
  *   · Espacio, borde, radio y alto salen SIEMPRE de las variables de abajo. Una medida suelta es un error.
  *   · Adentro de una pieza se separa menos que entre piezas: lo que va junto se ve junto.
  *   · Una línea fuerte rodea lo que se llena; una línea fina separa filas; una superficie no lleva línea.
+ *   · Dos profundidades: lo que descansa (--sombra) y lo que flota (--flota). Solo lo que flota es de vidrio.
  *   · Verde: información o guardado. Dorado: todavía falta algo. Rojo: falló o se borra.
  */
 :root {
   /* ── Color ── */
   --pasto: #1F5A3B;
   --pasto-vivo: #2E7A50;
-  --brote: #E3F0E6;
+  --brote: #E4F0E6;
   --sabana: #D99A22;
   --sabana-suave: #FBEFD5;
   --ambar: #8A5D0B;
-  --fondo: #F2F2F7;
+  --fondo: #F3F5F1; /* los blancos y los grises llevan una gota del verde de la finca */
   --papel: #FFFFFF;
   --papel-alto: #FFFFFF;
-  --tinta: #111113;
-  --suave: #5E5E64;
+  --tinta: #101511;
+  --suave: #58615A;
   --rojo: #C70013; /* 4,5 a 1 también sobre el gris de los botones */
   --rojo-suave: #FDE8EA;
-  --cielo: #8EC3E6;
   /* La letra encima de un color lleno: en oscuro el rojo es claro y pide letra oscura. */
   --sobre-sabana: #2A1D04;
   --sobre-rojo: #FFFFFF;
-  /* Relleno gris de iOS para botones secundarios, buscadores y controles segmentados. */
-  --relleno: rgb(120 120 128 / 0.12);
+  /* Lo lleno (el botón principal, lo elegido, la burbuja de la persona): verde hondo con letra blanca, de día y de noche. */
+  --lleno-arriba: #28704A;
+  --lleno-abajo: #1F5A3B;
+  --lleno: linear-gradient(180deg, var(--lleno-arriba), var(--lleno-abajo));
+  --sobre-lleno: #FFFFFF;
+  /* Relleno gris para botones secundarios, buscadores y controles segmentados. */
+  --relleno: rgb(38 66 48 / 0.075);
 
   /* ── Espacio: pasos de 4. En px y no en rem: al agrandar la letra crece el texto, no el aire. ── */
   --esp-1: 4px;   /* una etiqueta y su campo, un nombre y su dato */
@@ -43,9 +48,9 @@
   --orilla: var(--esp-4);
 
   /* ── Bordes: cada línea dice una sola cosa ── */
-  --linea: #D8D8DE;
+  --linea: #DCE1DA;
   /* 3 a 1 contra el fondo: al sol se tiene que ver dónde se escribe. */
-  --linea-control: #85858B;
+  --linea-control: #838C85;
   --separador: 0.5px solid var(--linea);          /* entre filas de una misma superficie */
   --contorno: 1px solid var(--linea);             /* tablas y grupos de campos sobre papel */
   --contorno-control: 1px solid var(--linea-control); /* lo que se llena o se escribe */
@@ -54,23 +59,28 @@
 
   /* ── Radios ── */
   --radio-minimo: 4px;   /* muestras de color, código, la punta de la burbuja */
-  --radio-chico: 8px;    /* cuadritos de ícono */
-  --radio-medio: 12px;   /* botones, campos, avisos y listas */
-  --radio-grande: 16px;  /* tarjetas, hojas, menús y el paisaje */
-  --radio-pastilla: 999px;
+  --radio-chico: 12px;   /* cuadritos de ícono */
+  --radio-medio: 14px;   /* campos y avisos */
+  --radio-grande: 22px;  /* tarjetas, listas, menús y el paisaje */
+  --radio-hoja: 30px;    /* lo que sube desde abajo */
+  --radio-pastilla: 999px; /* botones, pastillas y barras */
 
   /* ── Altos de lo que se toca ── */
   --alto-toque: 44px;    /* lo mínimo para el dedo */
   --alto-control: 52px;  /* botones y campos: quedan parejos uno al lado del otro */
-  --alto-fila: 56px;     /* filas de una lista */
+  --alto-fila: 60px;     /* filas de una lista */
   --alto-tecla: 64px;    /* el teclado de la manga, con guantes */
 
-  /* ── Profundidad: plano, levantado y encima de todo ── */
-  --brillo: rgb(255 255 255 / 0.9);
-  /* El filo de luz arriba de cada superficie levantada: lo que hace que la app "brille" sin adornos. */
-  --relieve: inset 0 1px 0 var(--brillo);
-  --sombra: 0 1px 2px rgb(0 0 0 / 0.05), 0 6px 18px rgb(0 0 0 / 0.06);
-  --sombra-hoja: 0 -8px 30px rgb(0 0 0 / 0.18);
+  /* ── Profundidad: lo que descansa sobre el fondo y lo que flota encima ── */
+  --aro: 0 0 0 0.5px rgb(16 42 26 / 0.10);
+  --sombra: 0 1px 1px rgb(16 42 26 / 0.04), 0 10px 28px -6px rgb(16 42 26 / 0.10);
+  --flota: 0 1px 1px rgb(16 42 26 / 0.05), 0 12px 32px -6px rgb(16 42 26 / 0.22);
+  /* El filo de luz de lo lleno. */
+  --filo: inset 0 1px 0 rgb(255 255 255 / 0.2);
+  /* Vidrio: solo para lo que flota (la barra de abajo, la cabeza, el cuadro de escribir). Nunca en el contenido. */
+  --vidrio: rgb(255 255 255 / 0.74);
+  --vidrio-entero: #FFFFFF; /* sin transparencia: si el teléfono no la dibuja o la persona la apagó */
+  --vidrio-filo: inset 0 0.5px 0 rgb(255 255 255 / 0.9), inset 0 0 0 0.5px rgb(255 255 255 / 0.5);
 
   /* ── Letra ── */
   --letra: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif;
@@ -92,26 +102,32 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --pasto: #4CD07D;
-    --pasto-vivo: #6BDC93;
-    --brote: #1A2E22;
+    --pasto: #5FCB8A;
+    --pasto-vivo: #7BDBA1;
+    --brote: #17291E;
     --sabana: #FFB340;
-    --sabana-suave: #3A2C12;
+    --sabana-suave: #33280F;
     --ambar: #FFB340;
-    /* El negro y las superficies en capas de iOS; el verde queda solo de acento. */
-    --fondo: #000000;
-    --papel: #1C1C1E;
-    --papel-alto: #2C2C2E;
-    --tinta: #FFFFFF;
-    --suave: #AEAEB2;
-    --linea: #38383A;
-    --linea-control: #76767B;
+    /* Casi negro con una gota de verde: las superficies suben de a poco. */
+    --fondo: #0A0E0B;
+    --papel: #151B17;
+    --papel-alto: #1F2822;
+    --tinta: #F2F5F2;
+    --suave: #A5AFA8;
+    --linea: #2A332D;
+    --linea-control: #76807A;
     --rojo: #FF6961;
     --rojo-suave: #3A1A1A;
     --sobre-rojo: #1C1C1E;
-    --sombra: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.4);
-    --brillo: rgb(255 255 255 / 0.06);
-    --relleno: rgb(118 118 128 / 0.24);
+    --lleno-arriba: #2F8054;
+    --lleno-abajo: #276F48;
+    --relleno: rgb(190 220 200 / 0.10);
+    --aro: 0 0 0 0.5px rgb(220 245 228 / 0.10);
+    --sombra: 0 1px 1px rgb(0 0 0 / 0.3), 0 12px 28px -8px rgb(0 0 0 / 0.5);
+    --flota: 0 1px 1px rgb(0 0 0 / 0.4), 0 14px 34px -6px rgb(0 0 0 / 0.7);
+    --vidrio: rgb(28 36 31 / 0.76);
+    --vidrio-entero: #1C241F;
+    --vidrio-filo: inset 0 0.5px 0 rgb(255 255 255 / 0.14), inset 0 0 0 0.5px rgb(255 255 255 / 0.06);
     color-scheme: dark;
   }
 }
@@ -131,13 +147,14 @@ body {
   font-family: var(--letra);
   font-size: var(--t-cuerpo);
   line-height: 1.47;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.011em;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
 }
 
-h1, h2, h3 { font-family: var(--letra-titulo); letter-spacing: 0.01em; line-height: 1.2; }
+h1, h2, h3 { font-family: var(--letra-titulo); letter-spacing: -0.022em; line-height: 1.15; }
+button { letter-spacing: inherit; }
 h1 { font-size: var(--t-titulo); margin: 0; color: var(--tinta); font-weight: 700; }
 
 .suave { color: var(--suave); }
@@ -151,13 +168,27 @@ h1 { font-size: var(--t-titulo); margin: 0; color: var(--tinta); font-weight: 70
 .con-icono { display: flex; align-items: flex-start; gap: var(--esp-2); }
 .con-icono > .icono { margin-top: 0.15rem; }
 
+/* Vidrio: lo que flota deja ver un poco lo que pasa por debajo. */
+.vidrio {
+  background: var(--vidrio);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7);
+  box-shadow: var(--vidrio-filo), var(--flota);
+}
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .vidrio { background: var(--vidrio-entero); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .vidrio { background: var(--vidrio-entero); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
 /* ── Piezas que se repiten ──
  * Cada pieza se define una sola vez aquí; más abajo cada pantalla dice solo lo propio.
  * Van con :where (peso cero) para que lo propio siempre gane sin pelear.
  */
 
-/* Franja: un aviso de lado a lado, pegado a la cabecera o al cuadro de escribir. */
-:where(.avisos-manga, .aviso-pendiente, .consumo) { margin: 0; padding: var(--esp-3) var(--orilla); background: var(--brote); color: var(--tinta); }
+/* Franja: un aviso fijo debajo de la cabeza o encima del cuadro de escribir. Flota como ellos. */
+:where(.avisos-manga, .aviso-pendiente, .consumo) { margin: 0; padding: var(--esp-3) var(--esp-4); background: var(--brote); color: var(--tinta); }
+.chat-techo > :where(.avisos-manga, .consumo) { margin: 0 var(--esp-3) var(--esp-2); border-radius: var(--radio-grande); box-shadow: var(--aro), var(--flota); }
 
 /* Aviso: un recuadro con algo que leer. El color dice de qué clase es (vea el encabezado). */
 :where(.nota, .aviso-guardado, .aviso-senal, .aviso-retiro, .aviso-caida, .aviso-chat, .fallo-turno, .mapa-instruccion, .mapa-estado, .hoja-cuerpo .consumo) {
@@ -180,16 +211,22 @@ h1 { font-size: var(--t-titulo); margin: 0; color: var(--tinta); font-weight: 70
 :where(.grupo, .lista-docs, .lista-fincas, .sugerencias, .mapa-lista, .menu-adjuntar) {
   list-style: none; margin: 0; padding: 0; overflow: hidden;
   display: flex; flex-direction: column;
-  background: var(--papel); border: 0; border-radius: var(--radio-medio);
+  background: var(--papel); border: 0; border-radius: var(--radio-grande);
+  box-shadow: var(--aro), var(--sombra);
 }
-:where(.grupo, .lista-docs, .lista-fincas, .sugerencias, .mapa-lista, .menu-adjuntar) > :where(* + *) { border-top: var(--separador); }
+/* La línea entre filas empieza donde empieza el texto (--sangria), no debajo del ícono. */
+:where(.grupo, .lista-docs, .lista-fincas, .sugerencias, .mapa-lista, .menu-adjuntar) > :where(* + *) { position: relative; }
+:is(.grupo, .lista-docs, .lista-fincas, .sugerencias, .mapa-lista, .menu-adjuntar) > * + *::before {
+  content: ''; position: absolute; top: 0; right: 0; left: var(--sangria, 0px); border-top: var(--separador); pointer-events: none;
+}
+:where(.lista-docs, .sugerencias) { --sangria: 68px; }
 :where(.lista-docs, .mapa-lista):empty { display: none; }
 
 /* Tarjeta: algo con cuerpo propio (entrar, confirmar, el potrero elegido). */
 :where(.tarjeta, .confirmacion, .confirmacion-campo, .mapa-tarjeta) {
   display: flex; flex-direction: column;
   padding: var(--esp-4); background: var(--papel); border: 0; border-radius: var(--radio-grande);
-  box-shadow: var(--sombra), var(--relieve);
+  box-shadow: var(--aro), var(--sombra);
 }
 
 /* ── Controles ── */
@@ -221,18 +258,21 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .boton {
   font: inherit;
   font-weight: 600;
-  background: var(--pasto);
-  color: var(--papel);
+  letter-spacing: -0.015em;
+  background: var(--lleno);
+  color: var(--sobre-lleno);
   border: 0;
-  border-radius: var(--radio-medio);
-  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio-pastilla);
+  padding: var(--esp-3) var(--esp-5);
+  box-shadow: var(--filo), 0 6px 16px -6px color-mix(in srgb, var(--lleno-abajo) 60%, transparent);
   min-height: var(--alto-control);
   cursor: pointer;
   margin: 0;
-  transition: background 120ms, transform 80ms;
+  transition: background 120ms, transform 80ms, filter 120ms;
 }
 .boton:active:not(:disabled) { transform: scale(0.98); opacity: 0.85; }
-.boton:disabled { opacity: 0.5; cursor: default; }
+.boton:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+.boton:is(.secundario, .peligro, .peligro-lleno) { box-shadow: none; }
 .boton.secundario { background: var(--relleno); color: var(--pasto); }
 .boton.peligro { background: var(--relleno); color: var(--rojo); }
 .boton.peligro-lleno { background: var(--rojo); color: var(--sobre-rojo); }
@@ -253,7 +293,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .boton-icono, .campana {
   display: grid; place-items: center; flex: none;
   width: var(--alto-toque); height: var(--alto-toque);
-  border: 0; border-radius: var(--radio-medio);
+  border: 0; border-radius: 50%;
   background: none; color: var(--tinta);
   cursor: pointer;
   transition: background 120ms;
@@ -300,43 +340,47 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
   background: var(--fondo);
   position: relative; isolation: isolate;
 }
-/* El cielo de la hora que es en la finca tiñe la parte de arriba: lo único que brilla en el chat. */
-.chat::before {
-  content: ''; position: absolute; inset: 0 0 auto; height: 240px; z-index: -1; pointer-events: none;
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--cielo) 34%, transparent), transparent);
-}
+/*
+ * Todo corre en una sola caja: lo de arriba y lo de abajo se quedan pegados a su orilla y el contenido pasa por debajo.
+ * Así el pie ocupa lo que mida (al escribir tres renglones o con archivos) sin que haya que medirlo.
+ */
+.chat-corre { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.chat-techo { position: sticky; top: 0; z-index: 5; flex: none; pointer-events: none; }
+.chat-techo > * { pointer-events: auto; }
 
 .chat-cabeza {
   display: flex; justify-content: space-between; align-items: center; gap: var(--esp-2);
-  /* A la derecha 4: el ícono trae su aire y así queda en la orilla de 16. */
-  padding: var(--esp-2) var(--esp-1) var(--esp-2) var(--orilla);
-  padding-top: calc(var(--esp-2) + env(safe-area-inset-top));
-  background: color-mix(in srgb, var(--fondo) 45%, transparent);
-  backdrop-filter: blur(14px) saturate(1.2);
-  border-bottom: var(--separador);
-  position: relative; z-index: 5;
+  padding: calc(var(--esp-2) + env(safe-area-inset-top)) var(--esp-3) var(--esp-4);
+  background: linear-gradient(to bottom, var(--fondo) 62%, transparent);
 }
-.finca-nombre { display: flex; align-items: center; gap: var(--esp-3); min-width: 0; }
-.finca-nombre div { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.finca-nombre strong { font-family: var(--letra-titulo); font-size: var(--t-cuerpo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.finca-nombre div span { color: var(--suave); font-size: var(--t-chico); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finca-nombre {
+  font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; border: 0; color: var(--tinta);
+  display: flex; align-items: center; gap: var(--esp-2); min-width: 0;
+  min-height: var(--alto-toque); padding: 0 var(--esp-4) 0 6px; border-radius: var(--radio-pastilla);
+}
+.finca-nombre > .marca-agente { border-radius: 50%; }
+.finca-nombre > span:last-child { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.finca-nombre strong { font-size: var(--t-apoyo); font-weight: 600; letter-spacing: -0.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finca-nombre small { color: var(--suave); font-size: var(--t-chico); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.finca-nombre small.sin-senal { color: var(--ambar); font-weight: 600; }
+.finca-nombre:active { opacity: 0.7; }
 .marca-hueco { flex: none; width: 28px; }
 /* La tarjeta por confirmar usa todo el ancho: el hueco de la marca le quitaba 40 y partía los datos en dos renglones. */
 .turno.agente:has(.confirmacion) > .marca-hueco { display: none; }
 .turno.agente:has(.turno-cuerpo:empty) { display: none; }
-.chat-iconos { display: flex; align-items: center; flex: none; }
+.chat-iconos { display: flex; align-items: center; flex: none; border-radius: var(--radio-pastilla); }
 
 .marca-agente {
   flex: none; display: grid; place-items: center;
   border-radius: var(--radio-chico);
-  background: linear-gradient(160deg, var(--pasto-vivo), var(--pasto));
-  color: var(--papel);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 2px 8px color-mix(in srgb, var(--pasto) 30%, transparent);
+  background: var(--lleno);
+  color: var(--sobre-lleno);
+  box-shadow: var(--filo);
 }
 
 .chat-mensajes {
-  flex: 1; overflow-y: auto; overscroll-behavior: contain;
-  padding: var(--esp-5) var(--orilla) var(--esp-6);
+  flex: 1 0 auto;
+  padding: var(--esp-2) var(--orilla) var(--esp-2);
   display: flex; flex-direction: column; gap: var(--esp-5);
 }
 
@@ -344,7 +388,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .bienvenida { margin: auto 0; display: flex; flex-direction: column; gap: var(--esp-4); }
 .bienvenida-cielo {
   position: relative; border-radius: var(--radio-grande); overflow: hidden; line-height: 0;
-  box-shadow: var(--sombra), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  box-shadow: var(--sombra);
 }
 .bienvenida-cielo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22); pointer-events: none; }
 .bienvenida-cielo .horizonte { width: 100%; display: block; }
@@ -368,20 +412,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .bienvenida-texto { margin: 0; }
 
 /* Las sugerencias: una lista de filas a todo lo ancho (se tocan con el pulgar y no cortan palabras). */
-.sugerencia {
-  display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; column-gap: var(--esp-3);
-  align-items: center;
-  transition: background 120ms;
-}
-.sugerencia:active { background: color-mix(in srgb, var(--brote) 70%, var(--pasto) 12%); }
-.sugerencia-icono {
-  grid-row: span 2; display: grid; place-items: center;
-  width: 40px; height: 40px; border-radius: var(--radio-chico);
-  background: var(--brote); color: var(--pasto);
-}
-.sugerencia-titulo { font-weight: 700; line-height: 1.2; }
-.sugerencia-detalle { color: var(--suave); font-size: var(--t-apoyo); line-height: 1.25; grid-column: 2; }
-.sugerencia-ir { grid-row: 1 / span 2; grid-column: 3; color: var(--suave); }
+.sugerencia { display: flex; align-items: center; gap: var(--esp-3); transition: background 120ms; }
+.sugerencia:active { background: var(--relleno); }
 
 /* Turnos */
 .turno { display: flex; gap: var(--esp-3); animation: aparecer 200ms ease-out; }
@@ -392,13 +424,12 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 @keyframes aparecer { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .burbuja.usuario {
-  background: linear-gradient(170deg, var(--pasto-vivo), var(--pasto));
-  color: var(--papel);
+  background: var(--lleno);
+  color: var(--sobre-lleno);
   border-radius: var(--radio-grande) var(--radio-grande) var(--radio-minimo) var(--radio-grande);
   padding: var(--esp-3) var(--esp-4);
   max-width: 85%;
   overflow-wrap: anywhere;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 6px 18px color-mix(in srgb, var(--pasto) 22%, transparent);
 }
 
 /* Un mensaje que no se pudo responder: debajo de la burbuja (nunca a la par), con qué hacer. */
@@ -433,7 +464,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 /* Arriba del cuadro de escribir mientras haya tarjetas sin tocar: que nadie dé por guardado lo que no lo está. */
 .aviso-pendiente {
   display: flex; align-items: center; gap: var(--esp-2);
-  background: var(--sabana-suave); border-top: var(--separador); font-size: var(--t-apoyo); line-height: 1.35;
+  background: var(--sabana-suave); border-radius: var(--radio-medio); box-shadow: var(--aro), var(--sombra); font-size: var(--t-apoyo); line-height: 1.35;
 }
 .aviso-pendiente .icono { color: var(--ambar); }
 .aviso-chat { font-size: var(--t-apoyo); }
@@ -497,7 +528,6 @@ td { font-variant-numeric: tabular-nums; }
 :is(.confirmacion, .confirmacion-campo) { gap: var(--esp-3); border-left: var(--franja) solid var(--sabana); }
 .confirmacion.borra { border-left-color: var(--rojo); }
 .confirmacion-cabeza { display: flex; align-items: center; gap: var(--esp-3); }
-.confirmacion-cabeza .icono-doc { grid-row: auto; }
 .confirmacion-titulo { margin: 0; font-size: var(--t-cuerpo); line-height: 1.25; }
 .confirmacion-titulo strong { font-weight: 600; }
 .confirmacion-sub { margin: 0; font-size: var(--t-chico); }
@@ -518,22 +548,24 @@ td { font-variant-numeric: tabular-nums; }
 .corregir { display: flex; flex-direction: column; gap: var(--esp-1); }
 .corregir .acciones { margin-top: var(--esp-2); }
 
-/* Escribir */
-.chat-escribir {
+/* Escribir: el pie flota sobre la conversación y deja libre el lugar de la barra de pestañas. */
+.chat-pie {
+  position: sticky; bottom: 0; z-index: 5; flex: none; pointer-events: none;
   display: flex; flex-direction: column; gap: var(--esp-2);
-  padding: var(--esp-2) var(--orilla);
-  background: linear-gradient(to bottom, transparent, var(--fondo) 30%);
+  padding: var(--esp-6) var(--esp-3) calc(var(--alto-pestanas) + var(--esp-2));
+  background: linear-gradient(to top, var(--fondo) 52%, transparent);
 }
+.chat-pie > * { pointer-events: auto; }
+.chat-escribir { display: flex; flex-direction: column; gap: var(--esp-2); }
 .fila-escribir {
   display: flex; gap: var(--esp-1); align-items: flex-end;
-  background: var(--papel);
   /* El radio sigue la curva de los botones redondos de adentro: medio botón más el relleno. */
-  border: var(--contorno-control); border-radius: calc(var(--alto-toque) / 2 + var(--esp-1));
+  border-radius: calc(var(--alto-toque) / 2 + var(--esp-1));
   padding: var(--esp-1);
-  box-shadow: var(--relieve), var(--sombra);
-  transition: border-color 120ms;
 }
-.fila-escribir:focus-within { border-color: var(--pasto); }
+/* Al sol se tiene que ver dónde se escribe: el borde de siempre, dibujado por fuera para no mover nada. */
+.fila-escribir { outline: 1px solid var(--linea-control); outline-offset: -1px; }
+.fila-escribir:focus-within { outline-color: var(--pasto); }
 .fila-escribir textarea {
   border: 0; background: none; resize: none;
   padding: 10px var(--esp-1); min-height: var(--alto-toque); max-height: 9rem;
@@ -549,8 +581,8 @@ td { font-variant-numeric: tabular-nums; }
 }
 .clip { background: none; color: var(--suave); }
 .enviar {
-  background: var(--pasto); color: var(--papel);
-  transition: background 120ms, transform 80ms, opacity 120ms;
+  background: var(--lleno); color: var(--sobre-lleno);
+  transition: transform 80ms, opacity 120ms, filter 120ms;
 }
 .enviar:active:not(:disabled) { transform: scale(0.92); }
 .enviar:disabled { background: var(--linea); color: var(--suave); cursor: default; }
@@ -572,7 +604,7 @@ td { font-variant-numeric: tabular-nums; }
 .menu-adjuntar {
   position: absolute; bottom: calc(100% + var(--esp-2)); left: 0; z-index: 10;
   border-radius: var(--radio-grande); min-width: 11rem;
-  box-shadow: var(--sombra);
+  box-shadow: var(--aro), var(--flota);
 }
 
 .fichas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--esp-2); }
@@ -593,7 +625,7 @@ td { font-variant-numeric: tabular-nums; }
   font: inherit; align-self: flex-start; cursor: pointer;
   display: inline-flex; align-items: center; gap: var(--esp-2); max-width: 100%;
   background: var(--papel); color: var(--tinta);
-  border: 0; border-radius: var(--radio-medio);
+  border: 0; border-radius: var(--radio-medio); box-shadow: var(--aro), var(--sombra);
   padding: var(--esp-2) var(--esp-4); min-height: var(--alto-control);
 }
 .documento-chip strong { color: var(--pasto); }
@@ -615,44 +647,56 @@ td { font-variant-numeric: tabular-nums; }
 .consumo.aviso .barra-consumo span { background: var(--sabana); }
 .consumo.tope .barra-consumo span { background: var(--rojo); }
 
-/* ── Barra de pestañas (abajo, al alcance del pulgar) ── */
-/* 50, o lo que pidan el ícono y su nombre con la letra grande. */
-.chat { --alto-pestanas: calc(max(50px, 36px + 1.2 * var(--t-pestana)) + env(safe-area-inset-bottom)); }
+/* ── Barra de pestañas: una pastilla que flota abajo, al alcance del pulgar ── */
+.chat {
+  /* 52, o lo que pidan el ícono y su nombre con la letra grande. */
+  --alto-pestana: max(52px, calc(34px + 1.55 * var(--t-pestana)));
+  --bajo-pestanas: max(var(--esp-3), calc(env(safe-area-inset-bottom) - 6px));
+  /* Lo que la barra tapa abajo: todo lo que corre deja libre este lugar al final. */
+  --alto-pestanas: calc(var(--alto-pestana) + 2 * var(--esp-1) + var(--bajo-pestanas));
+}
 .pestanas-app {
-  display: flex; justify-content: space-around; align-items: flex-start; flex: none;
-  height: var(--alto-pestanas); padding: var(--esp-1) var(--esp-1) env(safe-area-inset-bottom);
-  background: color-mix(in srgb, var(--papel) 82%, transparent);
-  backdrop-filter: blur(20px) saturate(1.8); -webkit-backdrop-filter: blur(20px) saturate(1.8);
-  border-top: var(--separador);
-  position: relative; z-index: 35;
+  position: absolute; inset: auto 0 0; z-index: 35; pointer-events: none;
+  display: flex; justify-content: center; padding: var(--esp-6) var(--esp-3) var(--bajo-pestanas);
+  background: linear-gradient(to top, var(--fondo) 45%, transparent);
 }
-.pestanas-app > .pestana, .pestanas-app > .avisos { flex: 1; display: flex; justify-content: center; }
+.barra-pestanas { pointer-events: auto; display: flex; width: 100%; max-width: 440px; padding: var(--esp-1); border-radius: var(--radio-pastilla); }
+.barra-pestanas > .pestana, .barra-pestanas > .avisos { flex: 1 1 0; min-width: 0; display: flex; }
+/* Con tres pestañas la pastilla se encoge a lo suyo: estiradas de lado a lado se veían sin terminar. */
+.barra-pestanas.pocas { width: auto; }
+.barra-pestanas.pocas .pestana { min-width: 104px; }
 .pestana {
-  font: inherit; flex: 1; min-width: 0; min-height: var(--alto-toque); display: flex; flex-direction: column; align-items: center; gap: 1px;
-  background: none; border: 0; color: var(--suave); cursor: pointer; padding: 0;
+  font: inherit; flex: 1; min-width: 0; height: var(--alto-pestana); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  background: none; border: 0; border-radius: var(--radio-pastilla); color: var(--suave); cursor: pointer; padding: 0;
 }
-.pestana[aria-current='page'] { color: var(--pasto); }
-.pestana-icono { position: relative; display: grid; place-items: center; height: 28px; }
-.pestana-nombre { font-size: var(--t-pestana); line-height: 1.2; white-space: nowrap; font-weight: 500; letter-spacing: 0.01em; }
+.pestana[aria-current='page'] { background: color-mix(in srgb, var(--pasto) 13%, transparent); color: var(--pasto); }
+.pestana[aria-current='page'] .icono { fill: color-mix(in srgb, var(--pasto) 24%, transparent); }
+.pestana[aria-current='page'] .pestana-nombre { font-weight: 700; }
+.pestana-icono { position: relative; display: grid; place-items: center; height: 24px; }
+.pestana-nombre { font-size: var(--t-pestana); line-height: 1.55; white-space: nowrap; font-weight: 500; letter-spacing: 0; }
+/* El agente va en el centro con el logo de la app: es lo primero que se busca. */
+.pestana-centro { color: var(--tinta); }
+.pestana-centro .pestana-nombre { font-weight: 600; }
+.logo-app { display: block; border-radius: 30%; box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.2), 0 3px 8px -3px rgb(16 42 26 / 0.5); }
 .pestana .contador { top: -4px; right: -12px; background: var(--rojo); color: var(--sobre-rojo); box-shadow: none; }
 .pestana:active { opacity: 0.6; }
-/* Manga, Documentos y Conversaciones se abren encima del chat, sin tapar la barra de pestañas. */
-.chat .capa-catalogo { bottom: var(--alto-pestanas); }
+/* Manga, Documentos y Conversaciones se abren encima del chat; la barra sigue a la vista y ellas corren por debajo. */
+.chat .catalogo { padding-bottom: calc(var(--alto-pestanas) + var(--esp-6)); }
 
 /* ── Hojas de iOS (menú, avisos) ── */
 .capa-hoja {
-  position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / 0.4);
+  position: fixed; inset: 0; z-index: 40; background: rgb(6 20 12 / 0.38);
   display: flex; align-items: flex-end; justify-content: center; animation: oscurecer 200ms ease-out;
 }
 .hoja {
   width: min(100%, 560px); max-height: calc(100dvh - 48px - env(safe-area-inset-top));
-  background: var(--fondo); border-radius: var(--radio-grande) var(--radio-grande) 0 0;
+  background: var(--fondo); border-radius: var(--radio-hoja) var(--radio-hoja) 0 0;
   display: flex; flex-direction: column; overflow: hidden;
-  box-shadow: var(--sombra-hoja);
+  box-shadow: var(--flota);
   transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1);
   animation: subir 350ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-.hoja-arrastre { touch-action: none; padding-top: 5px; }
+.hoja-arrastre { touch-action: none; padding-top: var(--esp-2); }
 .agarradera { display: block; width: 36px; height: 5px; border-radius: var(--radio-pastilla); background: var(--linea-control); margin: 0 auto; }
 .hoja-cabeza { position: relative; display: flex; justify-content: center; align-items: center; min-height: var(--alto-toque); padding: 0 72px; }
 .hoja-cabeza strong { font-weight: 600; font-size: var(--t-cuerpo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -684,19 +728,19 @@ div.fila-aviso { cursor: default; }
 .sin-leer .texto-aviso > span { font-weight: 600; }
 .texto-aviso time { font-size: var(--t-chico); }
 
-/* Íconos de las filas: cuadritos de color, como en Ajustes. */
-.icono-doc { grid-row: span 2; align-self: center; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--radio-chico); color: #fff; background: var(--suave); }
-/* Lo de la finca (tratamiento, movimiento, nota) va en el verde de la app; los demás colores dicen qué clase de archivo es. */
-.icono-doc.pasto { background: var(--pasto); color: var(--papel); }
-.icono-doc.verde { background: #34C759; } .icono-doc.azul { background: #007AFF; } .icono-doc.rojo { background: #FF3B30; } .icono-doc.naranja { background: #FF9500; }
+/* Íconos de las filas: cuadritos suaves. El color solo cuando quiere decir algo: dorado, falta algo; rojo, falló o borra. */
+.icono-doc { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radio-chico); background: var(--brote); color: var(--pasto); }
+.icono-doc.gris { background: var(--relleno); color: var(--suave); }
+.icono-doc.dorado { background: var(--sabana-suave); color: var(--ambar); }
+.icono-doc.rojo { background: var(--rojo-suave); color: var(--rojo); }
 
 /* ── Catálogo y conversaciones ── */
-.capa-catalogo { position: fixed; inset: 0 0 auto 0; bottom: 0; z-index: 30; background: var(--fondo); overflow-y: auto; animation: oscurecer 140ms ease-out; }
+.capa-catalogo { position: fixed; inset: 0; z-index: 30; background: var(--fondo); overflow-y: auto; animation: oscurecer 140ms ease-out; }
 .catalogo { max-width: 780px; margin: 0 auto; padding: calc(var(--esp-2) + env(safe-area-inset-top)) var(--orilla) var(--esp-8); display: flex; flex-direction: column; gap: var(--esp-4); }
 .catalogo > p { margin: 0; }
 /* Si el título y el botón no caben en un renglón, el botón sube al suyo (como en iOS): nada se corta ni se parte. */
 .catalogo-cabeza { display: flex; flex-wrap: wrap-reverse; justify-content: space-between; align-items: center; gap: 0 var(--esp-3); }
-.catalogo-cabeza h2 { margin: 0; font-size: var(--t-pantalla); font-weight: 700; letter-spacing: 0.01em; }
+.catalogo-cabeza h2 { margin: 0; font-size: var(--t-pantalla); font-weight: 700; letter-spacing: -0.03em; }
 .catalogo-cabeza .enlace { align-self: center; font-weight: 400; white-space: nowrap; }
 .catalogo-cabeza h2 + .enlace { margin-left: auto; }
 /* Se ven todas: se reparten el ancho y, con la letra grande, bajan de renglón en vez de esconderse a un lado. */
@@ -708,9 +752,12 @@ div.fila-aviso { cursor: default; }
 .filtros { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
 .filtros input { flex: 1 1 6rem; min-width: 0; width: auto; }
 .filtros select { flex: 1 1 auto; max-width: 100%; width: auto; }
-.fila-doc { display: grid; grid-template-columns: auto 1fr; align-content: center; gap: 0 var(--esp-3); }
-.nombre-doc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-.meta-doc { font-size: var(--t-chico); }
+.fila-doc { display: flex; align-items: center; gap: var(--esp-3); }
+.fila-texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
+/* Un nombre largo ocupa hasta dos renglones: se lee, en vez de cortarse en el primero. */
+.nombre-doc { font-weight: 600; letter-spacing: -0.015em; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.meta-doc { font-size: var(--t-apoyo); }
+.fila-ir { color: color-mix(in srgb, var(--suave) 60%, transparent); }
 .cuadricula { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--esp-2); }
 .miniatura { aspect-ratio: 1; display: grid; place-items: center; border: 0; border-radius: var(--radio-medio); background: var(--papel); color: var(--suave); padding: 0; overflow: hidden; cursor: pointer; }
 .miniatura img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -739,7 +786,7 @@ div.fila-aviso { cursor: default; }
 .hoja-acciones .grupo p { margin: 0; padding: var(--esp-3) var(--esp-4); text-align: center; font-size: var(--t-chico); }
 .hoja-acciones :is(.accion-peligro, .accion-cancelar) { font: inherit; font-size: var(--t-campo); flex: none; width: 100%; min-height: var(--alto-fila); border: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--esp-4); }
 .hoja-acciones .accion-peligro { background: none; color: var(--rojo); border-top: var(--separador); }
-.accion-cancelar { background: var(--papel); color: var(--pasto); font-weight: 600 !important; border-radius: var(--radio-medio); }
+.accion-cancelar { background: var(--papel); color: var(--pasto); font-weight: 600 !important; border-radius: var(--radio-grande); }
 .fila-conversacion { display: flex; align-items: center; }
 .fila-conversacion .fila-doc { flex: 1; min-width: 0; }
 .fila-conversacion .quitar { color: var(--suave); }
@@ -756,10 +803,10 @@ div.fila-aviso { cursor: default; }
 .aretes-pendientes { display: flex; gap: var(--esp-2); overflow-x: auto; margin: 0 calc(-1 * var(--orilla)); padding: var(--esp-1) var(--orilla); scrollbar-width: none; }
 .arete-chip {
   font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; flex: none;
-  min-width: 64px; min-height: var(--alto-toque); padding: 0 var(--esp-3); border-radius: var(--radio-medio); cursor: pointer;
+  min-width: 64px; min-height: var(--alto-toque); padding: 0 var(--esp-3); border-radius: var(--radio-pastilla); cursor: pointer;
   background: var(--papel); color: var(--tinta); border: var(--contorno-control);
 }
-.arete-chip.elegido { background: var(--pasto); color: var(--papel); border-color: transparent; }
+.arete-chip.elegido { background: var(--lleno); background-origin: border-box; color: var(--sobre-lleno); border-color: transparent; }
 .arete-chip:active { opacity: 0.7; }
 .campo-manga input { font-size: var(--t-titulo); padding: var(--esp-2) var(--esp-3); }
 /* El arete se lee de lejos; la pista no: a ese tamaño no cabía. */
@@ -767,11 +814,13 @@ div.fila-aviso { cursor: default; }
 .kilos { display: block; text-align: center; line-height: 1.2; font-family: var(--letra-titulo); font-size: var(--t-kilos); font-weight: 300; color: var(--tinta); font-variant-numeric: tabular-nums; }
 .diferencia { margin: 0; text-align: center; font-size: var(--t-campo); font-weight: 700; }
 .teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--esp-2); }
-.teclado button { display: grid; place-items: center; font: inherit; font-size: var(--t-titulo); font-weight: 400; min-height: var(--alto-tecla); padding: 0; border: 0; border-radius: var(--radio-medio); background: var(--papel); box-shadow: 0 1px 0 rgb(0 0 0 / 0.16); color: var(--tinta); cursor: pointer; }
+.teclado button { display: grid; place-items: center; font: inherit; font-size: var(--t-titulo); font-weight: 400; min-height: var(--alto-tecla); padding: 0; border: 0; border-radius: var(--radio-medio); background: var(--papel); box-shadow: var(--aro), 0 1px 0 rgb(16 42 26 / 0.12); color: var(--tinta); cursor: pointer; }
 .teclado button:active { background: var(--relleno); }
 .pesados { margin: 0; padding-left: var(--esp-5); }
-.avisos-manga { display: flex; flex-direction: column; gap: var(--esp-2); border-bottom: var(--separador); }
+.avisos-manga { display: flex; flex-direction: column; gap: var(--esp-2); }
 .avisos-manga p { margin: 0; }
+/* Si son varios, corren ahí adentro: nunca tapan toda la conversación. */
+.chat-techo > .rechazadas { max-height: 45dvh; overflow-y: auto; overscroll-behavior: contain; }
 /* Lo que todavía no llega a la finca: falta algo, así que va en dorado. */
 .avisos-manga.espera { background: var(--sabana-suave); }
 .avisos-manga.espera .icono { color: var(--ambar); }
@@ -791,15 +840,15 @@ div.fila-aviso { cursor: default; }
 
 /* El mouse encima, solo donde hay mouse (en el teléfono el color se quedaba pegado después de tocar). */
 @media (hover: hover) {
-  .boton:hover:not(:disabled) { background: var(--pasto-vivo); }
-  .boton:is(.secundario, .peligro):hover:not(:disabled) { background: var(--brote); }
+  .boton:hover:not(:disabled) { filter: brightness(1.08); }
+  .boton:is(.secundario, .peligro):hover:not(:disabled) { filter: none; background: var(--brote); }
   /* Borrar sigue rojo con el mouse encima: antes se ponía verde. */
   .boton.peligro:hover:not(:disabled) { background: var(--rojo-suave); }
   .boton.peligro-lleno:hover:not(:disabled) { background: color-mix(in srgb, var(--rojo) 88%, var(--tinta)); }
   :is(.boton-icono, .campana, .clip, .siguiente, .documento-chip, .fallo-turno button):hover,
   :is(.fila-doc, .fila-finca, .opcion-menu, .sugerencia, .mapa-fila:not(:disabled), .menu-adjuntar button):hover { background: var(--brote); }
   .fallo-turno button:hover, .clip:hover { color: var(--pasto); }
-  .enviar:hover:not(:disabled) { background: var(--pasto-vivo); }
+  .enviar:hover:not(:disabled) { filter: brightness(1.08); }
   .enviar.microfono:hover:not(:disabled) { background: color-mix(in srgb, var(--sabana) 85%, #fff); }
   .enviar.microfono.grabando:hover:not(:disabled) { background: var(--rojo); }
 }
@@ -830,7 +879,7 @@ div.fila-aviso { cursor: default; }
 
 /* ── Mapa de potreros: el mapa arriba y, abajo, la leyenda, la tarjeta del potrero y la lista ── */
 .capa-mapa { position: fixed; inset: 0; z-index: 30; background: var(--fondo); animation: oscurecer 140ms ease-out; }
-.chat .capa-mapa { bottom: var(--alto-pestanas); }
+.chat .mapa-panel { padding-bottom: calc(var(--alto-pestanas) + var(--esp-6)); }
 .mapa { height: 100%; display: flex; flex-direction: column; max-width: 980px; margin: 0 auto; }
 .mapa-cabeza { display: flex; justify-content: space-between; align-items: center; padding: calc(var(--esp-2) + env(safe-area-inset-top)) var(--esp-1) var(--esp-2) var(--orilla); }
 .mapa-cabeza h2 { margin: 0; font-size: var(--t-pantalla); font-weight: 700; }

@@ -37,7 +37,8 @@ export function Hoja({ titulo, onCerrar, children, etiquetaCerrar = 'Listo' }: {
     if (dy > 90) onCerrar();
   };
 
-  return (
+  // En el body: la barra de abajo es de vidrio, y adentro de ella una hoja fija se mide contra la barra y no contra la pantalla.
+  return createPortal(
     <div className="capa-hoja" onClick={onCerrar}>
       <div className="hoja" ref={hoja} role="dialog" aria-label={typeof titulo === 'string' ? titulo : undefined} onClick={(e) => e.stopPropagation()}>
         <div className="hoja-arrastre" onPointerDown={bajar} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}>
@@ -49,7 +50,8 @@ export function Hoja({ titulo, onCerrar, children, etiquetaCerrar = 'Listo' }: {
         </div>
         <div className="hoja-cuerpo">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

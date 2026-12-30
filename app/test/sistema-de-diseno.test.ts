@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import estilos from '../src/estilos.css?raw';
+import icono from '../public/icono.svg?raw';
+import iconos from '../src/componentes/Iconos.tsx?raw';
 
 // Vea docs/sistema-de-diseno.md: las medidas salen de las variables de :root, no se escriben sueltas.
 const reglas = estilos.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -45,10 +47,18 @@ describe('sistema de diseño', () => {
       ['rojo', 'rojo-suave', color(tema, 'rojo-suave')], ['tinta', 'rojo-suave', color(tema, 'rojo-suave')],
       ['ambar', 'sabana-suave', color(tema, 'sabana-suave')], ['tinta', 'sabana-suave', color(tema, 'sabana-suave')],
       ['suave', 'brote', color(tema, 'brote')], ['pasto', 'brote', color(tema, 'brote')],
-      ['papel', 'pasto', color(tema, 'pasto')], ['sobre-rojo', 'rojo', color(tema, 'rojo')], ['sobre-sabana', 'sabana', color(tema, 'sabana')],
+      ['sobre-lleno', 'lleno-arriba', color(tema, 'lleno-arriba')], ['sobre-lleno', 'lleno-abajo', color(tema, 'lleno-abajo')],
+      ['sobre-rojo', 'rojo', color(tema, 'rojo')], ['sobre-sabana', 'sabana', color(tema, 'sabana')],
     ];
     const malos = pares.map(([l, f, c]) => [`${l} sobre ${f}`, Math.round(contraste(color(tema, l), c) * 100) / 100] as const).filter(([, n]) => n < 4.5);
     expect(malos).toEqual([]);
+  });
+
+  it('el logo de la barra es el mismo dibujo del ícono de la app', () => {
+    const logo = iconos.slice(iconos.indexOf('export function LogoApp'));
+    const trazos = (t: string) => [...t.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
+    expect(trazos(logo)).toEqual(trazos(icono));
+    expect(logo).toContain(icono.match(/<rect[^>]*fill="(#\w+)"/)![1]);
   });
 
   it('ninguna medida de espacio va en rem', () => {

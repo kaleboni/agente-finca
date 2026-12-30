@@ -8,6 +8,25 @@ Las reglas salen de dos libros. De Norman, *La psicología de los objetos cotidi
 pasó y qué falta. De Krug, *No me hagas pensar*: lo que hace lo mismo se ve igual, y en cada pantalla se nota cuál es el
 paso principal.
 
+## Color
+
+Los blancos, los grises y el casi negro llevan una gota del verde de la finca (`--fondo`, `--papel`, `--tinta`, `--suave`,
+`--linea`). El verde, el dorado y el rojo quieren decir lo de siempre (vea «Qué color lleva un aviso»).
+
+**Lo lleno** (`--lleno`, con letra `--sobre-lleno`) es el botón principal, lo elegido y la burbuja de la persona: verde hondo
+con letra blanca, igual de día y de noche. `--pasto` es el verde de la letra y los íconos, que en oscuro se aclara para leerse.
+
+## Profundidad
+
+| Variable | Para qué |
+| --- | --- |
+| `--aro` + `--sombra` | Lo que descansa sobre el fondo: tarjetas y listas |
+| `--flota` | Lo que flota encima: la barra de abajo, la cabeza, el cuadro de escribir, las hojas |
+
+**Vidrio** (`.vidrio`) solo en lo que flota: la barra de pestañas, la cabeza del chat, el cuadro de escribir y los botones
+redondos sobre el mapa. Nunca en una tarjeta, una lista ni nada que se lee. Si el teléfono no lo dibuja, o la persona pidió
+menos transparencia, sale en color entero.
+
 ## Espacio
 
 Pasos de 4, en px. No van en rem a propósito: cuando la persona agranda la letra del teléfono crece el texto, no el aire,
@@ -41,6 +60,8 @@ Cada línea dice una sola cosa.
 | `--marcado` | 2 px, verde | Esta es la pestaña elegida |
 | `--franja` | 4 px, de color, a la izquierda | Espera una decisión (dorado), borra (rojo) o es la fila elegida (verde) |
 
+La línea entre filas empieza donde empieza el texto (`--sangria`), no debajo del ícono.
+
 Una superficie (lista, tarjeta, hoja) no lleva línea: se distingue por su color. La excepción es papel sobre papel, como la
 lista de fincas dentro de su tarjeta.
 
@@ -49,10 +70,11 @@ lista de fincas dentro de su tarjeta.
 | Variable | Mide | Para qué |
 | --- | --- | --- |
 | `--radio-minimo` | 4 | Muestras de color, código, la punta de la burbuja |
-| `--radio-chico` | 8 | Cuadritos de ícono |
-| `--radio-medio` | 12 | Botones, campos, avisos y listas |
-| `--radio-grande` | 16 | Tarjetas, hojas, menús y el paisaje |
-| `--radio-pastilla` | 999 | Pastillas y barras de avance |
+| `--radio-chico` | 12 | Cuadritos de ícono |
+| `--radio-medio` | 14 | Campos y avisos |
+| `--radio-grande` | 22 | Tarjetas, listas, menús y el paisaje |
+| `--radio-hoja` | 30 | Lo que sube desde abajo |
+| `--radio-pastilla` | 999 | Botones, pastillas y barras |
 
 ## Altos de lo que se toca
 
@@ -60,18 +82,23 @@ lista de fincas dentro de su tarjeta.
 | --- | --- | --- |
 | `--alto-toque` | 44 | Lo mínimo para el dedo: íconos, pastillas, enlaces |
 | `--alto-control` | 52 | Botones y campos: quedan parejos uno al lado del otro |
-| `--alto-fila` | 56 | Filas de una lista |
+| `--alto-fila` | 60 | Filas de una lista |
 | `--alto-tecla` | 64 | El teclado de la manga, con guantes |
 
 ## Piezas
 
 - **Lista** (`.grupo`, `.lista-docs`, `.lista-fincas`, `.sugerencias`, `.mapa-lista`, `.menu-adjuntar`): una
   superficie con filas y un separador entre ellas.
-- **Fila** (`.fila-doc`, `.fila-finca`, `.fila-aviso`, `.opcion-menu`, `.sugerencia`, `.mapa-fila`): se toca entera, 56 de alto.
+- **Fila** (`.fila-doc`, `.fila-finca`, `.fila-aviso`, `.opcion-menu`, `.sugerencia`, `.mapa-fila`): se toca entera, 60 de alto. El ícono en su cuadrito
+  (`.icono-doc`), el nombre y el dato en `.fila-texto`, y la flecha si abre algo. El nombre ocupa hasta dos renglones.
 - **Tarjeta** (`.tarjeta`, `.confirmacion`, `.confirmacion-campo`, `.mapa-tarjeta`): 16 de relleno, radio grande y sombra.
   Confirmar se ve igual en el chat y al anotar en el campo, porque es lo mismo.
 - **Aviso** (`.nota`, `.aviso-*`, `.fallo-turno`, `.mapa-instruccion`, `.mapa-estado`): un recuadro de 12 de relleno.
-- **Franja** (`.avisos-manga`, `.aviso-pendiente`, `.consumo`): un aviso de lado a lado.
+- **Franja** (`.avisos-manga`, `.aviso-pendiente`, `.consumo`): un aviso fijo debajo de la cabeza o encima del cuadro de
+  escribir. Flota como ellos.
+- **Barra de pestañas** (`.barra-pestanas`): una pastilla que flota abajo. El agente va siempre en el centro con el logo de la
+  app: Anotar, Manga, **Agente**, Documentos y Avisos; el peón y el contador tienen Documentos, **Agente** y Avisos, y la
+  pastilla se encoge a lo suyo. Lo que corre por debajo deja libre `--alto-pestanas` al final.
 - **Hoja de acciones** (`HojaAcciones`): una pregunta antes de borrar o una lista corta para elegir. Sale encima de la
   pantalla, con «Cancelar» aparte. Nunca al final de la página: ahí queda fuera de la vista y parece que no pasó nada.
 - **Cabeza de pantalla** (`.catalogo-cabeza`): el título y su botón. Si no caben juntos, el botón sube a su propio renglón.
@@ -100,8 +127,8 @@ registro (`AvisoCampo.espera`) y se quita solo cuando ese registro ya no está p
 - Un solo botón lleno por pantalla o tarjeta: el paso que sigue. Los demás son `secundario`.
 - En una fila de botones, el principal va a la derecha y el de volver o cancelar a la izquierda.
 - `peligro` es letra roja sobre gris. `peligro-lleno` se usa solo en el último paso de borrar.
-- La letra encima de un color lleno sale de `--papel` (verde), `--sobre-sabana` (dorado) o `--sobre-rojo` (rojo): en oscuro
-  esos colores son claros y piden letra oscura.
+- La letra encima de un color lleno sale de `--sobre-lleno` (verde), `--sobre-sabana` (dorado) o `--sobre-rojo` (rojo): en oscuro
+  el dorado y el rojo son claros y piden letra oscura.
 - La letra se lee a 4,5 a 1 o más sobre su fondo, también sobre el gris de los botones (`--relleno`).
 
 ## Letra
@@ -131,13 +158,17 @@ Están dibujados en `app/src/componentes/Iconos.tsx`. Nunca un emoji ni un signo
 - **Tres tamaños:** 16 junto a letra chica, 20 en filas y botones con palabra, 24 cuando va solo. La línea mide lo mismo en
   los tres.
 - **Cada ícono quiere decir una sola cosa.** Si hace falta otra idea, se dibuja otro.
+- La pestaña elegida lleva su ícono con un relleno suave; en lo demás van solo en línea.
+- El cuadrito de una fila va en verde suave. Gris si no pide nada, dorado si falta algo, rojo si falló o borra.
 
 | Ícono | Quiere decir |
 | --- | --- |
 | `cerrar` | Cerrar o quitar de la vista. Nunca borrar |
 | `basurero` | Borrar para siempre |
 | `nuevo` | Conversación nueva |
-| `charla` | El agente y sus conversaciones |
+| `charla` | Las conversaciones |
+| `LogoApp` | El agente en la barra de abajo: el mismo dibujo del ícono de la app |
+| `vaca` | Una zona con animales |
 | `libreta` / `balanza` | Lo anotado en el campo / las pesas |
 | `jeringa` | Tratamiento |
 | `mover` | Movimiento: de un corral a otro. No lleva puerta, que eso es `salir` |
@@ -148,7 +179,8 @@ Están dibujados en `app/src/componentes/Iconos.tsx`. Nunca un emoji ni un signo
 | `foto`, `pdf`, `factura`, `tabla` | La clase de un archivo (la escoge `iconoDeArchivo`) |
 | `carpeta` | Documentos y la carpeta del mes |
 
-El ícono de la app en el teléfono es la vaca, en el mismo verde de la app (`--pasto`).
+El ícono de la app en el teléfono es la vaca, en el mismo verde de la app (`--pasto`). `LogoApp` es ese mismo dibujo, y una
+prueba revisa que no se separen.
 
 ## La prueba que lo cuida
 

@@ -152,7 +152,7 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
             <ul className="lista-docs">
               {TIPOS.map((t) => (
                 <li key={t.tipo}><button type="button" className="fila-doc" onClick={() => empezar(t.tipo)}>
-                  <span className="icono-doc pasto" aria-hidden="true"><Icono nombre={t.icono} /></span><span className="nombre-doc">{NOMBRE_TIPO[t.tipo]}</span><span className="meta-doc suave">{t.ayuda}</span>
+                  <span className="icono-doc" aria-hidden="true"><Icono nombre={t.icono} /></span><span className="fila-texto"><span className="nombre-doc">{NOMBRE_TIPO[t.tipo]}</span>{' '}<span className="meta-doc suave">{t.ayuda}</span></span><span className="fila-ir"><Icono nombre="adelante" tam={16} /></span>
                 </button></li>
               ))}
             </ul>

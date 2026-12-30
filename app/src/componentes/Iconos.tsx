@@ -35,7 +35,8 @@ const TRAZOS = {
   tabla: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M12 4v16" /></>,
   // Factura electrónica (XML de Hacienda): un recibo con el borde cortado.
   factura: <><path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
-  vaca: <><path d="M5 8c0-2 1-3 2-4M19 8c0-2-1-3-2-4" /><rect x="6" y="7" width="12" height="11" rx="5" /><path d="M9 15h.01M15 15h.01" /></>,
+  // De frente, con cachos, orejas y hocico: antes parecía el robot de Android.
+  vaca: <><path d="M7.6 8.6C9 7.2 15 7.2 16.4 8.6c.5 2.900-.5 5.300-.9 7.300-.4 2.600-1.500 4.600-3.500 4.600s-3.100-2-3.500-4.600c-.4-2-1.400-4.400-.9-7.300z" /><path d="M7.500 9C5.800 7.800 3.500 8.300 2.500 10.300c1.800 1.100 3.900.9 5.100-.4M16.500 9c1.700-1.200 4-.7 5 1.300-1.800 1.100-3.900.9-5.100-.4M8.600 7.600C7.200 6.700 6.700 5.100 7.200 3.500M15.400 7.600c1.400-.9 1.900-2.500 1.400-4.100M8.600 15.700c2-1 4.800-1 6.800 0M10.300 12h.01M13.700 12h.01M11 18.200h.01M13 18.200h.01" /></>,
   ojo: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
   // Mapa doblado en tres (el mapa de potreros) y la flecha de "mi ubicación".
   mapa: <><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z" /><path d="M9 4v14M15 6v14" /></>,
@@ -88,5 +89,20 @@ export function MarcaAgente({ tam = 30 }: { tam?: number }) {
         <path d="M16 18c0-4-2.5-6.5-7-6.5 0 4 2.5 6.5 7 6.5z" />
       </svg>
     </span>
+  );
+}
+
+/** El logo de la app, el mismo dibujo del ícono del teléfono (public/icono.svg), con menos margen para que se lea chiquito. */
+export function LogoApp({ tam = 30 }: { tam?: number }) {
+  return (
+    <svg className="logo-app" viewBox="0 0 512 512" width={tam} height={tam} aria-hidden="true">
+      <rect width="512" height="512" fill="#1F5A3B" />
+      <g transform="translate(256 256) scale(1.22) translate(-256 -258)" fill="none" stroke="#F3EFE6" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M96 352c40-14 80-14 120 0s80 14 120 0 60-14 80-7" />
+        <path d="M176 300v-64c0-22 18-40 40-40h80c22 0 40 18 40 40v64" />
+        <path d="M200 196l-28-44M312 196l28-44" />
+        <g fill="#F3EFE6" stroke="none"><circle cx="230" cy="246" r="11" /><circle cx="282" cy="246" r="11" /></g>
+      </g>
+    </svg>
   );
 }
