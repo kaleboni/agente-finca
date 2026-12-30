@@ -5,7 +5,7 @@ finca.ejemplo.com {
 
 	# Solo las rutas que usa la app pasan al MCP (sin el prefijo /api). Lo demás del MCP (/mcp, /tareas, /consumo,
 	# /sesiones, /dev) es para el agente dentro del servidor y no se publica.
-	@app_mcp path /api/yo /api/perfil /api/notificaciones /api/consumo/mio /api/miembros /api/documentos /api/documentos/* /api/manga/* /api/salud
+	@app_mcp path /api/yo /api/perfil /api/notificaciones /api/consumo/mio /api/conversaciones /api/conversaciones/* /api/miembros /api/documentos /api/documentos/* /api/manga/* /api/salud
 	handle @app_mcp {
 		uri strip_prefix /api
 		reverse_proxy 127.0.0.1:3100

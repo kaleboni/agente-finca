@@ -100,7 +100,7 @@ describe('un mensaje que no se pudo responder', () => {
     expect(aviso.closest('.turno-cuerpo')).toBeTruthy();
     expect(container.querySelector('.turno.usuario > .error')).toBeNull();
     await act(async () => { await userEvent.click(screen.getByRole('button', { name: 'Intentar de nuevo' })); });
-    await waitFor(() => expect(a.send).toHaveBeenCalledWith('Hola hola', undefined));
+    await waitFor(() => expect(a.send).toHaveBeenCalledWith('Hola hola', { clientContext: { continuarDe: 's1' } }));
     expect(a.newSession).toHaveBeenCalledTimes(1);
   });
 

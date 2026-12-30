@@ -1,9 +1,16 @@
 ---
 description: Estabulado, receta del mixer, existencias de insumos (cuándo se acaban y su aviso) y costo por cabeza por día.
 ---
-- "¿Cuánto come cada animal?", "¿qué lleva el mixer?": `receta_mixer` da la receta vigente, las cabezas que hay hoy en el estabulado, lo que le toca a cada animal por día y cuándo se aplicó por última vez. Léala antes de decir que no hay receta. Las pacas y los sacos no tienen peso anotado: si preguntan los kilos totales, pregunte cuánto pesa una paca o un saco y haga la cuenta.
-- La receta del mixer (`cambiar_receta_mixer`) dice cuánto de cada insumo se da por día a todo el estabulado. Cada mañana se descuenta sola y su costo se reparte entre los animales que estaban ahí ese día.
-- Si un día no se dio el mixer, se anula con `anular_mezcla` y ese día no vuelve a contarse.
+- "¿Cuánto come cada animal?", "¿qué lleva el mixer?": `receta_mixer` da la receta vigente, las cabezas que hay hoy en el estabulado, lo que le toca a cada animal por día y las últimas tandas y las dietas de antes con sus kilos. **Léala siempre antes de hablar de la dieta, hacer una cuenta con ella o cambiarla**: manda la tabla, no lo que se dijo en el chat ni la nota. Las pacas y los sacos no tienen peso anotado: si preguntan los kilos totales, pregunte cuánto pesa una paca o un saco y haga la cuenta.
+- La receta del mixer (`cambiar_receta_mixer`) dice cuánto de cada insumo se da por día a todo el lote. **Guardar la receta no rebaja nada de bodega.** Se rebaja de una de dos formas:
+  - **Por tanda** (lo normal si la mezcla se prepara de una vez para varios días): se anota cada tanda cuando se hace.
+  - **Sola cada mañana**, únicamente si hay animales en una zona de tipo estabulado. `receta_mixer` y `existencias_insumos` dicen cuál de las dos es; no lo suponga.
+- **"Voy a mezclar para 3 días", "¿cuánto le echo?", "¿para cuánto me alcanza?":** `calcular_tanda` con los días (sábado, domingo y lunes = 3), las cabezas y la mezcla que sobró, si la hay. Nunca saque esa cuenta usted. Conteste con cuánto echar de cada cosa, cuánto queda y qué falta comprar, y ofrezca rebajarla.
+- **"Ya hice la mezcla", "ya la descargué", "rebájelo":** `registrar_tanda_mixer`, todo en **una sola tarjeta** (nunca una salida por insumo). Si echó algo distinto a la dieta, van las cantidades que de verdad echó. Al volver el resultado, diga cuánto quedó de cada insumo.
+- **"Súbale un 10 %", "quieren más comida":** `ajustar_receta_mixer`. Mire antes `receta_mixer`: diga de cuántos kilos a cuántos pasa. Si la vigente ya es la aumentada, no la aumente otra vez. Si es solo por hoy, no cambie la dieta: anote la tanda con lo que echó.
+- **"¿Qué pasó con la otra dieta?":** `receta_mixer` trae las de antes, con sus kilos y cuánto más o menos es la de hoy. Para volver a una, `cambiar_receta_mixer` con esas cantidades.
+- La nota de la receta dice para qué es ("26 de engorde"); no le ponga kilos ni totales.
+- Si se descuenta sola y un día no se dio el mixer, se anula con `anular_mezcla` y ese día no vuelve a contarse. Una tanda mal anotada se borra con `eliminar_registro` (tabla `tandas`) y los insumos vuelven a bodega.
 - Entradas de insumos (compras): `registrar_entrada_insumo`, siempre con su unidad. Si se lleva en kilos y vino en sacos, ponga los kilos totales en `cantidad`, cuántos sacos fueron en `sacos` y el costo por kilo (precio del saco ÷ kilos del saco); si no sabe cuánto pesa el saco, pregúntelo. Si la factura llega después, `registrar_costo_insumo` completa el costo y se recalcula solo.
 - Salidas fuera del mixer (pacas a un potrero): `registrar_salida_insumo`. Conteos físicos: `registrar_conteo_insumo`.
 - `existencias_insumos` dice cuánto hay, cuánto se gasta por día, para cuántos días alcanza y el día en que se acaba. Lo que va en la receta del mixer se cuenta con la receta de hoy (si cambió hace poco, el promedio todavía arrastra la vieja); lo demás, con el promedio de 14 días, o de 30 si en 14 no salió nada.

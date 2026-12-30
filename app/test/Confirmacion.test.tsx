@@ -166,6 +166,14 @@ describe('tarjeta de confirmación', () => {
     expect(screen.queryByText('2026-12-19')).toBeNull();
   });
 
+  it('la tanda del mixer dice qué hace, sin el nombre interno', () => {
+    render(<Confirmacion titulo="registrar tanda mixer" herramienta="finca__registrar_tanda_mixer"
+      datos={{ fecha: '2026-12-26', dias: 3, lineas: [{ insumo: 'Maíz', cantidad: 142.02 }] }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    expect(screen.getByText('Rebajar la tanda de bodega')).toBeTruthy();
+    expect(screen.getByText('para cuántos días')).toBeTruthy();
+    expect(screen.queryByText(/registrar tanda/i)).toBeNull();
+  });
+
   it('nombres de herramientas legibles', () => {
     expect(nombreLegible('registrar_compra')).toBe('registrar compra');
     expect(nombreLegible('finca__mover_animales')).toBe('mover animales');

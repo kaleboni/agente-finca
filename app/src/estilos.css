@@ -422,6 +422,14 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 }
 .aviso-caida .icono { color: var(--pasto); }
 .aviso-caida p { margin: 0; flex: 1; line-height: 1.35; }
+/* Lo hablado en la conversación que se cerró: se lee igual, un poco más apagado, y una raya dice dónde sigue la nueva. */
+.lo-de-antes { display: flex; flex-direction: column; gap: inherit; }
+.lo-de-antes .turno { animation: none; opacity: 0.82; }
+.guardado-antes { display: flex; align-items: flex-start; gap: var(--esp-2); margin: 0 0 0 calc(28px + var(--esp-3)); font-size: var(--t-apoyo); color: var(--suave); line-height: 1.35; overflow-wrap: anywhere; }
+.guardado-antes .icono { flex: none; margin-top: 0.15rem; color: var(--pasto); }
+.guardado-antes span { min-width: 0; }
+.corte-antes { display: flex; align-items: center; gap: var(--esp-3); margin: 0; font-size: var(--t-chico); color: var(--suave); }
+.corte-antes::before, .corte-antes::after { content: ''; flex: 1; border-top: var(--separador); }
 /* Arriba del cuadro de escribir mientras haya tarjetas sin tocar: que nadie dé por guardado lo que no lo está. */
 .aviso-pendiente {
   display: flex; align-items: center; gap: var(--esp-2);

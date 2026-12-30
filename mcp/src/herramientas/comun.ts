@@ -16,6 +16,20 @@ export const BORRADO: ToolAnnotations = { readOnlyHint: false, destructiveHint: 
 export interface Salida {
   texto: string;
   datos: Record<string, unknown>;
+  /** Lo que se le dice al agente además de los datos; por defecto, el texto sin sus tablas (ver mensajeDe). */
+  mensaje?: string;
+}
+
+const LARGO_MENSAJE = 2500;
+
+/**
+ * El texto sin las tablas, que ya van en los datos. eve le pasa al modelo SOLO structuredContent cuando lo hay: hasta el
+ * 28-dic-2026 el agente nunca vio los avisos que las herramientas escriben en el texto («no se descuenta de bodega»,
+ * «quedó en negativo», «se recalculó desde…») y contestaba como si no existieran.
+ */
+export function mensajeDe(texto: string): string {
+  const t = texto.split('\n').filter((l) => !/^\s*\|.*\|\s*$/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return t.length > LARGO_MENSAJE ? `${t.slice(0, LARGO_MENSAJE)}…` : t;
 }
 
 const VALOR_MALO = new Set(['22P02', '22007', '22008', '22003', '22001', '23514', '23502', '42804']);
@@ -93,7 +107,7 @@ export function agregar(
         await tx.query(`select set_config('app.hoy', $1, true)`, [ctx.hoy()]);
         return fn(args, tx);
       });
-      return { content: [{ type: 'text' as const, text: r.texto }], structuredContent: r.datos };
+      return { content: [{ type: 'text' as const, text: r.texto }], structuredContent: { mensaje: r.mensaje ?? mensajeDe(r.texto), ...r.datos } };
     } catch (e) {
       const m = mensajeError(e);
       // Lo inesperado queda en el registro del servidor; a la persona no se le muestra en inglés.

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { SignJWT } from 'jose';
 import { comoUsuario } from '../db/sesion.js';
 import { estadoConsumo } from '../dominio/consumo.js';
+import { anotarContinuacion, conversacionesDe, loUltimo, mensajesDe, temasRecientes } from '../dominio/conversaciones.js';
 import { ErrorAcceso, ErrorToken } from '../errores.js';
 import { hoyCR } from '../fechas.js';
 import { ErrorPedido, identidadDePedido, leerJson, responder, usuarioDePedido, type OpcionesApp } from './comun.js';
@@ -44,9 +45,36 @@ export async function atenderApp(ruta: string, req: IncomingMessage, res: Server
         `select (select count(*) from zonas where empresa_id = $1 and activa)::int as zonas,
                 (select count(*) from animales where empresa_id = $1 and estado = 'en_finca')::int as animales,
                 (select count(*) from insumos where empresa_id = $1)::int as insumos`, [yo.empresaId])).rows[0];
-      return { empresaId: yo.empresaId, ...e, rol: yo.rol, zonas: conteo.zonas, animalesEnFinca: conteo.animales, insumos: conteo.insumos };
+      return { empresaId: yo.empresaId, ...e, rol: yo.rol, zonas: conteo.zonas, animalesEnFinca: conteo.animales, insumos: conteo.insumos,
+        ultimo: await loUltimo(tx, yo.empresaId, (o.hoy ?? hoyCR)()) };
     });
+    const temas = await o.db.transaccion((tx) => temasRecientes(tx, yo));
+    if (temas) perfil.ultimo.push(temas);
     responder(res, 200, perfil);
+    return true;
+  }
+
+  // Las conversaciones de quien pregunta, en esta finca: se guardan en la base, no en el teléfono.
+  if (ruta === '/conversaciones' && metodo === 'GET') {
+    const yo = await identidadDePedido(req, o);
+    responder(res, 200, { conversaciones: await o.db.transaccion((tx) => conversacionesDe(tx, yo)) });
+    return true;
+  }
+
+  const conversacion = /^\/conversaciones\/([A-Za-z0-9_-]{1,200})(\/continua)?$/.exec(ruta);
+  if (conversacion && !conversacion[2] && metodo === 'GET') {
+    const yo = await identidadDePedido(req, o);
+    const r = await o.db.transaccion((tx) => mensajesDe(tx, yo, conversacion[1]));
+    if (!r) throw new ErrorPedido(404, 'No encontré esa conversación.');
+    responder(res, 200, r);
+    return true;
+  }
+  if (conversacion?.[2] && metodo === 'POST') {
+    const yo = await identidadDePedido(req, o);
+    const { de } = (await leerJson(req)) as { de?: unknown };
+    if (typeof de !== 'string' || !de || de.length > 200) throw new ErrorPedido(400, 'Falta la conversación anterior.');
+    if (!(await o.db.transaccion((tx) => anotarContinuacion(tx, yo, conversacion[1], de)))) throw new ErrorPedido(404, 'No encontré esa conversación.');
+    responder(res, 204);
     return true;
   }
 
