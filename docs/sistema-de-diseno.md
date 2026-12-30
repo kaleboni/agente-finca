@@ -91,8 +91,19 @@ lista de fincas dentro de su tarjeta.
   superficie con filas y un separador entre ellas.
 - **Fila** (`.fila-doc`, `.fila-finca`, `.fila-aviso`, `.opcion-menu`, `.sugerencia`, `.mapa-fila`): se toca entera, 60 de alto. El ícono en su cuadrito
   (`.icono-doc`), el nombre y el dato en `.fila-texto`, y la flecha si abre algo. El nombre ocupa hasta dos renglones.
-- **Tarjeta** (`.tarjeta`, `.confirmacion`, `.confirmacion-campo`, `.mapa-tarjeta`): 16 de relleno, radio grande y sombra.
-  Confirmar se ve igual en el chat y al anotar en el campo, porque es lo mismo.
+- **Tarjeta** (`.tarjeta`, `.confirmacion`, `.mapa-tarjeta`): 16 de relleno, radio grande y sombra.
+- **Tarjeta de confirmar** (`.confirmacion`): la misma en el chat y al anotar en el campo, porque es la misma decisión. Arriba
+  qué es y a quién («Tratamiento a D09») con su pastilla «Sin guardar»; después un renglón por dato (`.linea`); lo que tiene
+  consecuencia (el retiro) en dorado; y de último «Guardar» lleno y «Corregir» en letra. **Todo dato que se va a guardar se
+  ve:** si llega uno que la tarjeta no conoce, sale en la tabla de siempre.
+- **Pastilla** (`Pastilla`): el estado en una o dos palabras. Verde, bien; dorada, falta algo; roja, falló o se borra; gris,
+  solo informa.
+- **Grupo de campos** (`.grupo-campos` con `.campito`): una superficie con el nombre a la izquierda y lo que se llena a la
+  derecha. El contorno de «aquí se escribe» lo lleva el grupo entero.
+- **Barra de acción** (`.barra-accion`): el paso que sigue, fijo abajo, con lo que falta dicho encima.
+- **Pantalla entera** (`.capa-pesa`, `.capa-entera`): un trabajo de principio a fin tapa la barra de pestañas y trae su
+  botón redondo de volver o cerrar.
+- **Esqueleto** (`Esqueleto`): mientras baja una lista se ve su forma. El texto de qué se busca queda para quien no ve.
 - **Aviso** (`.nota`, `.aviso-*`, `.fallo-turno`, `.mapa-instruccion`, `.mapa-estado`): un recuadro de 12 de relleno.
 - **Franja** (`.avisos-manga`, `.aviso-pendiente`, `.consumo`): un aviso fijo debajo de la cabeza o encima del cuadro de
   escribir. Flota como ellos.
@@ -124,8 +135,9 @@ registro (`AvisoCampo.espera`) y se quita solo cuando ese registro ya no está p
 
 ## Botones
 
-- Un solo botón lleno por pantalla o tarjeta: el paso que sigue. Los demás son `secundario`.
-- En una fila de botones, el principal va a la derecha y el de volver o cancelar a la izquierda.
+- Un solo botón lleno por pantalla o tarjeta: el paso que sigue. Los demás son `secundario`, o `texto` si van debajo de él.
+- Uno debajo del otro, el principal va arriba. En una fila, a la derecha, y el de volver o cancelar a la izquierda.
+- El botón de borrar dice qué se borra: «Borrar gasto».
 - `peligro` es letra roja sobre gris. `peligro-lleno` se usa solo en el último paso de borrar.
 - La letra encima de un color lleno sale de `--sobre-lleno` (verde), `--sobre-sabana` (dorado) o `--sobre-rojo` (rojo): en oscuro
   el dorado y el rojo son claros y piden letra oscura.
@@ -139,15 +151,15 @@ la del teléfono (SF Pro en el iPhone), también en los títulos: no se baja nad
 | Variable | Puntos | Para qué |
 | --- | --- | --- |
 | `--t-pantalla` | 34 | El título de una pantalla |
-| `--t-titulo` | 28 | El título de una tarjeta, el arete y las teclas de la manga |
-| `--t-saludo` | 22 | El saludo |
+| `--t-titulo` | 28 | El título de la entrada y las teclas de la manga |
+| `--t-saludo` | 22 | El saludo y el título de una tarjeta de confirmar |
 | `--t-campo` | 20 | Lo que se llena en el campo; el encabezado de una sección |
 | `--t-cuerpo` | 17 | El texto, los botones y las filas |
 | `--t-apoyo` | 15 | Avisos, tablas y etiquetas |
 | `--t-chico` | 13 | Fechas y letra chica |
 | `--t-pestana` | 11 | Los nombres de las pestañas |
 
-Aparte va `--t-kilos` (56), solo para el peso en la manga, que se lee de lejos.
+Aparte va `--t-kilos` (92, o lo que quepa), solo para el peso en la manga, que se lee de lejos y al sol.
 
 El título de pantalla y los nombres de las pestañas crecen solo hasta donde caben a lo ancho, como en iOS.
 
@@ -170,6 +182,8 @@ Están dibujados en `app/src/componentes/Iconos.tsx`. Nunca un emoji ni un signo
 | `LogoApp` | El agente en la barra de abajo: el mismo dibujo del ícono de la app |
 | `vaca` | Una zona con animales |
 | `libreta` / `balanza` | Lo anotado en el campo / las pesas |
+| `descargar` | Bajar al teléfono |
+| `sinsenal` | El teléfono no tiene señal |
 | `jeringa` | Tratamiento |
 | `mover` | Movimiento: de un corral a otro. No lleva puerta, que eso es `salir` |
 | `baja` | Muerte: una lápida. No lleva la cara de la vaca, que eso es una zona con animales |

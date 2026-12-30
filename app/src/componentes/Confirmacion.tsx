@@ -1,5 +1,9 @@
 import { useState } from 'react';
+import { conMayuscula, diaLargo, esFecha, fechaLegible } from '../fechas.js';
 import { Icono } from './Iconos.js';
+import { aplicacionesDe, AvisoRetiro, LineasTratamiento, Pastilla, tituloTratamiento } from './Piezas.js';
+
+export { fechaLegible };
 
 /** `registrar_compra` → "registrar compra"; quita el prefijo de la conexión (`finca__`). */
 export function nombreLegible(nombre: string): string {
@@ -18,14 +22,6 @@ const TABLAS: Record<string, string> = {
 
 /** Borrar no es guardar: la tarjeta lo dice en rojo y avisa que no se deshace. */
 export const esBorrado = (nombre: string) => /^(eliminar|borrar|anular)_/.test(nombreLegible(nombre).replace(/ /g, '_'));
-
-const fechaDia = new Intl.DateTimeFormat('es-CR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-const hoyCR = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' });
-/** "2026-12-19" → "hoy, sáb 19 dic." o "jue 17 dic.": la fecha como se dice, no como se guarda. */
-export function fechaLegible(iso: string): string {
-  const dia = fechaDia.format(new Date(`${iso}T12:00:00Z`));
-  return iso === hoyCR() ? `hoy, ${dia}` : dia;
-}
 
 const ETIQUETAS: Record<string, string> = {
   pesoKg: 'peso (kg)', precioKg: 'precio por kg', fleteCrc: 'flete (₡)', montoCrc: 'monto (₡)', costoCrc: 'costo (₡)',
@@ -50,6 +46,9 @@ const TITULOS: Record<string, string> = {
   'ajustar receta mixer': 'Subir o bajar la dieta',
   'cambiar receta mixer': 'Guardar la dieta del mixer',
 };
+
+/** "un gasto" → "este gasto"; "una tanda del mixer (sus insumos…)" → "esta tanda del mixer". */
+const esteDe = (tabla: unknown) => (typeof tabla === 'string' ? (TABLAS[tabla] ?? '') : '').replace(/ \(.*$/, '').replace(/^un /, 'este ').replace(/^una /, 'esta ');
 
 /** `pesoKg` → "peso (kg)"; `numeroFactura` → "numero factura". */
 export function etiqueta(clave: string): string {
@@ -129,13 +128,6 @@ export function retiroMasLargo(v: unknown): number {
   return 0;
 }
 
-const masDias = (iso: string, dias: number) => {
-  const d = new Date(`${iso}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + dias);
-  return d.toISOString().slice(0, 10);
-};
-const fechaLarga = new Intl.DateTimeFormat('es-CR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-
 const esFilaDeTabla = (v: unknown): v is Record<string, unknown>[] =>
   Array.isArray(v) && v.length > 0 && v.every((x) => x !== null && typeof x === 'object' && !Array.isArray(x));
 
@@ -192,8 +184,12 @@ export function Confirmacion(p: {
     Promise.resolve(accion()).catch(() => { setEnviado(''); setNoLlego(true); });
   };
   const datos = p.datos && typeof p.datos === 'object' && !Array.isArray(p.datos) ? (p.datos as Record<string, unknown>) : { dato: p.datos };
-  const simples = ordenarRegistro(Object.entries(datos).filter(([, v]) => !esFilaDeTabla(v)));
-  const tablas = Object.entries(datos).filter(([, v]) => esFilaDeTabla(v)) as [string, Record<string, unknown>[]][];
+  // Un tratamiento tiene su propia forma: a quién en el título y un renglón por producto. Lo demás que venga se ve igual en filas.
+  const aplicaciones = nombreLegible(p.herramienta ?? p.titulo) === 'registrar tratamiento' ? aplicacionesDe(datos.aplicaciones) : null;
+  const fecha = esFecha(datos.fecha) ? datos.fecha : null;
+  const yaDicho = (k: string) => Boolean(aplicaciones) && (k === 'aplicaciones' || (k === 'fecha' && fecha !== null));
+  const simples = ordenarRegistro(Object.entries(datos).filter(([k, v]) => !esFilaDeTabla(v) && !yaDicho(k)));
+  const tablas = Object.entries(datos).filter(([k, v]) => esFilaDeTabla(v) && !yaDicho(k)) as [string, Record<string, unknown>[]][];
   const propias = PROPIAS[nombreLegible(p.herramienta ?? p.titulo)] ?? {};
   const nombre = (k: string) => propias[k] ?? etiqueta(k);
   const filas = nombreLegible(p.herramienta ?? p.titulo) === 'registrar entrada insumo' && 'cantidad' in datos
@@ -201,19 +197,21 @@ export function Confirmacion(p: {
     : simples.map(([k, v]): [string, string] => [nombre(k), valor(v, k)]);
   const borra = esBorrado(p.herramienta ?? p.titulo);
   const retiro = borra ? 0 : retiroMasLargo(datos);
-  const fecha = typeof datos.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(datos.fecha) ? datos.fecha : null;
-  const titulo = TITULOS[nombreLegible(p.herramienta ?? p.titulo)] ?? p.titulo.charAt(0).toUpperCase() + p.titulo.slice(1);
-  const verbo = borra ? 'Borrar' : 'Guardar';
+  const este = borra ? esteDe(datos.tabla) : '';
+  const titulo = borra ? (este ? `¿Borrar ${este}?` : '¿Borrar esto?') : aplicaciones ? tituloTratamiento(aplicaciones) : TITULOS[nombreLegible(p.herramienta ?? p.titulo)] ?? conMayuscula(p.titulo);
+  // «Borrar gasto» y no solo «Borrar»: el botón dice qué se va a ir.
+  const verbo = borra ? `Borrar${este ? ` ${este.replace(/^est[ea] /, '')}` : ''}` : 'Guardar';
 
   return (
     <section className={borra ? 'confirmacion borra' : 'confirmacion'} aria-label={`${borra ? 'Confirmar borrado' : 'Confirmar'}: ${p.titulo}`}>
       <div className="confirmacion-cabeza">
-        <span className={borra ? 'icono-doc rojo' : 'icono-doc dorado'} aria-hidden="true"><Icono nombre={borra ? 'basurero' : 'listo'} /></span>
         <div>
-          <p className="confirmacion-titulo"><strong>{titulo}</strong></p>
-          <p className="suave confirmacion-sub">{borra ? 'Se borra para siempre: revise que sea este.' : 'Revise antes de guardar.'}</p>
+          <h3 className="confirmacion-titulo">{titulo}</h3>
+          <p className="suave confirmacion-sub">{borra ? 'No se puede deshacer: revise que sea este.' : aplicaciones && fecha ? conMayuscula(fechaLegible(fecha)) : 'Revise antes de guardar.'}</p>
         </div>
+        {!enviado && <Pastilla tono={borra ? 'rojo' : 'dorado'}>{borra ? 'Sin borrar' : 'Sin guardar'}</Pastilla>}
       </div>
+      {aplicaciones && <LineasTratamiento aplicaciones={aplicaciones} />}
       {filas.length > 0 && (
         <dl className="filas">
           {filas.map(([k, v]) => (
@@ -230,14 +228,7 @@ export function Confirmacion(p: {
           <Tabla filas={filas} nombre={nombre} />
         </div>
       ))}
-      {retiro > 0 && (
-        <p className="aviso-retiro" role="note">
-          <Icono nombre="alerta" />
-          <span>{fecha
-            ? <>Con retiro: <strong>no se puede vender hasta el {fechaLarga.format(new Date(`${masDias(fecha, retiro)}T12:00:00Z`))}</strong>.</>
-            : <>Con retiro: <strong>no se puede vender por {retiro} {retiro === 1 ? 'día' : 'días'}</strong>.</>}</span>
-        </p>
-      )}
+      {retiro > 0 && <AvisoRetiro dias={retiro} hasta={fecha ? diaLargo(fecha, retiro) : undefined} />}
       {borra && datos.tabla === 'animales' && (
         <p className="aviso-retiro peligro" role="note"><Icono nombre="alerta" /><span>Borrar un animal borra también sus pesas, movimientos, compra, costos y venta.</span></p>
       )}
@@ -263,9 +254,9 @@ export function Confirmacion(p: {
         <div className="acciones-confirmar">
           <button type="button" className={borra ? 'boton peligro-lleno' : 'boton'} disabled={bloqueado} onClick={() => mandar('confirmado', p.onConfirmar)}>{verbo}</button>
           <div className="acciones">
-            <button type="button" className="boton secundario" disabled={bloqueado} onClick={() => setCorrigiendo(true)}>Corregir</button>
+            <button type="button" className="boton texto" disabled={bloqueado} onClick={() => setCorrigiendo(true)}>Corregir</button>
             {p.onRechazar && (
-              <button type="button" className="boton secundario peligro" disabled={bloqueado} onClick={() => mandar('rechazado', () => p.onRechazar?.())}>{borra ? 'No borrar' : 'No guardar'}</button>
+              <button type="button" className={borra ? 'boton texto' : 'boton texto peligro'} disabled={bloqueado} onClick={() => mandar('rechazado', () => p.onRechazar?.())}>{borra ? 'No borrar' : 'No guardar'}</button>
             )}
           </div>
         </div>

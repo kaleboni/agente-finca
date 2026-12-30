@@ -52,6 +52,9 @@ const TRAZOS = {
   // Borrar para siempre es el basurero; la equis solo cierra o quita de la vista.
   basurero: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />,
   retroceso: <path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7zM12 9.5l5 5M17 9.5l-5 5" />,
+  descargar: <path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" />,
+  // Las ondas de la señal, tachadas: el teléfono no tiene red y lo anotado espera.
+  sinsenal: <path d="M4 4l16 16M8.6 13.2a5.5 5.5 0 0 1 3.4-1.2M5 9.7a10.5 10.5 0 0 1 3-1.9M12.5 6.9A10.5 10.5 0 0 1 19 9.7M12 17.5h.01" />,
 } as const;
 
 export type NombreIcono = keyof typeof TRAZOS;
