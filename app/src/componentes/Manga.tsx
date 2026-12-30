@@ -3,7 +3,9 @@ import { api, ErrorSesion } from '../api.js';
 import { esPesa, guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type AvisoCampo, type Cola, type LineaPesa, type ZonaManga } from '../manga/cola.js';
 import { fmt, mandarPesa, textoMandada, type PesaMandada } from '../manga/enviar.js';
 import { ErrorSinConexion, tokenVigente } from '../sesion.js';
+import { Hoja } from './Hoja.js';
 import { Icono } from './Iconos.js';
+import { Esqueleto, Pastilla } from './Piezas.js';
 
 type ZonaLista = { id: string; nombre: string; cabezas: number };
 
@@ -64,6 +66,9 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
   const [fecha, setFecha] = useState(hoy);
   const [retomada, setRetomada] = useState('');
   const [bajando, setBajando] = useState('');
+  // Escribir el arete: cuando no está entre los de la fila, o para buscarlo por sus últimos números.
+  const [escribir, setEscribir] = useState(false);
+  const [verPesados, setVerPesados] = useState(false);
 
   // Cada pesa anotada queda en el teléfono hasta Terminar.
   useEffect(() => {
@@ -169,6 +174,8 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     setLineas((ls) => [...ls, { arete: animal.arete, pesoKg: peso }]);
     setArete('');
     setKilos('');
+    setEscribir(false);
+    setRetomada('');
   }
 
   async function terminar() {
@@ -188,20 +195,21 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     onCerrar();
   }
 
-  return (
-    <div className="capa-catalogo" role="dialog" aria-label="Manga">
-      <div className="catalogo manga">
-        <div className="catalogo-cabeza">
-          <h2>Manga</h2>
-          <button type="button" className="enlace" onClick={onCerrar}>Cerrar</button>
-        </div>
-        {zona && <p className="suave manga-sub">{zona.zona.nombre}{lineas.length > 0 ? ' · si cierra, lo anotado queda guardado en el teléfono' : ''}</p>}
-        {sinSenal && <p className="aviso-senal">Sin señal: se guarda en el teléfono y se manda solo cuando vuelva.</p>}
-        {retomada && <p className="aviso-senal" role="status">{retomada}</p>}
-        {error && <p role="alert" className="error">{error}</p>}
+  const ultima = lineas.at(-1);
+  const conCampo = escribir || (zona !== null && pendientesDeZona.length === 0);
+  const cambio = diferencia === null ? '' : `${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg ${diasDesde === 0 ? 'desde la pesa de hoy' : `en ${diasDesde} días`}`;
 
-        {!zona && (
-          zonas === null ? <p className="suave">Buscando las zonas…</p>
+  if (!zona) {
+    return (
+      <div className="capa-catalogo" role="dialog" aria-label="Manga">
+        <div className="catalogo">
+          <div className="catalogo-cabeza">
+            <h2>Manga</h2>
+            {sinSenal && <Pastilla tono="dorado" icono="sinsenal">Sin señal</Pastilla>}
+          </div>
+          <p className="suave catalogo-sub">¿Qué zona va a pesar?</p>
+          {error && <p role="alert" className="aviso-chat error">{error}</p>}
+          {zonas === null ? <Esqueleto texto="Buscando las zonas…" />
             : zonas.length === 0 ? (error ? null : <p className="vacio suave">{sinSenal ? 'Sin señal y no hay zonas bajadas. Abra la manga una vez con señal.' : 'No hay animales en ninguna zona.'}</p>)
               : (
                 <>
@@ -213,57 +221,73 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
                     ))}
                   </ul>
                   {!sinSenal && (
-                    <button type="button" className="boton secundario" disabled={bajando === 'Bajando las zonas…'} onClick={() => void prepararTodas()}>Bajar todas para pesar sin señal</button>
+                    <button type="button" className="boton secundario con-dibujo" disabled={bajando === 'Bajando las zonas…'} onClick={() => void prepararTodas()}><Icono nombre="descargar" />Bajar todas para pesar sin señal</button>
                   )}
                   {bajando && <p className="suave" role="status">{bajando}</p>}
                 </>
-              )
-        )}
-
-        {zona && (
-          <>
-            <div className="avance-manga">
-              <p className="avance"><strong>{`${lineas.length} de ${zona.animales.length}`}</strong></p>
-              <span className="barra-avance" aria-hidden="true"><span style={{ width: `${zona.animales.length ? (lineas.length / zona.animales.length) * 100 : 0}%` }} /></span>
-            </div>
-            {pendientesDeZona.length > 0 && (
-              <div className="aretes-pendientes" role="group" aria-label="Por pesar">
-                {pendientesDeZona.map((a) => (
-                  <button key={a.id} type="button" className={animal?.id === a.id ? 'arete-chip elegido' : 'arete-chip'} aria-label={`Pesar ${a.arete}`}
-                    aria-pressed={animal?.id === a.id} onClick={() => setArete(a.arete)}>{a.arete}</button>
-                ))}
-              </div>
-            )}
-            <label className="campo-manga">Arete
-              <input aria-label="Arete" inputMode="text" autoCapitalize="characters" value={arete} onChange={(e) => setArete(e.target.value)} autoComplete="off"
-                placeholder={pendientesDeZona.length ? 'Toque uno o escríbalo' : 'Escríbalo'} />
-            </label>
-            <output className="kilos" aria-label="Kilos">{kilos || '—'} kg</output>
-            {problema ? <p className="error">{problema}</p>
-              : diferencia !== null && animal && (
-                <p className="diferencia">{diasDesde === 0
-                  ? `${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg desde la pesa de hoy`
-                  : `${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg en ${diasDesde} días`}</p>
               )}
-            {aviso && <p className="aviso-retiro" role="note"><Icono nombre="alerta" /><span>{aviso}</span></p>}
-            <div className="teclado">
-              {TECLAS.map((t) => (
-                <button key={t} type="button" onClick={() => setKilos((k) => (t === ',' && k.includes(',') ? k : (k + t).slice(0, 7)))}>{t}</button>
-              ))}
-              <button type="button" aria-label="Borrar" onClick={() => setKilos((k) => k.slice(0, -1))}><Icono nombre="retroceso" tam={24} /></button>
-            </div>
-            <button type="button" className="boton" disabled={!puedeAnotar} onClick={anotar}>{aviso ? 'Anotar igual' : 'Anotar'}</button>
-            <div className="acciones-visor">
-              <button type="button" className="boton secundario" disabled={!lineas.length} onClick={() => setLineas((ls) => ls.slice(0, -1))}>Deshacer el último</button>
-              {/* Mientras falten animales el botón principal es «Anotar»: «Terminar» cierra la pesa y no debe competir con él. */}
-              <button type="button" className={pendientesDeZona.length ? 'boton secundario' : 'boton'} disabled={!lineas.length || guardando} onClick={() => void terminar()}>Terminar</button>
-            </div>
-            {lineas.length > 0 && (
-              <ul className="pesados suave">{[...lineas].reverse().map((l) => <li key={l.arete}>{l.arete}: {fmt(l.pesoKg)} kg</li>)}</ul>
-            )}
-          </>
+        </div>
+      </div>
+    );
+  }
+
+  // Al pesar todo cabe en una pantalla y la barra de abajo se quita: antes tapaba «Anotar» y había que correr la pantalla por cada animal.
+  return (
+    <div className="capa-pesa" role="dialog" aria-label="Manga">
+      <header className="pesa-cabeza">
+        <button type="button" className="boton-icono vidrio" aria-label="Cerrar; lo anotado queda guardado en el teléfono" onClick={onCerrar}><Icono nombre="cerrar" tam={24} /></button>
+        <button type="button" className="pesa-zona" disabled={!lineas.length} onClick={() => setVerPesados(true)}>
+          <strong>{zona.zona.nombre}</strong>{' '}
+          <small>{`${lineas.length} de ${zona.animales.length} pesados`}</small>
+          {sinSenal && <small className="sin-senal">Sin señal</small>}
+        </button>
+        {pendientesDeZona.length > 0
+          ? <button type="button" className="enlace" disabled={!lineas.length || guardando} onClick={() => void terminar()}>Terminar</button>
+          : <span className="pesa-hueco" />}
+      </header>
+      <span className="barra-avance" aria-hidden="true"><span style={{ width: `${zona.animales.length ? (lineas.length / zona.animales.length) * 100 : 0}%` }} /></span>
+      <div className="aretes-pendientes" role="group" aria-label="Por pesar">
+        {pendientesDeZona.map((a) => (
+          <button key={a.id} type="button" className={animal?.id === a.id ? 'arete-chip elegido' : 'arete-chip'} aria-label={`Pesar ${a.arete}`}
+            aria-pressed={animal?.id === a.id} onClick={() => { setArete(a.arete); setEscribir(false); }}>{a.arete}</button>
+        ))}
+        {pendientesDeZona.length > 0 && (
+          <button type="button" className="arete-chip" aria-label="Escribir otro arete" aria-pressed={escribir} onClick={() => { setArete(''); setEscribir(true); }}>Otro</button>
         )}
       </div>
+      <div className="pesa-cuerpo">
+        {retomada && <p className="aviso-senal" role="status">{retomada}</p>}
+        {error && <p role="alert" className="aviso-chat error">{error}</p>}
+        {conCampo && (
+          <input className="pesa-arete" aria-label="Arete" inputMode="text" autoCapitalize="characters" value={arete} onChange={(e) => setArete(e.target.value)} autoComplete="off"
+            autoFocus={escribir} placeholder="Escriba el arete" />
+        )}
+        {animal ? <p className="suave"><strong>{animal.arete}</strong>{` · última pesa ${fmt(animal.ultimoPesoKg)} kg`}</p>
+          : !conCampo && <p className="suave">Toque el arete que está en la manga.</p>}
+        <output className="kilos" aria-label="Kilos">{kilos || '—'}<small> kg</small></output>
+        {problema ? <p className="error">{problema}</p>
+          : aviso ? <p className="aviso-retiro" role="note"><Icono nombre="alerta" /><span>{aviso}</span></p>
+            : cambio && <Pastilla tono={(diferencia ?? 0) < 0 ? 'dorado' : 'verde'}>{cambio}</Pastilla>}
+      </div>
+      <div className="teclado">
+        {TECLAS.map((t) => (
+          <button key={t} type="button" className={t === ',' ? 'tecla-suelta' : undefined} onClick={() => setKilos((k) => (t === ',' && k.includes(',') ? k : (k + t).slice(0, 7)))}>{t}</button>
+        ))}
+        <button type="button" className="tecla-suelta" aria-label="Borrar" onClick={() => setKilos((k) => k.slice(0, -1))}><Icono nombre="retroceso" tam={24} /></button>
+      </div>
+      {/* Un solo botón lleno: «Anotar» mientras falten animales, y «Terminar» cuando ya se pesaron todos. */}
+      {pendientesDeZona.length === 0 && !arete.trim()
+        ? <button type="button" className="boton pesa-anotar" disabled={!lineas.length || guardando} onClick={() => void terminar()}>Terminar</button>
+        : <button type="button" className="boton pesa-anotar" disabled={!puedeAnotar} onClick={anotar}>{aviso ? 'Anotar igual' : 'Anotar'}</button>}
+      <p className="pesa-ultima suave">
+        {ultima ? <><span>{`${ultima.arete}: ${fmt(ultima.pesoKg)} kg`}</span><button type="button" className="enlace" aria-label="Deshacer el último" onClick={() => setLineas((ls) => ls.slice(0, -1))}>Deshacer</button></>
+          : <span>Los kilos quedan en el teléfono hasta terminar.</span>}
+      </p>
+      {verPesados && (
+        <Hoja titulo={`Pesados en ${zona.zona.nombre}`} onCerrar={() => setVerPesados(false)}>
+          <ul className="grupo">{[...lineas].reverse().map((l) => <li key={l.arete} className="fila-pesado"><strong>{l.arete}</strong><span>{fmt(l.pesoKg)} kg</span></li>)}</ul>
+        </Hoja>
+      )}
     </div>
   );
 }

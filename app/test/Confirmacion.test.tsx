@@ -66,10 +66,25 @@ describe('tarjeta de confirmación', () => {
     render(<Confirmacion titulo="registrar tratamiento" datos={{ fecha: '2026-12-18', aplicaciones: [
       { aretes: ['D03'], productos: [{ producto: 'Ivermectina', cantidad: 6, unidad: 'cc', retiroDias: 35 }, { producto: 'Vitamina', cantidad: 10, retiroDias: 0 }, { producto: 'Spray' }] },
     ] }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
-    const tabla = screen.getByRole('table').textContent ?? '';
-    expect(tabla).toContain('Ivermectina 6 cc · retiro 35 días');
-    expect(tabla).toContain('Vitamina 10 cc · sin retiro');
-    expect(tabla).toContain('Spray');
+    expect(screen.getByRole('heading', { name: 'Tratamiento a D03' })).toBeTruthy();
+    const linea = (producto: string) => screen.getByText(producto).closest('.linea')!.textContent;
+    expect(linea('Ivermectina')).toBe('Ivermectina 6 cc35 días de retiro');
+    expect(linea('Vitamina')).toBe('Vitamina 10 ccSin retiro');
+    expect(linea('Spray')).toBe('Spray');
+  });
+
+  it('si el tratamiento trae un dato que la tarjeta no conoce, se ve entero en la tabla y no se esconde', () => {
+    render(<Confirmacion titulo="registrar tratamiento" datos={{ fecha: '2026-12-18', aplicaciones: [
+      { aretes: ['D03'], productos: [{ producto: 'Ivermectina', cantidad: 6, unidad: 'cc', retiroDias: 35, lote: 'L-9' }] },
+    ] }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    expect(screen.getByRole('table').textContent).toContain('Ivermectina 6 cc · retiro 35 días');
+  });
+
+  it('más de cinco animales: el título dice cuántos y abajo van todos los aretes', () => {
+    const aretes = ['1', '2', '3', '4', '5', '6'];
+    render(<Confirmacion titulo="registrar tratamiento" datos={{ fecha: '2026-12-18', aplicaciones: [{ aretes, productos: [{ producto: 'Vitamina' }] }] }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'Tratamiento a 6 animales' })).toBeTruthy();
+    expect(screen.getByText('1, 2, 3, 4, 5, 6')).toBeTruthy();
   });
 
   it('el documento adjunto se dice en palabras, sin su código (arriba y dentro de una tabla)', () => {
@@ -149,7 +164,9 @@ describe('tarjeta de confirmación', () => {
     const ID = '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90';
     const { container } = render(<Confirmacion titulo="eliminar registro" herramienta="finca__eliminar_registro" datos={{ tabla: 'animales', id: ID }}
       onConfirmar={vi.fn()} onCorregir={vi.fn()} onRechazar={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Borrar' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '¿Borrar este animal?' })).toBeTruthy();
+    expect(screen.getByText('Sin borrar')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Borrar animal' }).className).toContain('peligro-lleno');
     expect(screen.getByRole('button', { name: 'No borrar' })).toBeTruthy();
     expect(screen.getByText('un animal')).toBeTruthy();
     expect(container.textContent).not.toContain(ID);

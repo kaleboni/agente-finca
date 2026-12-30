@@ -35,6 +35,8 @@ const abrir = (onResultado = vi.fn()) => {
 };
 
 async function anotar(u: ReturnType<typeof userEvent.setup>, arete: string, kilos: string) {
+  // El campo sale al tocar «Otro»: lo normal es tocar el arete de la fila.
+  if (!screen.queryByLabelText('Arete')) await u.click(screen.getByRole('button', { name: 'Escribir otro arete' }));
   await u.clear(screen.getByLabelText('Arete'));
   await u.type(screen.getByLabelText('Arete'), arete);
   for (const d of kilos) await u.click(screen.getByRole('button', { name: d }));
@@ -47,18 +49,18 @@ describe('manga', () => {
     const u = userEvent.setup();
     const onResultado = abrir();
     await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
-    expect(screen.getByText('0 de 2')).toBeTruthy();
+    expect(screen.getByText('0 de 2 pesados')).toBeTruthy();
 
     await anotar(u, '101', '324');
     expect(screen.getByText('+24 kg en 24 días')).toBeTruthy();
     await u.click(screen.getByRole('button', { name: 'Anotar' }));
-    expect(screen.getByText('1 de 2')).toBeTruthy();
+    expect(screen.getByText('1 de 2 pesados')).toBeTruthy();
 
     await anotar(u, '102', '262');
     await u.click(screen.getByRole('button', { name: 'Anotar' }));
-    expect(screen.getByText('2 de 2')).toBeTruthy();
+    expect(screen.getByText('2 de 2 pesados')).toBeTruthy();
     await u.click(screen.getByRole('button', { name: 'Deshacer el último' }));
-    expect(screen.getByText('1 de 2')).toBeTruthy();
+    expect(screen.getByText('1 de 2 pesados')).toBeTruthy();
 
     await u.click(screen.getByRole('button', { name: 'Terminar' }));
     await waitFor(() => expect(onResultado).toHaveBeenCalled());
@@ -126,7 +128,7 @@ describe('manga', () => {
     const u = userEvent.setup();
     const onResultado = abrir();
     await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
-    await screen.findByText('0 de 2');
+    await screen.findByText('0 de 2 pesados');
     await anotar(u, '101', '324');
     await u.click(screen.getByRole('button', { name: 'Anotar' }));
     await u.click(screen.getByRole('button', { name: 'Terminar' }));
@@ -165,7 +167,7 @@ describe('manga', () => {
     cleanup();
     abrir();
     expect(await screen.findByText(/Seguimos con la pesa de Bajo 1 que quedó sin terminar \(1 animal\)/)).toBeTruthy();
-    expect(screen.getByText('1 de 2')).toBeTruthy();
+    expect(screen.getByText('1 de 2 pesados')).toBeTruthy();
     expect(screen.getByText('101: 324 kg')).toBeTruthy();
   });
 
@@ -181,7 +183,8 @@ describe('manga', () => {
     expect(screen.getByText('+10 kg en 20 días')).toBeTruthy();
     await u.clear(screen.getByLabelText('Arete'));
     await u.click(screen.getByRole('button', { name: 'Pesar 102' }));
-    expect((screen.getByLabelText('Arete') as HTMLInputElement).value).toBe('102');
+    expect(screen.getByRole('button', { name: 'Pesar 102' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/última pesa 250 kg/)).toBeTruthy();
   });
 
   it('un peso muy distinto del último se puede anotar, pero primero lo avisa', async () => {
@@ -193,7 +196,7 @@ describe('manga', () => {
     await anotar(u, '101', '30');
     expect(screen.getByRole('note').textContent).toContain('90 % menos que la última pesa');
     await u.click(screen.getByRole('button', { name: 'Anotar igual' }));
-    expect(screen.getByText('1 de 2')).toBeTruthy();
+    expect(screen.getByText('1 de 2 pesados')).toBeTruthy();
   });
 
   it('aretes con letras (210-B): el campo acepta texto', async () => {
@@ -202,6 +205,7 @@ describe('manga', () => {
     const u = userEvent.setup();
     abrir();
     await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await u.click(screen.getByRole('button', { name: 'Escribir otro arete' }));
     expect(screen.getByLabelText('Arete').getAttribute('inputmode')).toBe('text');
     await anotar(u, '210-b', '360');
     expect(screen.getByText('+9 kg en 10 días')).toBeTruthy();
@@ -230,5 +234,35 @@ describe('manga', () => {
     abrir();
     expect(await screen.findByText('Error interno.')).toBeTruthy();
     expect(screen.queryByText(/Sin señal/)).toBeNull();
+  });
+
+  it('un solo botón lleno: «Terminar» pasa abajo cuando ya se pesaron todos', async () => {
+    guardarZona(ZONA, { usuarioId: 'u-1', empresaId: 'e-1' });
+    sinRed();
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    expect(screen.getByRole('button', { name: 'Terminar' }).className).toBe('enlace');
+    for (const [a, k] of [['101', '324'], ['102', '262']]) {
+      await u.click(screen.getByRole('button', { name: `Pesar ${a}` }));
+      for (const d of k) await u.click(screen.getByRole('button', { name: d }));
+      await u.click(screen.getByRole('button', { name: 'Anotar' }));
+    }
+    const terminar = screen.getAllByRole('button', { name: 'Terminar' });
+    expect(terminar).toHaveLength(1);
+    expect(terminar[0].className).toContain('boton');
+    expect(screen.queryByRole('button', { name: 'Anotar' })).toBeNull();
+  });
+
+  it('tocando el avance se ven todos los que ya se pesaron', async () => {
+    guardarZona(ZONA, { usuarioId: 'u-1', empresaId: 'e-1' });
+    sinRed();
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await anotar(u, '101', '324');
+    await u.click(screen.getByRole('button', { name: 'Anotar' }));
+    await u.click(screen.getByRole('button', { name: /1 de 2 pesados/ }));
+    expect(screen.getByRole('dialog', { name: 'Pesados en Bajo 1' }).textContent).toContain('101324 kg');
   });
 });

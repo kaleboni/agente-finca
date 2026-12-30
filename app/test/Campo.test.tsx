@@ -54,9 +54,10 @@ describe('anotar en el campo', () => {
     await userEvent.selectOptions(screen.getByLabelText('Pasan a'), 'Centro');
     await userEvent.click(screen.getByRole('button', { name: 'Revisar' }));
 
-    expect(screen.getByText('Esto se va a guardar:')).toBeTruthy();
-    expect(screen.getByText('5560 y 5561 pasan a Centro.')).toBeTruthy();
-    expect(screen.getByText(/Pasó el 02\/12\/2026 6:40/)).toBeTruthy();
+    expect(screen.getByText('Sin guardar')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Movimiento a Centro' })).toBeTruthy();
+    expect(screen.getByText('5560, 5561')).toBeTruthy();
+    expect(screen.getByText(/mié 2 dic · 6:40/i)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
 
     await waitFor(() => expect(onGuardado).toHaveBeenCalled());
@@ -100,16 +101,21 @@ describe('anotar en el campo', () => {
     await userEvent.type(screen.getByLabelText('Aretes'), '5560');
     await waitFor(() => expect(document.querySelector('#medicamentos-campo option')).not.toBeNull());
     await userEvent.type(screen.getByLabelText('Qué se aplicó 1'), 'Ivermectina');
-    expect(screen.getByText('35 días de retiro, según el catálogo de la finca.')).toBeTruthy();
+    expect(screen.getByText('35 días, según el catálogo')).toBeTruthy();
     expect(screen.queryByLabelText('Días de retiro 1')).toBeNull();
     expect((screen.getByRole('button', { name: 'Revisar' }) as HTMLButtonElement).disabled).toBe(false);
+    // El catálogo pone los días: la tarjeta los dice igual, con la fecha hasta la que no se puede vender.
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar' }));
+    expect(screen.getByRole('heading', { name: 'Tratamiento a 5560' })).toBeTruthy();
+    expect(screen.getByText('35 días de retiro')).toBeTruthy();
+    expect(screen.getByRole('note').textContent).toContain('no se puede vender hasta el 6 de enero');
   });
 
   it('sin señal usa la lista guardada en el teléfono y lo avisa', async () => {
     guardarDatosCampo(DATOS, YO);
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     pintar();
-    expect(await screen.findByText('Sin señal: se guarda en el teléfono y se manda solo cuando vuelva.')).toBeTruthy();
+    expect(await screen.findByText('Anote tranquilo: queda en el teléfono y se manda solo.')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: /Movimiento/ }));
     expect(screen.getByRole('option', { name: 'Bajo 1' })).toBeTruthy();
   });
@@ -122,7 +128,7 @@ describe('anotar en el campo', () => {
     await userEvent.upload(screen.getByLabelText('Fotos'), new File(['x'], 'vaca.jpg', { type: 'image/jpeg' }));
     expect(await screen.findByText(/1 foto lista para subir/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Revisar' }));
-    expect(screen.getByText('Con 1 foto.')).toBeTruthy();
+    expect(screen.getByLabelText('Lo que se va a guardar').textContent).toContain('Fotos 1');
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(async () => expect(((await cola.pendientes()) as RegistroPendiente[])[0]?.fotos).toHaveLength(1));
     expect(reducir).toHaveBeenCalledTimes(1);
@@ -150,5 +156,18 @@ describe('anotar en el campo', () => {
     expect(todos).toHaveLength(1);
     expect(todos[0]).toMatchObject({ clave: 'r-9', creada: '2026-12-02T12:41:00Z', datos: { aretes: ['5560'] } });
     expect(todos[0].error).toBeUndefined();
+  });
+
+  it('lo que sigue en el teléfono se ve en la misma pantalla, sin lo rechazado ni lo de otra persona', async () => {
+    const cola = colaEnMemoria();
+    const base = { ...YO, creada: '2026-12-02T12:41:00Z', tipo: 'nota' as const, ocurridoEn: '2026-12-02T06:40:00-06:00', datos: {} };
+    await cola.guardar({ ...base, clave: 'a', resumen: ['Revisar la cerca.'] });
+    await cola.guardar({ ...base, clave: 'b', resumen: ['Rechazada.'], error: 'no' });
+    await cola.guardar({ ...base, clave: 'c', usuarioId: 'u-2', resumen: ['Ajena.'] });
+    pintar({ cola });
+    const lista = await screen.findByRole('region', { name: 'Por mandar' });
+    expect(lista.textContent).toContain('Revisar la cerca');
+    expect(lista.textContent).toContain('En espera');
+    expect(lista.querySelectorAll('li')).toHaveLength(1);
   });
 });
