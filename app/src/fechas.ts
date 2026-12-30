@@ -24,3 +24,34 @@ export function diaLargo(iso: string, dias = 0): string {
 export const horaCR = (iso: string): string => new Date(iso).toLocaleTimeString('es-CR', { timeZone: 'America/Costa_Rica', hour: 'numeric', minute: '2-digit' });
 
 export const conMayuscula = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+const diaMes = new Intl.DateTimeFormat('es-CR', { day: 'numeric', month: 'short', timeZone: 'America/Costa_Rica' });
+const mesLargo = new Intl.DateTimeFormat('es-CR', { month: 'long', timeZone: 'America/Costa_Rica' });
+const anio = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' }).slice(0, 4);
+/** Una fecha con hora (creada, actualizada); si viene sin hora, se lee al mediodía. */
+const deIso = (iso: string) => (esFecha(iso) ? alMediodia(iso) : new Date(iso));
+
+/** "29 dic", y con el año si no es este: "3 mar 2025". */
+export function diaCorto(iso: string): string {
+  const d = deIso(iso);
+  const dia = diaMes.format(d).replace(/\./g, '');
+  return anio(d) === anio(new Date()) ? dia : `${dia} ${anio(d)}`;
+}
+
+/** "Diciembre", y con el año si no es este: "Noviembre 2025". */
+export function mesDe(iso: string): string {
+  const d = deIso(iso);
+  const mes = conMayuscula(mesLargo.format(d));
+  return anio(d) === anio(new Date()) ? mes : `${mes} ${anio(d)}`;
+}
+
+/** Parte una lista ya ordenada en grupos seguidos con el mismo nombre («Diciembre», «Hoy»). */
+export function agrupar<T>(lista: T[], nombre: (x: T) => string): { nombre: string; de: T[] }[] {
+  const grupos: { nombre: string; de: T[] }[] = [];
+  for (const x of lista) {
+    const n = nombre(x);
+    if (grupos.at(-1)?.nombre === n) grupos.at(-1)!.de.push(x);
+    else grupos.push({ nombre: n, de: [x] });
+  }
+  return grupos;
+}

@@ -84,3 +84,25 @@ export function AvisoRetiro({ hasta, dias }: { hasta?: string; dias: number }) {
     </p>
   );
 }
+
+const CERCA = (
+  <svg className="nada-dibujo" aria-hidden="true" viewBox="0 0 190 92" fill="none">
+    <ellipse cx="95" cy="82" rx="88" ry="7" fill="var(--brote)" />
+    <path d="M62 78c1-14 1-22 0-34" stroke="var(--pasto)" strokeWidth="5" strokeLinecap="round" />
+    <path d="M18 40c0-9 11-12 18-9 5-11 20-12 27-4 8-7 24-4 26 6 9-2 16 4 13 11-25 5-62 5-84-4z" fill="var(--pasto)" opacity=".9" />
+    <path d="M112 80V56M138 80V54M164 80V56" stroke="var(--sabana)" strokeWidth="4.5" strokeLinecap="round" />
+    <path d="M106 62c22 3 42 3 66 0M106 71c22 3 42 3 66 0" stroke="var(--suave)" strokeWidth="1.6" />
+  </svg>
+);
+
+/** Una pantalla sin nada todavía, o que no se pudo traer: qué pasa y el paso que sigue, no un renglón gris. */
+export function Nada({ titulo, children, boton, onBoton, fallo = false }: { titulo: string; children: ReactNode; boton?: string; onBoton?(): void; fallo?: boolean }) {
+  return (
+    <div className="nada" role={fallo ? 'alert' : undefined}>
+      {fallo ? <span className="icono-doc rojo" aria-hidden="true"><Icono nombre="alerta" tam={24} /></span> : CERCA}
+      <h3>{titulo}</h3>
+      <p>{children}</p>
+      {boton && <button type="button" className={fallo ? 'boton secundario con-dibujo' : 'boton'} onClick={onBoton}>{fallo && <Icono nombre="reintentar" />}{boton}</button>}
+    </div>
+  );
+}

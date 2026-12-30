@@ -91,7 +91,7 @@ lista de fincas dentro de su tarjeta.
   superficie con filas y un separador entre ellas.
 - **Fila** (`.fila-doc`, `.fila-finca`, `.fila-aviso`, `.opcion-menu`, `.sugerencia`, `.mapa-fila`): se toca entera, 60 de alto. El ícono en su cuadrito
   (`.icono-doc`), el nombre y el dato en `.fila-texto`, y la flecha si abre algo. El nombre ocupa hasta dos renglones.
-- **Tarjeta** (`.tarjeta`, `.confirmacion`, `.mapa-tarjeta`): 16 de relleno, radio grande y sombra.
+- **Tarjeta** (`.tarjeta`, `.confirmacion`): 16 de relleno, radio grande y sombra.
 - **Tarjeta de confirmar** (`.confirmacion`): la misma en el chat y al anotar en el campo, porque es la misma decisión. Arriba
   qué es y a quién («Tratamiento a D09») con su pastilla «Sin guardar»; después un renglón por dato (`.linea`); lo que tiene
   consecuencia (el retiro) en dorado; y de último «Guardar» lleno y «Corregir» en letra. **Todo dato que se va a guardar se
@@ -113,6 +113,15 @@ lista de fincas dentro de su tarjeta.
   ancho.
 - **Recibo** (`Recibo`): lo que ya quedó en la finca, donde estaba la tarjeta. Sale solo si la persona tocó el botón y el
   servidor contestó bien; si no se sabe, no se dice.
+- **Segmentos** (`.segmentos`, `.opciones-modo`): una de varias listas o maneras. Se ven todas a la vez.
+- **Buscar** (`.busca`): la palabra y el tipo en una sola barra. El filtro puesto sale debajo, con su equis.
+- **Sin nada** (`Nada`): un dibujo, qué va ahí y cómo llega, y el botón del paso que sigue. Si falló, el dibujo es la alerta en
+  rojo y el botón, «Intentar de nuevo». Nunca un renglón gris solo.
+- **Factura** (`.factura-xml`): como un recibo, con de quién, el total en grande, su estado y las líneas.
+- **Herramientas** (`.herramientas`): lo que se hace con un archivo, cada una en su círculo con la palabra debajo.
+- **Lo de una vez al año** (corregir o borrar el dibujo de un potrero) va detrás de un botón, no al lado de lo de todos los días.
+- **Escala del verde** (`.escala`): los cinco colores del mapa, del mismo ancho y con su nombre. El punto es hoy y la rayita, el
+  promedio del potrero.
 - **Tabla**: los números a la derecha y las palabras a la izquierda (lo decide `numerosALaDerecha` en `Mensaje.tsx`).
 - **Barra de pestañas** (`.barra-pestanas`): una pastilla que flota abajo. El agente va siempre en el centro con el logo de la
   app: Anotar, Manga, **Agente**, Documentos y Avisos; el peón y el contador tienen Documentos, **Agente** y Avisos, y la
@@ -190,6 +199,8 @@ Están dibujados en `app/src/componentes/Iconos.tsx`. Nunca un emoji ni un signo
 | `vaca` | Una zona con animales |
 | `libreta` / `balanza` | Lo anotado en el campo / las pesas |
 | `descargar` | Bajar al teléfono |
+| `compartir` | Mandarlo por otra app |
+| `buscar` / `filtro` | Buscar por palabra / escoger el tipo |
 | `sinsenal` | El teléfono no tiene señal |
 | `jeringa` | Tratamiento |
 | `mover` | Movimiento: de un corral a otro. No lleva puerta, que eso es `salir` |

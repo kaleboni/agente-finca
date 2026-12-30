@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listaConversaciones, quitarConversacion, type Conversacion } from '../conversaciones.js';
 import { juntarConversaciones, traerConversaciones } from '../memoria.js';
-import { fechaCorta } from './Catalogo.js';
+import { diaCorto } from '../fechas.js';
 import { Icono } from './Iconos.js';
 
 /** Las conversaciones de esta persona en esta finca (las del servidor y las de este teléfono): elegir una la retoma, aunque se haya cerrado. */
@@ -31,7 +31,7 @@ export function Conversaciones({ usuarioId, empresaId, actual, onElegir, onNueva
               <span className="icono-doc gris" aria-hidden="true"><Icono nombre="charla" tam={20} /></span>
               <span className="fila-texto">
                 <span className="nombre-doc">{c.titulo}</span>{' '}
-                <span className="suave meta-doc">{fechaCorta(c.actualizada)}{c.id === actual ? ' · abierta' : ''}</span>
+                <span className="suave meta-doc">{diaCorto(c.actualizada)}{c.id === actual ? ' · abierta' : ''}</span>
               </span>
             </button>
             {c.id !== actual && !c.enServidor && (

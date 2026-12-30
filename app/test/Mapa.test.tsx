@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { colorDe, GRIS_NUBES, lineasVerde, NIVELES, type Poligono, type ZonaMapa } from '../src/mapa/colores.js';
+import { colorDe, GRIS_NUBES, enEscala, lineasVerde, NIVELES, type Poligono, type ZonaMapa } from '../src/mapa/colores.js';
 
 // jsdom no dibuja mapas: el lienzo de Leaflet se cambia por uno que anota lo que la pantalla le pide.
 const lienzo = vi.hoisted(() => ({
@@ -74,6 +74,12 @@ describe('colores del verde', () => {
     expect(colorDe({ nivel: null, verde: null })).toBeNull();
   });
 
+  it('la escala reparte los cinco colores igual y no se sale de sus orillas', () => {
+    expect([0, 0.25, 0.4, 0.55, 0.7, 0.9].map(enEscala)).toEqual([0, 20, 40, 60, 80, 100]);
+    expect(enEscala(0.475)).toBe(50);
+    expect([-0.2, 1].map(enEscala)).toEqual([0, 100]);
+  });
+
   it('explica en palabras de la finca: sin dato son nubes, no pasto malo', () => {
     expect(lineasVerde(ZONAS[0])).toEqual(['Verde 0,45, regular (foto del 18/12/2026).', 'Mucho menos verde que de costumbre (su promedio es 0,70).']);
     expect(lineasVerde(ZONAS[2])).toEqual(['La foto del 20/12/2026 salió con nubes: todavía sin dato (no quiere decir pasto malo).']);
@@ -127,6 +133,9 @@ describe('Mapa de potreros', () => {
     const tarjeta = screen.getByRole('article', { name: 'Bajo 1' });
     expect(within(tarjeta).getByText('Mucho menos verde que de costumbre (su promedio es 0,70).')).toBeTruthy();
     expect(within(tarjeta).queryByRole('button', { name: /Corregir|Dibujar|Borrar/ })).toBeNull();
+    // Dónde está hoy en la escala, dicho también para quien no ve los colores.
+    expect(within(tarjeta).getByText('0,45')).toBeTruthy();
+    expect(within(tarjeta).getAllByRole('listitem').find((l) => l.getAttribute('aria-current'))?.textContent).toBe('regular');
     await userEvent.click(within(tarjeta).getByRole('button', { name: /Preguntar al agente/ }));
     expect(onPreguntar).toHaveBeenCalledWith('¿Cómo está el pasto de Bajo 1? ¿Ya está listo para entrar?');
     // Al tocar un potrero en el mapa también se abre su tarjeta.
@@ -165,6 +174,7 @@ describe('Mapa de potreros', () => {
     });
     abrir();
     await userEvent.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Corregir o borrar el dibujo' }));
     await userEvent.click(screen.getByRole('button', { name: 'Corregir dibujo' }));
     expect(lienzo.llamadas.find((l) => l.que === 'corregir')?.args).toEqual(['z1']);
     lienzo.dibujo = cuadro;
@@ -181,6 +191,7 @@ describe('Mapa de potreros', () => {
     });
     abrir();
     await userEvent.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Corregir o borrar el dibujo' }));
     await userEvent.click(screen.getByRole('button', { name: 'Corregir dibujo' }));
     lienzo.alTocar?.('z3');
     await new Promise((r) => setTimeout(r, 50));
@@ -190,6 +201,7 @@ describe('Mapa de potreros', () => {
     await screen.findByText(/Guardado: Bajo 1/);
     expect(pedidos.filter((p) => p.metodo === 'PUT').map((p) => p.url)).toEqual(['/api/zonas/z1/geometria']);
     // Con «¿Borrar?» abierto, tocar otra zona cierra la pregunta: no queda apuntando a la otra.
+    await userEvent.click(screen.getByRole('button', { name: 'Corregir o borrar el dibujo' }));
     await userEvent.click(screen.getByRole('button', { name: 'Borrar dibujo' }));
     lienzo.alTocar?.('z3');
     expect(await screen.findByRole('article', { name: 'Panamá Afuera' })).toBeTruthy();
@@ -204,6 +216,7 @@ describe('Mapa de potreros', () => {
     });
     abrir();
     await userEvent.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Corregir o borrar el dibujo' }));
     await userEvent.click(screen.getByRole('button', { name: 'Borrar dibujo' }));
     expect(pedidos.some((p) => p.metodo === 'PUT')).toBe(false);
     await userEvent.click(screen.getByRole('button', { name: 'Sí, borrar el dibujo' }));

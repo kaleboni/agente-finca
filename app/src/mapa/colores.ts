@@ -42,6 +42,14 @@ export function colorDe(z: Pick<ZonaMapa, 'nivel' | 'verde'>): string | null {
   return z.verde?.ultimaImagen?.estado === 'sin_dato' ? GRIS_NUBES : null;
 }
 
+/** Dónde cae un verde en la escala de cinco colores, de 0 (pelado) a 100 (muy verde): cada color ocupa lo mismo. */
+export function enEscala(ndvi: number): number {
+  const cortes = [0, 0.25, 0.4, 0.55, 0.7, 0.9];
+  const n = Math.min(Math.max(ndvi, cortes[0]), cortes[5]);
+  const i = Math.min(cortes.findIndex((c, k) => k < 5 && n <= cortes[k + 1]), 4);
+  return Math.round((i + (n - cortes[i]) / (cortes[i + 1] - cortes[i])) * 200) / 10;
+}
+
 export const textoNdvi = (n: number) => n.toFixed(2).replace('.', ',');
 const fecha = new Intl.DateTimeFormat('es-CR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
 export const fechaDia = (iso: string) => fecha.format(new Date(`${iso.slice(0, 10)}T12:00:00Z`));

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { bajarArchivo, detalleDocumento, listarDocumentos, type DocumentoResumen, type Pestana } from '../documentos/api.js';
+import { TIPOS } from '../documentos/nombres.js';
 import { tokenVigente } from '../sesion.js';
-import { Icono } from './Iconos.js';
+import { agrupar, diaCorto, mesDe } from '../fechas.js';
+import { Icono, iconoDeArchivo } from './Iconos.js';
+import { Esqueleto, Nada } from './Piezas.js';
 import { VisorDocumento } from './VisorDocumento.js';
 
 const PESTANAS: { clave: Pestana; nombre: string }[] = [
@@ -9,14 +12,16 @@ const PESTANAS: { clave: Pestana; nombre: string }[] = [
   { clave: 'generados', nombre: 'Generados' }, { clave: 'recibidos', nombre: 'Recibidos' },
 ];
 
-export const TIPOS: Record<string, string> = {
-  factura_compra: 'Factura de compra', factura_insumo: 'Factura de insumo', factura_gasto: 'Factura de gasto', liquidacion_venta: 'Liquidación de venta',
-  guia: 'Guía', planilla: 'Planilla', liquidacion_laboral: 'Liquidación laboral', reporte: 'Reporte', foto: 'Foto', otro: 'Otro',
+/** Qué va en cada pestaña cuando todavía no hay nada, y cómo llega. */
+const VACIO: Record<Pestana, [string, string]> = {
+  documentos: ['Aquí van sus papeles', 'Mándele al agente la foto de una factura o una guía, y queda guardada con su fecha y su tipo.'],
+  fotos: ['Aquí van sus fotos', 'Mándele al agente la foto de un animal o un potrero, y queda guardada.'],
+  generados: ['Aquí quedan los reportes', 'Pídale al agente la carpeta del mes o un Excel, y queda guardado.'],
+  recibidos: ['Aquí llega lo que le manden', 'Lo que otra persona de la finca le mande sale en esta lista.'],
 };
 
-const fecha = new Intl.DateTimeFormat('es-CR', { timeZone: 'America/Costa_Rica', day: '2-digit', month: '2-digit', year: 'numeric' });
-export const fechaCorta = (iso: string) => fecha.format(new Date(iso));
-export const tamano = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`);
+/** "XML", "Excel", "PDF": la clase de archivo como la llama la gente. */
+const formato = (d: DocumentoResumen) => (d.mime.startsWith('image/') ? 'Foto' : /sheet|excel/.test(d.mime) ? 'Excel' : (/\.([a-z0-9]{2,4})$/i.exec(d.nombre)?.[1] ?? 'Archivo').toUpperCase());
 
 /** Miniatura de una foto, bajada con el token (sin URL pública) y liberada al salir. */
 function Miniatura({ empresaId, d, onAbrir }: { empresaId: string; d: DocumentoResumen; onAbrir: () => void }) {
@@ -57,6 +62,8 @@ export function Catalogo({ empresaId, abrirId, onCerrar, onUsarEnChat, puedeIrA,
   const [error, setError] = useState('');
   const [abierto, setAbierto] = useState<DocumentoResumen | null>(null);
   const [version, setVersion] = useState(0);
+  /** Otra pestaña u otro tipo es otra lista: mientras llega se ve su forma, no la lista de antes. */
+  const cambiar = (hacer: () => void) => { setDocs(null); setError(''); hacer(); };
 
   useEffect(() => {
     if (!abrirId) return;
@@ -97,46 +104,52 @@ export function Catalogo({ empresaId, abrirId, onCerrar, onUsarEnChat, puedeIrA,
     <section className="catalogo" aria-label="Catálogo de documentos">
       <header className="catalogo-cabeza">
         <h2>Documentos</h2>
-        <button type="button" className="enlace" onClick={onCerrar}>Volver al chat</button>
       </header>
-      <div role="tablist" className="pestanas">
+      <div className="busca">
+        <Icono nombre="buscar" />
+        <input type="search" aria-label="Buscar" placeholder="Buscar" value={texto} onChange={(e) => setTexto(e.target.value)} />
+        <label className={tipo ? 'busca-tipo puesto' : 'busca-tipo'}>
+          <Icono nombre="filtro" /><span aria-hidden="true">Tipo</span>
+          <select aria-label="Tipo" value={tipo} onChange={(e) => cambiar(() => setTipo(e.target.value))}>
+            <option value="">Todos los tipos</option>
+            {Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+      </div>
+      <div role="tablist" className="segmentos">
         {PESTANAS.map((p) => (
-          <button key={p.clave} type="button" role="tab" aria-selected={pestana === p.clave} className={pestana === p.clave ? 'activa' : ''} onClick={() => setPestana(p.clave)}>
-            {p.nombre}
-          </button>
+          <button key={p.clave} type="button" role="tab" aria-selected={pestana === p.clave} onClick={() => p.clave !== pestana && cambiar(() => setPestana(p.clave))}>{p.nombre}</button>
         ))}
       </div>
-      <div className="filtros">
-        <label htmlFor="buscar-doc" className="oculto">Buscar</label>
-        <input id="buscar-doc" type="search" placeholder="Buscar…" value={texto} onChange={(e) => setTexto(e.target.value)} />
-        <label htmlFor="tipo-doc" className="oculto">Tipo</label>
-        <select id="tipo-doc" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-          <option value="">Todos los tipos</option>
-          {Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-      </div>
-      {error && <p role="alert" className="error">{error}</p>}
-      {docs?.length === 0 && <p className="suave vacio">No hay documentos aquí todavía.</p>}
-      {docs && pestana === 'fotos' ? (
-        <div className="cuadricula">
-          {docs.map((d) => <Miniatura key={d.id} empresaId={empresaId} d={d} onAbrir={() => setAbierto(d)} />)}
-        </div>
-      ) : (
-        <ul className="lista-docs">
-          {docs?.map((d) => (
-            <li key={d.id}>
-              <button type="button" className="fila-doc" onClick={() => setAbierto(d)}>
-                {d.mime.startsWith('image/') ? <span className="icono-doc gris" aria-hidden="true"><Icono nombre="foto" tam={20} /></span>
-                  : d.mime === 'application/pdf' ? <span className="icono-doc gris" aria-hidden="true"><Icono nombre="pdf" tam={20} /></span>
-                    : d.mime === 'application/xml' ? <span className="icono-doc" aria-hidden="true"><Icono nombre="factura" tam={20} /></span>
-                      : <span className="icono-doc gris" aria-hidden="true"><Icono nombre="tabla" tam={20} /></span>}
-                <span className="fila-texto"><span className="nombre-doc">{d.nombre}</span>{' '}
-                <span className="suave meta-doc">{TIPOS[d.tipo] ?? d.tipo} · {fechaCorta(d.creadoEn)} · {tamano(d.tamano)}{d.recibido ? ' · recibido' : ''}</span></span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {tipo && <button type="button" className="siguiente filtro-puesto" aria-label={`Quitar el filtro: ${TIPOS[tipo]}`} onClick={() => cambiar(() => setTipo(''))}><Icono nombre="cerrar" tam={16} />{TIPOS[tipo]}</button>}
+      {error && docs && <p role="alert" className="aviso-chat error">{error}</p>}
+      {error && !docs && <Nada fallo titulo="No se pudieron traer" boton="Intentar de nuevo" onBoton={() => cambiar(() => setVersion((v) => v + 1))}>{error} Lo guardado no se pierde.</Nada>}
+      {!docs && !error && <Esqueleto texto="Buscando los documentos…" />}
+      {docs?.length === 0 && (texto || tipo
+        ? <Nada titulo="Nada con esa búsqueda" boton="Ver todos" onBoton={() => cambiar(() => { setTexto(''); setTipo(''); })}>Pruebe con otra palabra o con otro tipo.</Nada>
+        : <Nada titulo={VACIO[pestana][0]} boton={pestana === 'recibidos' ? undefined : 'Ir al agente'} onBoton={onCerrar}>{VACIO[pestana][1]}</Nada>)}
+      {docs && agrupar(docs, (d) => mesDe(d.creadoEn)).map((mes) => (
+        <section key={mes.nombre} className="seccion" aria-label={mes.nombre}>
+          <h3>{mes.nombre}</h3>
+          {pestana === 'fotos' ? (
+            <div className="cuadricula">
+              {mes.de.map((d) => <Miniatura key={d.id} empresaId={empresaId} d={d} onAbrir={() => setAbierto(d)} />)}
+            </div>
+          ) : (
+            <ul className="lista-docs">
+              {mes.de.map((d) => (
+                <li key={d.id}>
+                  <button type="button" className="fila-doc" onClick={() => setAbierto(d)}>
+                    <span className={d.mime === 'application/xml' ? 'icono-doc' : 'icono-doc gris'} aria-hidden="true"><Icono nombre={iconoDeArchivo(d.nombre, d.mime)} tam={20} /></span>
+                    <span className="fila-texto"><span className="nombre-doc">{d.nombre}</span>{' '}
+                      <span className="suave meta-doc">{TIPOS[d.tipo] ?? d.tipo} · {diaCorto(d.creadoEn)} · {formato(d)}{d.recibido ? ' · recibido' : ''}</span></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
     </section>
   );
 }

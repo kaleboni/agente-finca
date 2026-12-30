@@ -1,44 +1,44 @@
 import { useEffect, useState } from 'react';
 import { bajarArchivo, borrarDocumento, detalleDocumento, enviarDocumento, miembros, type DetalleDocumento, type DocumentoResumen, type ResumenHacienda } from '../documentos/api.js';
+import { TIPOS, tamano } from '../documentos/nombres.js';
 import { tokenVigente } from '../sesion.js';
 import { PUESTO } from './ElegirFinca.js';
 import { HojaAcciones } from './Hoja.js';
-import { Icono } from './Iconos.js';
+import { conMayuscula, diaCorto } from '../fechas.js';
+import { Icono, type NombreIcono } from './Iconos.js';
+import { Pastilla } from './Piezas.js';
 
 const colones = new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const dinero = (monto: number, moneda: string | null) => (!moneda || moneda === 'CRC' ? colones.format(monto)
   : new Intl.NumberFormat('es-CR', { style: 'currency', currency: moneda, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(monto));
-const diaCorto = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-/** Lo que dice la factura electrónica: quién, cuándo, las líneas, el total, lo que respondió Hacienda y si ya se registró. */
+/** La factura electrónica como un recibo: de quién, cuánto, qué respondió Hacienda, si ya se registró y las líneas. */
 function FacturaHacienda({ h }: { h: ResumenHacienda }) {
   return (
     <div className="factura-xml">
-      <p><strong>{h.tipo}</strong> {h.consecutivo}{h.emisor ? <> · {h.emisor}</> : null}{h.fecha ? <> · {diaCorto(h.fecha)}</> : null}</p>
+      {h.emisor && <p className="factura-de">{h.emisor}</p>}
+      {h.total !== null && <p className="factura-total" aria-label={`Total: ${dinero(h.total, h.moneda)}`}>{dinero(h.total, h.moneda)}</p>}
+      {h.moneda && h.moneda !== 'CRC' && h.totalCrc !== null && <p className="suave">{`Son ${colones.format(h.totalCrc)}`}</p>}
+      <div className="pastillas">
+        {h.estadoHacienda && <Pastilla tono={h.estadoHacienda === 'aceptado' ? 'verde' : 'rojo'} icono={h.estadoHacienda === 'aceptado' ? 'listo' : 'alerta'}>{h.estadoHacienda === 'aceptado' ? 'Aceptada por Hacienda' : 'Rechazada por Hacienda'}</Pastilla>}
+        <Pastilla tono={h.registrada ? 'verde' : 'dorado'} icono={h.registrada ? 'listo' : undefined}>{h.registrada ? 'Registrada' : 'Sin registrar'}</Pastilla>
+      </div>
+      {h.detalleHacienda && <p className={h.estadoHacienda === 'rechazado' ? 'error' : 'suave'}>{h.detalleHacienda}</p>}
       {h.lineas.length > 0 && (
-        <div className="tabla-scroll">
-          <table>
-            <thead><tr><th>Descripción</th><th>Total</th></tr></thead>
-            <tbody>
-              {/* Dos columnas: en el teléfono se lee entera sin correr la tabla. */}
-              {h.lineas.map((l) => (
-                <tr key={l.numero}><td>{l.descripcion}<span className="suave cantidad-linea">{l.cantidad} {l.unidad}</span></td><td>{dinero(l.total, h.moneda)}</td></tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="lineas">
+          {h.lineas.map((l) => (
+            <div key={l.numero} className="linea"><span className="linea-texto"><strong>{l.descripcion}</strong><small>{l.cantidad.toLocaleString('es-CR')} {l.unidad}</small></span><span className="linea-monto">{dinero(l.total, h.moneda)}</span></div>
+          ))}
         </div>
       )}
-      {h.total !== null && (
-        <p>Total: <strong>{dinero(h.total, h.moneda)}</strong>{h.moneda && h.moneda !== 'CRC' && h.totalCrc !== null ? <> ({colones.format(h.totalCrc)})</> : null}</p>
-      )}
-      {h.estadoHacienda && (
-        <p className={h.estadoHacienda === 'rechazado' ? 'error' : 'nota'}>
-          {h.estadoHacienda === 'aceptado' ? 'Aceptada por Hacienda.' : 'Rechazada por Hacienda.'}{h.detalleHacienda ? ` ${h.detalleHacienda}` : ''}
-        </p>
-      )}
-      <p className="suave">{h.registrada ? `Registrada el ${h.registrada.el} (${h.registrada.como}).` : h.clase === 'comprobante' ? 'Todavía no está registrada: pídale al agente que la registre.' : 'La factura de esta respuesta todavía no está registrada.'}</p>
+      <p className="suave factura-pie">{h.registrada ? `Registrada el ${h.registrada.el} (${h.registrada.como}).` : h.clase === 'comprobante' ? 'Todavía no está registrada: úsela en el chat y pídale al agente que la registre.' : 'La factura de esta respuesta todavía no está registrada.'}<span>N.º {h.consecutivo}</span></p>
     </div>
   );
+}
+
+/** Lo que se hace con el archivo: el dibujo en su círculo y la palabra debajo. */
+function Herramienta({ icono, nombre, etiqueta, peligro = false, ...b }: { icono: NombreIcono; nombre: string; etiqueta?: string; peligro?: boolean; disabled?: boolean; onClick(): void }) {
+  return <button type="button" className={peligro ? 'herramienta peligro' : 'herramienta'} aria-label={etiqueta} {...b}><span><Icono nombre={icono} tam={24} /></span>{nombre}</button>;
 }
 
 const TIPOS_PEQ: Record<string, string> = { compras: 'Compra', gastos: 'Gasto', insumo_compras: 'Compra de insumo', ventas_lotes: 'Venta' };
@@ -130,34 +130,35 @@ export function VisorDocumento({ empresaId, documento, onVolver, onBorrado, onUs
 
   return (
     <section className="catalogo visor" aria-label={documento.nombre}>
-      <header className="catalogo-cabeza">
-        <button type="button" className="enlace con-icono" onClick={onVolver}><Icono nombre="atras" />Documentos</button>
+      <header className="cabeza-volver">
+        <button type="button" className="boton-icono vidrio" aria-label="Volver a Documentos" onClick={onVolver}><Icono nombre="atras" tam={24} /></button>
+        <h2>{detalle?.hacienda ? detalle.hacienda.tipo : (TIPOS[documento.tipo] ?? conMayuscula(documento.tipo))}<small>{diaCorto(detalle?.hacienda?.fecha ?? documento.creadoEn)}</small></h2>
       </header>
-      <h2 className="nombre-visor">{documento.nombre}</h2>
       <div className="vista">
-        {!archivo && !error && <p className="suave">Abriendo…</p>}
+        {!archivo && !error && <p className="suave" role="status">Abriendo…</p>}
         {archivo && esImagen && <img src={archivo.url} alt={documento.nombre} />}
         {archivo && esPdf && <iframe src={archivo.url} title={documento.nombre} />}
         {esXml && detalle?.hacienda && <FacturaHacienda h={detalle.hacienda} />}
         {archivo && !esImagen && !esPdf && !(esXml && detalle?.hacienda) && <p className="suave">Este archivo se abre al descargarlo.</p>}
       </div>
+      <p className="suave nombre-visor">{documento.nombre} · {tamano(documento.tamano)}</p>
       {detalle?.vinculos.length ? (
         <div className="vinculos">
           <p className="suave">Vinculado a:</p>
           <ul>{detalle.vinculos.map((v) => <li key={v.id}>{v.texto} <span className="suave">({TIPOS_PEQ[v.tabla] ?? v.tabla})</span></li>)}</ul>
         </div>
       ) : null}
-      {aviso && <p className="nota">{aviso}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
-      <div className="acciones-visor">
-        <button type="button" className="boton" onClick={descargar} disabled={!archivo}>Descargar</button>
-        <button type="button" className="boton secundario" onClick={() => void compartir()} disabled={!archivo}>Compartir</button>
-        <button type="button" className="boton secundario" onClick={() => void abrirLista()}>Mandar a…</button>
-        <button type="button" className="boton secundario" onClick={() => onUsarEnChat({ id: documento.id, nombre: documento.nombre, ...(esXml ? { xml: true } : {}) })}>Usar en el chat</button>
+      {aviso && <p className="aviso-guardado" role="status">{aviso}</p>}
+      {error && <p role="alert" className="aviso-chat error">{error}</p>}
+      <button type="button" className="boton con-dibujo" onClick={() => onUsarEnChat({ id: documento.id, nombre: documento.nombre, ...(esXml ? { xml: true } : {}) })}><Icono nombre="charla" />Usar en el chat</button>
+      <div className="herramientas">
+        <Herramienta icono="descargar" nombre="Descargar" onClick={descargar} disabled={!archivo} />
+        <Herramienta icono="compartir" nombre="Compartir" onClick={() => void compartir()} disabled={!archivo} />
+        <Herramienta icono="enviar" nombre="Mandar a…" onClick={() => void abrirLista()} />
         {documento.conversacion && onIrA && puedeIrA?.(documento.conversacion) && (
-          <button type="button" className="boton secundario" onClick={() => onIrA(documento.conversacion!)}>Ir a la conversación</button>
+          <Herramienta icono="charla" nombre="Dónde se habló" etiqueta="Ir a la conversación" onClick={() => onIrA(documento.conversacion!)} />
         )}
-        {documento.propio && !detalle?.vinculos.length && <button type="button" className="boton secundario peligro" onClick={() => setPreguntarBorrar(true)}>Borrar</button>}
+        {documento.propio && !detalle?.vinculos.length && <Herramienta icono="basurero" nombre="Borrar" peligro onClick={() => setPreguntarBorrar(true)} />}
       </div>
       {preguntarBorrar && (
         <HojaAcciones alerta etiqueta="Borrar documento" onCancelar={() => setPreguntarBorrar(false)}>

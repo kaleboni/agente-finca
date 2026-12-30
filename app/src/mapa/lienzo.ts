@@ -43,6 +43,9 @@ export function crearLienzo(div: HTMLElement, o: { alTocar(zonaId: string): void
   L.control.zoom({ position: 'bottomleft', zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(mapa);
   mapa.fitBounds(CR);
   mapa.attributionControl.setPrefix(false);
+  // La hoja de abajo se encoge al dibujar y el mapa crece: Leaflet solo se entera si se le avisa.
+  const medida = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => mapa.invalidateSize({ pan: false }));
+  medida?.observe(div);
   let fondo: L.Layer | null = null;
   const zonas = L.featureGroup().addTo(mapa);
   const capas = new Map<string, L.Polygon>();
@@ -133,6 +136,7 @@ export function crearLienzo(div: HTMLElement, o: { alTocar(zonaId: string): void
       corrigiendo = null;
     },
     destruir() {
+      medida?.disconnect();
       mapa.remove();
     },
   };
