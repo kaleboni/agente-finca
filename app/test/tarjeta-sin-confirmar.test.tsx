@@ -115,3 +115,38 @@ describe('una tarjeta sin confirmar no está guardada', () => {
     expect(screen.getByText(/no se guardó.*cargar inventario/i)).toBeTruthy();
   });
 });
+
+describe('de la tarjeta al recibo', () => {
+  const con = (state: string, status: string, extra: Record<string, unknown> = {}) => {
+    const t = tarjeta('i9', 'registrar_gasto', { montoCrc: 5000 });
+    return { ...t, state, interaction: { ...t.interaction, status, outcome: 'accepted' }, ...extra };
+  };
+  const pintar = (parte: unknown) => {
+    agente.actual = { ...agente.actual, messages: [(agente.actual.messages as unknown[])[0], { id: 'm2', role: 'assistant', parts: [parte], metadata: { status: 'complete' } }] };
+    return <Chat usuarioId="u-1" finca={{ empresaId: 'e-1', nombre: 'BIV', rol: 'administrador' } as never} onCambiarFinca={vi.fn()} onSalir={vi.fn()} puedeCambiar={false} onReiniciar={vi.fn()} />;
+  };
+
+  it('aceptar no es guardar: la tarjeta se queda en «Guardando…» y el recibo sale solo cuando la finca contesta', async () => {
+    abrir(gasto);
+    cleanup();
+    const { container, rerender } = render(pintar(con('awaiting-input', 'open')));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    rerender(pintar(con('running', 'settled')));
+    expect(screen.getByRole('region', { name: /Confirmar/ }).textContent).toContain('Guardando…');
+    expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull();
+    expect(container.querySelector('.recibo')).toBeNull();
+    rerender(pintar(con('completed', 'settled', { output: { mensaje: 'Gasto registrado.' } })));
+    expect(screen.queryByRole('region', { name: /Confirmar/ })).toBeNull();
+    expect(container.querySelector('.recien-guardado > .recibo')?.textContent).toContain('Guardado. Gasto registrado.');
+  });
+
+  it('si la finca no lo guardó, no hay recibo', () => {
+    abrir(gasto);
+    cleanup();
+    const { container, rerender } = render(pintar(con('running', 'settled')));
+    rerender(pintar(con('completed', 'settled', { output: { isError: true, content: [] } })));
+    expect(container.querySelector('.recibo')).toBeNull();
+    rerender(pintar(con('failed', 'settled')));
+    expect(container.querySelector('.recibo')).toBeNull();
+  });
+});

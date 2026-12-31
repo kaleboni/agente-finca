@@ -51,6 +51,25 @@ describe('la tecla Enter', () => {
   });
 });
 
+describe('el botón de la derecha', () => {
+  it('es el mismo botón, con un solo dibujo a la vista: micrófono, detener o mandar', async () => {
+    class Falso { start() {} stop() { (this as unknown as { onend(): void }).onend(); } abort() {} }
+    vi.stubGlobal('SpeechRecognition', Falso);
+    vi.stubGlobal('webkitSpeechRecognition', Falso);
+    const { container } = render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={vi.fn()} />);
+    const aLaVista = () => [...container.querySelectorAll('.dibujos > span')].map((s) => s.className === 'visible');
+    const boton = screen.getByRole('button', { name: 'Dictar por voz' });
+    expect(aLaVista()).toEqual([true, false, false]);
+    await userEvent.click(boton);
+    expect(screen.getByRole('button', { name: 'Dejar de dictar' })).toBe(boton);
+    expect(aLaVista()).toEqual([false, true, false]);
+    await userEvent.click(boton);
+    await userEvent.type(screen.getByLabelText('Mensaje'), 'Hola');
+    expect(screen.getByRole('button', { name: 'Mandar' })).toBe(boton);
+    expect(aLaVista()).toEqual([false, false, true]);
+  });
+});
+
 describe('escribir y adjuntar', () => {
   it('elegir un PDF muestra la ficha y la equis la quita', async () => {
     render(<Compositor empresaId="e-1" deshabilitado={false} onMandar={vi.fn()} />);

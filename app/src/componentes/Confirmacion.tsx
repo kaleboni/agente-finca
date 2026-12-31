@@ -181,10 +181,13 @@ export function Confirmacion(p: {
   /** El nombre de la herramienta: decide si la tarjeta es de guardar o de borrar. */
   herramienta?: string;
   deshabilitado?: boolean;
+  /** Ya se aceptó y la finca todavía no contesta: la tarjeta se queda, sin botones, hasta que llegue el recibo. */
+  guardando?: boolean;
 }) {
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [texto, setTexto] = useState('');
-  const [enviado, setEnviado] = useState<'' | 'confirmado' | 'corregido' | 'rechazado'>('');
+  const [tocado, setEnviado] = useState<'' | 'confirmado' | 'corregido' | 'rechazado'>('');
+  const enviado = p.guardando ? 'confirmado' : tocado;
   const [noLlego, setNoLlego] = useState(false);
   const bloqueado = Boolean(p.deshabilitado || enviado);
   const mandar = (que: 'confirmado' | 'corregido' | 'rechazado', accion: () => void | Promise<unknown>) => {

@@ -142,6 +142,16 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
     }
   };
 
+  const conMicrofono = dictado.disponible && (dictado.escuchando || (!texto.trim() && !adjuntos.length && !yaSubidos.length && !mandando));
+  const visible = conMicrofono ? (dictado.escuchando ? 'detener' : 'microfono') : mandando ? '' : 'enviar';
+  // Los dibujos están uno encima del otro y solo se ve el que toca: al cambiar, uno se desvanece en el otro. El botón responde de una vez.
+  const dibujo = (
+    <span className="dibujos">
+      {(['microfono', 'detener', 'enviar'] as const).map((n) => <span key={n} className={n === visible ? 'visible' : undefined}><Icono nombre={n} tam={24} /></span>)}
+      {mandando && <span className="visible"><span className="girando" aria-hidden="true" /></span>}
+    </span>
+  );
+
   return (
     <form className="chat-escribir" onSubmit={enviar}>
       {yaSubidos.length > 0 && (
@@ -194,15 +204,15 @@ export function Compositor({ empresaId, conversacion, deshabilitado, onMandar, y
           onKeyDown={teclas}
           disabled={deshabilitado}
         />
-        {dictado.disponible && (dictado.escuchando || (!texto.trim() && !adjuntos.length && !yaSubidos.length && !mandando)) ? (
+        {conMicrofono ? (
           <button type="button" className={`enviar microfono${dictado.escuchando ? ' grabando' : ''}`} disabled={deshabilitado}
             aria-label={dictado.escuchando ? 'Dejar de dictar' : 'Dictar por voz'} title={dictado.escuchando ? 'Dejar de dictar' : 'Dictar por voz'}
             aria-pressed={dictado.escuchando} onClick={() => (dictado.escuchando ? dictado.detener() : dictado.empezar())}>
-            <Icono nombre={dictado.escuchando ? 'detener' : 'microfono'} tam={24} />
+            {dibujo}
           </button>
         ) : (
           <button type="submit" className="enviar" aria-label="Mandar" title="Mandar" disabled={deshabilitado || mandando || (!texto.trim() && !adjuntos.length && !yaSubidos.length)}>
-            {mandando ? <span className="girando" aria-hidden="true" /> : <Icono nombre="enviar" tam={24} />}
+            {dibujo}
           </button>
         )}
       </div>

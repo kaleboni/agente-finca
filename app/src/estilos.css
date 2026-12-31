@@ -484,6 +484,18 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 /* El recibo de lo que ya está en la finca: queda donde estaba la tarjeta. No se toca, por eso no lleva flecha. */
 .recibo { display: flex; align-items: center; gap: var(--esp-3); min-height: var(--alto-fila); padding: var(--esp-3) var(--esp-4); background: var(--papel); border-radius: var(--radio-grande); box-shadow: var(--aro), var(--sombra); }
 .recibo .meta-doc { white-space: normal; }
+/* Recién guardado: la tarjeta se encoge hasta ser su recibo, el visto se dibuja y late una vez. Es la misma pieza, no otra que aparece. */
+@media (prefers-reduced-motion: no-preference) {
+  .recien-guardado > .recibo { animation: encoger 280ms cubic-bezier(0.32, 0.72, 0, 1); }
+  .recien-guardado > .recibo > * { animation: asomar 220ms ease-out; }
+  .recien-guardado > .recibo > .icono-doc { animation: asomar 220ms ease-out, latir 260ms ease-in-out 420ms; }
+  .recien-guardado .icono-doc .icono path { animation: dibujar 260ms ease-out 180ms backwards; }
+}
+@keyframes encoger { from { min-height: var(--alto-tarjeta); } }
+@keyframes asomar { from { opacity: 0; } }
+@keyframes latir { 50% { transform: scale(1.14); } }
+/* El visto mide 20,5: un trazo de 21 lo esconde entero y se va soltando. */
+@keyframes dibujar { from { stroke-dasharray: 21; stroke-dashoffset: 21; } to { stroke-dasharray: 21; stroke-dashoffset: 0; } }
 
 /* La respuesta del agente: a lo ancho, sin burbuja, fácil de leer de un vistazo. */
 .respuesta { min-width: 0; padding-top: 2px; }
@@ -605,13 +617,22 @@ td { font-variant-numeric: tabular-nums; }
 .clip { background: none; color: var(--suave); }
 .enviar {
   background: var(--lleno); color: var(--sobre-lleno);
-  transition: transform 80ms, opacity 120ms, filter 120ms;
+  transition: transform 80ms, opacity 120ms, filter 120ms, color 150ms;
 }
 .enviar:active:not(:disabled) { transform: scale(0.92); }
 .enviar:disabled { background: var(--linea); color: var(--suave); cursor: default; }
 /* Dictar: el mismo botón redondo; mientras escucha se pone rojo y late, como una grabación. */
-.enviar.microfono { background: var(--sabana); color: var(--sobre-sabana); }
-.enviar.microfono.grabando { background: var(--rojo); color: var(--sobre-rojo); animation: latido 1.4s ease-in-out infinite; }
+/* El dorado y el rojo van en una capa encima del verde: un degradado no se puede desvanecer, pero una capa sí. */
+.enviar { position: relative; }
+.enviar::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--sabana); opacity: 0; transition: opacity 150ms, background 150ms; }
+.enviar.microfono { color: var(--sobre-sabana); }
+.enviar.microfono::before { opacity: 1; }
+.enviar.microfono.grabando { color: var(--sobre-rojo); animation: latido 1.4s ease-in-out infinite; }
+.enviar.microfono.grabando::before { background: var(--rojo); }
+/* Micrófono, detener y mandar, uno encima del otro: se desvanecen entre ellos y el botón nunca cambia de lugar. */
+.dibujos { position: relative; width: 24px; height: 24px; }
+.dibujos > span { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity 150ms; }
+.dibujos > .visible { opacity: 1; }
 @keyframes latido {
   0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--rojo) 45%, transparent); }
   50% { box-shadow: 0 0 0 10px transparent; }
@@ -889,6 +910,10 @@ div.fila-doc { cursor: default; }
 .teclado button:active { background: var(--relleno); }
 .pesa-anotar { min-height: var(--alto-fila); font-size: var(--t-campo); }
 .pesa-ultima { margin: 0; display: flex; justify-content: center; align-items: center; gap: var(--esp-2); min-height: var(--alto-toque); font-size: var(--t-apoyo); font-variant-numeric: tabular-nums; }
+.pesa-ultima > span { border-radius: var(--radio-chico); padding: var(--esp-1) var(--esp-2); }
+/* La pesa recién anotada se marca un instante; la que sigue ya se puede tocar. */
+.pesa-ultima > .recien { animation: marcar 150ms ease-out; }
+@keyframes marcar { from { background: var(--sabana-suave); color: var(--tinta); } }
 .pesa-ultima .enlace { font-weight: 600; align-self: center; text-align: center; }
 .fila-pesado { display: flex; justify-content: space-between; gap: var(--esp-3); padding: var(--esp-3) var(--esp-4); font-variant-numeric: tabular-nums; }
 
@@ -927,8 +952,8 @@ div.fila-doc { cursor: default; }
   :is(.fila-doc, .fila-finca, .opcion-menu, .sugerencia, .mapa-fila, .menu-adjuntar button):hover { background: var(--brote); }
   .clip:hover { color: var(--pasto); }
   .enviar:hover:not(:disabled) { filter: brightness(1.08); }
-  .enviar.microfono:hover:not(:disabled) { background: color-mix(in srgb, var(--sabana) 85%, #fff); }
-  .enviar.microfono.grabando:hover:not(:disabled) { background: var(--rojo); }
+  .enviar.microfono:hover:not(:disabled)::before { background: color-mix(in srgb, var(--sabana) 85%, #fff); }
+  .enviar.microfono.grabando:hover:not(:disabled)::before { background: var(--rojo); }
 }
 
 @media (prefers-reduced-motion: reduce) {

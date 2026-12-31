@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { esBorrado, tituloTarjeta } from './Confirmacion.js';
 import { Icono, type NombreIcono } from './Iconos.js';
 
@@ -22,6 +22,24 @@ export function Recibo({ titulo, children, icono = 'listo' }: { titulo: string; 
       <span className="icono-doc" aria-hidden="true"><Icono nombre={icono} /></span>
       <span className="fila-texto"><strong className="nombre-doc">{titulo}</strong>{' '}{children && <span className="suave meta-doc">{children}</span>}</span>
     </div>
+  );
+}
+
+/**
+ * La tarjeta de confirmar y su recibo son la misma pieza: cuando la finca contesta que quedó, la tarjeta se encoge hasta ser el
+ * recibo y el visto se dibuja una vez. Un recibo que ya estaba (al volver a la conversación) sale quieto.
+ */
+export function TarjetaYRecibo({ tarjeta, recibo, children }: { tarjeta?: ReactNode; recibo?: ReactNode; children?: ReactNode }) {
+  const caja = useRef<HTMLDivElement>(null);
+  // Cuánto medía la tarjeta justo antes de irse: desde ahí se encoge. En 0 no hubo tarjeta en esta pantalla.
+  const alto = useRef(0);
+  useLayoutEffect(() => { if (tarjeta) alto.current = Math.max(1, caja.current?.offsetHeight ?? 0); });
+  if (tarjeta) return <div ref={caja}>{tarjeta}</div>;
+  return (
+    <>
+      {recibo && <div className={alto.current ? 'recien-guardado' : undefined} style={alto.current ? { '--alto-tarjeta': `${alto.current}px` } as CSSProperties : undefined}>{recibo}</div>}
+      {children}
+    </>
   );
 }
 

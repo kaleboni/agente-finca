@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { mensajeGuardado, ReciboDeTarjeta } from '../src/componentes/Recibo.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mensajeGuardado, ReciboDeTarjeta, TarjetaYRecibo } from '../src/componentes/Recibo.js';
 
 afterEach(cleanup);
 
@@ -27,5 +27,22 @@ describe('el recibo dice «Guardado» solo cuando de verdad quedó en la finca',
     render(<ReciboDeTarjeta nombre="finca__eliminar_registro" datos={{ tabla: 'gastos', id: 'x' }} mensaje="Gasto borrado." />);
     expect(screen.getByText('Borrar este gasto')).toBeTruthy();
     expect(screen.getByText('Borrado. Gasto borrado.')).toBeTruthy();
+  });
+});
+
+describe('la tarjeta se encoge hasta ser su recibo', () => {
+  it('desde lo que medía la tarjeta, y solo si estaba en esta pantalla', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(320);
+    const recibo = <ReciboDeTarjeta nombre="finca__registrar_gasto" datos={{}} mensaje="Listo." />;
+    const { container, rerender } = render(<TarjetaYRecibo tarjeta={<section>Tarjeta</section>} />);
+    expect(container.querySelector('.recibo')).toBeNull();
+    rerender(<TarjetaYRecibo recibo={recibo} />);
+    const caja = container.querySelector<HTMLElement>('.recien-guardado')!;
+    expect(caja.style.getPropertyValue('--alto-tarjeta')).toBe('320px');
+    expect(caja.querySelector('.recibo')).toBeTruthy();
+    cleanup();
+    // Al volver a la conversación el recibo ya estaba: sale quieto.
+    expect(render(<TarjetaYRecibo recibo={recibo} />).container.querySelector('.recien-guardado')).toBeNull();
+    vi.restoreAllMocks();
   });
 });
