@@ -84,6 +84,11 @@ describe('sistema de diseño', () => {
     expect(reglas).toMatch(/\.respuesta > :is\(p, ul, ol, h1, h2, h3, blockquote\) \{ max-width: 32rem; \}/);
   });
 
+  it('la opción escogida lleva visto y borde; la otra, no', () => {
+    expect(reglas).toMatch(/\.opciones-modo input:checked \+ span \{[^}]*border-color: var\(--pasto\)/);
+    expect(reglas).toMatch(/\.opciones-modo input:not\(:checked\) \+ span \.icono \{ display: none; \}/);
+  });
+
   it('ninguna medida de espacio va en rem', () => {
     const enRem = ['padding', 'gap', 'margin'].flatMap((p) => valores(p)).filter((v) => /rem/.test(v));
     expect(enRem).toEqual([]);

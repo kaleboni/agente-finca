@@ -98,6 +98,17 @@ describe('anotar en el campo', () => {
     expect((screen.getByRole('button', { name: 'Revisar' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('de «Por aretes» y «Toda una zona», la escogida se nota por el visto y el borde, y el nombre no cambia', async () => {
+    pintar();
+    await userEvent.click(screen.getByRole('button', { name: /Tratamiento/ }));
+    const porAretes = screen.getByRole('radio', { name: 'Por aretes' }) as HTMLInputElement;
+    const zona = screen.getByRole('radio', { name: 'Toda una zona' }) as HTMLInputElement;
+    expect([porAretes.checked, zona.checked]).toEqual([true, false]);
+    for (const r of [porAretes, zona]) expect(r.nextElementSibling!.querySelector('svg')!.closest('[aria-hidden="true"]')).toBeTruthy();
+    await userEvent.click(zona);
+    expect([porAretes.checked, zona.checked]).toEqual([false, true]);
+  });
+
   it('un producto del catálogo dice sus días de retiro y no los pide', async () => {
     pintar();
     await userEvent.click(screen.getByRole('button', { name: /Tratamiento/ }));

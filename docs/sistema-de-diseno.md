@@ -117,6 +117,7 @@ Una superficie (lista, tarjeta, hoja) no lleva línea: se distingue por su color
   servidor contestó bien; si no se sabe, no se dice. Mientras tanto la tarjeta se queda en «Guardando…», sin botones, y
   después se encoge hasta ser el recibo (`TarjetaYRecibo`).
 - **Segmentos** (`.segmentos`, `.opciones-modo`): una de varias listas o maneras. Se ven todas a la vez.
+  En `.opciones-modo`, que decide qué se anota, la escogida lleva además el visto (`listo`) y un borde verde.
 - **Por fecha** (`agrupar`, `cuando` en `fechas.ts`): los documentos por mes; los avisos en Hoy y Antes; las conversaciones en
   Hoy, Esta semana y Antes. Lo de hoy dice la hora, lo de ayer «Ayer» y lo demás el día; el año, solo si no es este.
 - **Buscar** (`.busca`): la palabra y el tipo en una sola barra. El filtro puesto sale debajo, con su equis.

@@ -232,8 +232,8 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
             {paso.tipo === 'tratamiento' && (
               <>
                 <div className="opciones-modo" role="radiogroup" aria-label="A quiénes">
-                  <label><input type="radio" name="modo" checked={f.modo === 'aretes'} onChange={() => poner('modo', 'aretes')} /><span>Por aretes</span></label>
-                  <label><input type="radio" name="modo" checked={f.modo === 'zona'} onChange={() => poner('modo', 'zona')} /><span>Toda una zona</span></label>
+                  <label><input type="radio" name="modo" checked={f.modo === 'aretes'} onChange={() => poner('modo', 'aretes')} /><span><Icono nombre="listo" />Por aretes</span></label>
+                  <label><input type="radio" name="modo" checked={f.modo === 'zona'} onChange={() => poner('modo', 'zona')} /><span><Icono nombre="listo" />Toda una zona</span></label>
                 </div>
                 <div className="grupo-campos">{f.modo === 'aretes' ? campoTexto('Aretes', 'aretes', '5560 5561', true) : campoZona('Zona')}</div>
                 {f.productos.map((p, i) => {
