@@ -28,8 +28,10 @@ export async function mandarPesa(p: PesaPendiente): Promise<PesaMandada> {
   return (await r.json()) as PesaMandada;
 }
 
+export const cuantosAnimales = (n: number): string => (n === 1 ? '1 animal' : `${n} animales`);
+
 export const textoMandada = (m: PesaMandada): string =>
-  `Pesa de ${m.zona} mandada: ${m.animales} animales, promedio ${fmt(m.promedioKg)} kg`
+  `Pesa de ${m.zona} mandada: ${cuantosAnimales(m.animales)}, promedio ${fmt(m.promedioKg)} kg`
   + (m.promedioGananciaDia === null ? '.' : `, ${fmt(m.promedioGananciaDia)} kg/día de ganancia.`);
 
 /** Números con coma decimal, como se escriben en Costa Rica: 10,5 (no 10.5). */

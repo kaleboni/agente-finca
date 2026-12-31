@@ -91,7 +91,7 @@ describe('mandarRegistro (anotado sin señal)', () => {
       '/api/manga/pesa': () => json({ pesajeId: 'p', zona: 'Bajo 1', animales: 1, promedioKg: 300, promedioGananciaDia: null }, 201),
       '/api/sin-senal/registro': () => json({ texto: 'ok', datos: {}, repetido: false }, 201),
     });
-    expect(await mandarPendiente(p, cola)).toEqual({ icono: 'balanza', texto: 'Pesa de Bajo 1 mandada: 1 animales, promedio 300 kg.' });
+    expect(await mandarPendiente(p, cola)).toEqual({ icono: 'balanza', texto: 'Pesa de Bajo 1 mandada: 1 animal, promedio 300 kg.' });
     const aviso = await mandarPendiente(registro(), cola);
     expect(aviso.icono).toBe('libreta');
     expect(aviso.texto).toMatch(/^Muerte del 02\/12\/2026 9:15.* guardada en la finca: Murió el 5562 \(Culebra\)\.$/);

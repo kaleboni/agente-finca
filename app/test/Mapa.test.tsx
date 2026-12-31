@@ -208,6 +208,22 @@ describe('Mapa de potreros', () => {
     expect(screen.queryByRole('button', { name: 'Sí, borrar el dibujo' })).toBeNull();
   });
 
+  it('al corregir, el aviso de que falta la ubicación se quita (tapaba las esquinas) y después vuelve', async () => {
+    servidor((url) => {
+      if (url === '/api/mapa') return json(200, datos({ puedeDibujar: true }));
+      if (url === '/api/mapa/fondo') return json(404, { error: 'La finca todavía no tiene ubicación.' });
+      return undefined;
+    });
+    render(<Mapa empresaId="e-1" onCerrar={vi.fn()} onPreguntar={vi.fn()} />);
+    expect(await screen.findByText(/todavía no tiene ubicación/)).toBeTruthy();
+    lienzo.alTocar?.('z1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Corregir o borrar el dibujo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Corregir dibujo' }));
+    expect(screen.queryByText(/todavía no tiene ubicación/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByText(/todavía no tiene ubicación/)).toBeTruthy();
+  });
+
   it('borrar un dibujo pide confirmar y manda el dibujo vacío', async () => {
     servidor((url, metodo) => {
       if (url === '/api/mapa') return json(200, datos({ puedeDibujar: true }));

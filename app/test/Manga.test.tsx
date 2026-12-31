@@ -67,7 +67,7 @@ describe('manga', () => {
     const quedan = await cola.pendientes();
     expect(quedan).toHaveLength(1);
     // El aviso queda atado a esa pesa: vale solo mientras siga por mandarse.
-    expect(onResultado.mock.calls[0][0]).toEqual({ icono: 'balanza', texto: 'Pesa de Bajo 1: 1 animales (pendiente de mandar).', espera: quedan[0].clave });
+    expect(onResultado.mock.calls[0][0]).toEqual({ icono: 'balanza', texto: 'Pesa de Bajo 1: 1 animal (pendiente de mandar).', espera: quedan[0].clave });
     expect(quedan[0]).toMatchObject({ usuarioId: 'u-1', empresaId: 'e-1', zonaId: 'z1', fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 324 }] });
     expect(quedan[0].clave).toBeTruthy();
   });
@@ -136,7 +136,7 @@ describe('manga', () => {
     const envio = pedidos.find((p) => p.url === '/api/manga/pesa');
     expect(envio?.metodo).toBe('POST');
     expect(JSON.parse(envio!.cuerpo!)).toMatchObject({ zonaId: 'z1', fecha: '2026-11-25', lineas: [{ arete: '101', pesoKg: 324 }], clave: expect.any(String) });
-    expect(onResultado.mock.calls[0][0]).toEqual({ icono: 'balanza', texto: 'Pesa de Bajo 1 mandada: 1 animales, promedio 324 kg, 1 kg/día de ganancia.' });
+    expect(onResultado.mock.calls[0][0]).toEqual({ icono: 'balanza', texto: 'Pesa de Bajo 1 mandada: 1 animal, promedio 324 kg, 1 kg/día de ganancia.' });
     expect(await cola.pendientes()).toEqual([]);
   });
 
@@ -167,6 +167,9 @@ describe('manga', () => {
     cleanup();
     abrir();
     expect(await screen.findByText(/Seguimos con la pesa de Bajo 1 que quedó sin terminar \(1 animal\)/)).toBeTruthy();
+    // Con un animal puesto ese aviso ya cumplió: junto con el del peso empujaban «Anotar» fuera de la pantalla.
+    await u.click(screen.getByRole('button', { name: 'Pesar 102' }));
+    expect(screen.queryByText(/Seguimos con la pesa/)).toBeNull();
     expect(screen.getByText('1 de 2 pesados')).toBeTruthy();
     expect(screen.getByText('101: 324 kg')).toBeTruthy();
   });
@@ -194,7 +197,7 @@ describe('manga', () => {
     abrir();
     await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
     await anotar(u, '101', '30');
-    expect(screen.getByRole('note').textContent).toContain('90 % menos que la última pesa');
+    expect(screen.getByRole('note').textContent).toMatch(/^Revise 101: .*90 % menos que la última pesa/);
     await u.click(screen.getByRole('button', { name: 'Anotar igual' }));
     expect(screen.getByText('1 de 2 pesados')).toBeTruthy();
   });

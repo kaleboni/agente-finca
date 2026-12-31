@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import estilos from '../src/estilos.css?raw';
 import icono from '../public/icono.svg?raw';
+import horizonte from '../src/componentes/Horizonte.tsx?raw';
 import hoja from '../src/componentes/Hoja.tsx?raw';
 import iconos from '../src/componentes/Iconos.tsx?raw';
 
@@ -87,6 +88,49 @@ describe('sistema de diseño', () => {
   it('la opción escogida lleva visto y borde; la otra, no', () => {
     expect(reglas).toMatch(/\.opciones-modo input:checked \+ span \{[^}]*border-color: var\(--pasto\)/);
     expect(reglas).toMatch(/\.opciones-modo input:not\(:checked\) \+ span \.icono \{ display: none; \}/);
+  });
+
+  // Revisión en la Mac del 30 de diciembre de 2026: lo que se salía, se tapaba o no se leía.
+  const regla = (selector: string) => reglas.split('}').map((r) => r.split('{')).find(([s]) => s.trim() === selector)?.[1] ?? '';
+
+  it('la unidad de la dosis no se sale del cuadro con la letra grande', () => {
+    expect(regla('.campito-doble')).toMatch(/min-width: 0;/);
+    expect(regla('.campito-doble')).toMatch(/flex: 1 1 11rem;/);
+    expect(regla('.campito-doble select')).toMatch(/flex: 0 0 auto;/);
+  });
+
+  it('las capas del mapa no tapan la hoja, y sin foto el fondo es oscuro aunque Leaflet se cargue después', () => {
+    expect(regla('.mapa-cuerpo')).toMatch(/isolation: isolate;/);
+    expect(regla('.mapa .mapa-lienzo')).toMatch(/background: #1d2a22;/);
+    expect(regla('.mapa .mapa-lienzo .leaflet-bottom.leaflet-right')).toMatch(/left: calc\(var\(--alto-toque\)/);
+  });
+
+  it('un botón redondo de vidrio conserva su vidrio', () => {
+    expect(regla('.boton-icono, .campana')).not.toMatch(/background:/);
+    expect(regla(':where(.boton-icono, .campana)')).toMatch(/background: none;/);
+  });
+
+  it('en la manga, «Anotar» y el teclado no se corren: lo que cede es lo del medio', () => {
+    expect(regla('.capa-pesa')).toMatch(/container: pesa \/ size;/);
+    expect(regla('.pesa > *')).toMatch(/flex: none;/);
+    expect(regla('.pesa > .pesa-cuerpo')).toMatch(/flex: 1 1 0;[^}]*overflow-y: auto;/);
+  });
+
+  it('las pestañas de una lista miden lo mínimo para el dedo', () => {
+    expect(regla('.segmentos button')).toMatch(/min-height: var\(--alto-toque\);/);
+  });
+
+  it('el saludo se lee sobre el cielo a toda hora', () => {
+    const velo = regla('.portada::after').match(/rgb\(([\d ]+) \/ ([\d.]+)\), rgb\([\d ]+ \/ ([\d.]+)\) 65%/)!;
+    const con = (cielo: string, fuerza: string) => contraste([255, 255, 255, 1],
+      sobre([...velo[1].split(' ').map(Number), Number(fuerza)] as Color, [1, 3, 5].map((i) => parseInt(cielo.slice(i, i + 2), 16)).concat(1) as Color));
+    const cielos = [...horizonte.matchAll(/arriba: '(#\w+)', medio: '(#\w+)'/g)];
+    expect(cielos).toHaveLength(4);
+    for (const [, arriba, medio] of cielos) {
+      // El renglón chico va arriba del todo; el grande (28 puntos) baja hasta el medio.
+      expect(con(arriba, velo[2])).toBeGreaterThanOrEqual(4.5);
+      expect(con(medio, velo[3])).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it('ninguna medida de espacio va en rem', () => {

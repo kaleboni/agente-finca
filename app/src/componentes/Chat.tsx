@@ -256,8 +256,28 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
   const reanudando = agente.status === 'resuming';
 
   // Con algo hablado, siempre lo último a la vista. En el inicio no: empieza arriba, por el potrero.
+  // Una tarjeta por confirmar que no cabe entera se abre por su título, que dice a qué animal es. Eso, una sola vez por tarjeta:
+  // después no se le mueve a quien ya la está leyendo, hasta que haya otro mensaje.
+  const tarjetaVista = useRef({ id: '', mensajes: 0 });
   useEffect(() => {
-    if (agente.messages.length || antes.length) fin.current?.scrollIntoView?.({ block: 'end' });
+    if (!agente.messages.length && !antes.length) return;
+    const corre = fin.current?.parentElement;
+    const tarjeta = corre?.querySelector<HTMLElement>('[data-por-confirmar]');
+    if (corre && tarjeta && abiertas.length) {
+      const techo = corre.querySelector<HTMLElement>('.chat-techo')?.offsetHeight ?? 0;
+      const pie = corre.querySelector<HTMLElement>('.chat-pie')?.offsetHeight ?? 0;
+      if (tarjeta.offsetHeight > corre.clientHeight - techo - pie) {
+        const vista = tarjetaVista.current;
+        if (vista.id !== abiertas[0].id) {
+          tarjetaVista.current = { id: abiertas[0].id, mensajes: agente.messages.length };
+          corre.scrollTop += tarjeta.getBoundingClientRect().top - corre.getBoundingClientRect().top - techo - 8;
+          return;
+        }
+        if (vista.mensajes === agente.messages.length) return;
+      }
+    }
+    fin.current?.scrollIntoView?.({ block: 'end' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agente.messages, antes]);
 
   // Cada conversación con mensajes queda en la lista (título: el primer mensaje del usuario).
@@ -398,7 +418,7 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     const guardando = pedido?.request.kind === 'approval' && pedido.status === 'settled' && pedido.outcome === 'accepted' && (estaCorriendo(p.state) || p.state === 'approval');
     if (pedido && (porConfirmar || guardando)) {
       return (
-        <TarjetaYRecibo key={p.callId ?? i} tarjeta={(
+        <TarjetaYRecibo key={p.callId ?? i} porConfirmar={porConfirmar} tarjeta={(
           <Confirmacion
             key={pedido.interactionId}
             titulo={nombreLegible(nombre)}

@@ -315,10 +315,12 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
   display: grid; place-items: center; flex: none;
   width: var(--alto-toque); height: var(--alto-toque);
   border: 0; border-radius: 50%;
-  background: none; color: var(--tinta);
+  color: var(--tinta);
   cursor: pointer;
   transition: background 120ms;
 }
+/* Con :where (peso cero): si no, le quitaba el fondo al que además es de vidrio, y sobre el mapa no se veía. */
+:where(.boton-icono, .campana) { background: none; }
 
 /* Botones en fila: parejos, con el principal a la derecha. Si no caben, bajan. */
 :is(.acciones, .mapa-acciones) { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
@@ -345,6 +347,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .pantalla-entrada > .portada::after { background: linear-gradient(to bottom, rgb(10 58 98 / 0.3), transparent 90px); }
 .pantalla-entrada > .sobre { flex: none; width: min(100%, 520px); align-self: center; padding: var(--esp-6) var(--esp-5) calc(var(--esp-8) + env(safe-area-inset-bottom)); gap: var(--esp-4); }
 .pantalla-entrada .sobre p { margin: 0; }
+.pantalla-entrada .sobre > .aviso-chat { scroll-margin-block: var(--esp-4); }
 .titulo-app { font-size: var(--t-pantalla); font-weight: 700; color: var(--tinta); }
 .pantalla-entrada .titulo-app + p { margin-top: var(--esp-1); line-height: 1.4; }
 /* El nombre arriba y lo que se escribe debajo, a todo el ancho: un correo largo no cabe al lado de su nombre. */
@@ -411,7 +414,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .portada { position: relative; flex: none; height: clamp(224px, 34dvh, 300px); overflow: hidden; }
 .portada .horizonte { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* Velo arriba, donde van el saludo y la cabeza: la letra blanca se lee igual sobre el cielo claro del día. */
-.portada::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgb(10 58 98 / 0.56), rgb(10 58 98 / 0.44) 45%, transparent 74%); }
+.portada::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgb(10 58 98 / 0.66), rgb(10 58 98 / 0.52) 65%, transparent 90%); }
 .portada h1 {
   position: absolute; z-index: 1; left: var(--esp-5); right: var(--esp-8); top: calc(env(safe-area-inset-top) + 72px);
   color: #fff; letter-spacing: -0.028em; line-height: 1.1; text-shadow: 0 1px 14px rgb(6 26 40 / 0.4);
@@ -803,7 +806,7 @@ div.fila-doc { cursor: default; }
 .catalogo-cabeza h2 + .enlace { margin-left: auto; }
 /* Una de varias listas: se ven todas a la vez y, con la letra grande, bajan de renglón en vez de esconderse a un lado. */
 .segmentos { display: flex; flex-wrap: wrap; padding: 3px; border-radius: var(--radio-grande); background: var(--relleno); }
-.segmentos button { font: inherit; font-size: var(--t-apoyo); font-weight: 600; letter-spacing: -0.02em; flex: 1 0 auto; min-height: 40px; padding: 0 var(--esp-2); border: 0; border-radius: var(--radio-pastilla); background: none; color: var(--suave); cursor: pointer; white-space: nowrap; }
+.segmentos button { font: inherit; font-size: var(--t-apoyo); font-weight: 600; letter-spacing: -0.02em; flex: 1 0 auto; min-height: var(--alto-toque); padding: 0 var(--esp-1); border: 0; border-radius: var(--radio-pastilla); background: none; color: var(--suave); cursor: pointer; white-space: nowrap; }
 .segmentos button[aria-selected='true'] { background: var(--papel-alto); color: var(--tinta); box-shadow: var(--aro), 0 1px 3px rgb(16 42 26 / 0.16); }
 /* Buscar y escoger el tipo en una sola barra. El menú del teléfono va encima de la palabra «Tipo», sin verse. */
 .busca { display: flex; align-items: center; min-height: 48px; border: var(--contorno-control); border-radius: var(--radio-pastilla); background: var(--papel); color: var(--suave); padding-left: var(--esp-4); }
@@ -874,13 +877,19 @@ div.fila-doc { cursor: default; }
 .fila-conversacion .quitar { color: var(--suave); }
 .fila-doc[aria-current='true'], .mapa-fila[aria-current='true'] { background: var(--brote); box-shadow: inset var(--franja) 0 0 var(--pasto); }
 
-/* ── Manga ── Al pesar todo cabe en una pantalla, sin correrla: se usa con guantes, al sol y animal por animal. */
+/*
+ * ── Manga ── Al pesar todo cabe en una pantalla, sin correrla: se usa con guantes, al sol y animal por animal.
+ * El teclado y «Anotar» están fijos abajo y no se mueven. Lo que se encoge es lo del medio (los avisos y los kilos), y si ni así
+ * cabe, corre ahí adentro.
+ */
 .capa-pesa {
-  position: fixed; inset: 0; z-index: 36; background: var(--fondo); overflow-y: auto; animation: oscurecer 140ms ease-out;
-  display: flex; flex-direction: column; gap: 10px; max-width: 560px; margin: 0 auto;
-  padding: calc(var(--esp-2) + env(safe-area-inset-top)) var(--orilla) calc(var(--esp-2) + env(safe-area-inset-bottom));
+  position: fixed; inset: 0; z-index: 36; background: var(--fondo); animation: oscurecer 140ms ease-out; max-width: 560px; margin: 0 auto;
+  padding: calc(var(--esp-2) + env(safe-area-inset-top)) 0 calc(var(--esp-2) + env(safe-area-inset-bottom));
+  /* Se mide aquí, ya sin las orillas del teléfono; en rem, para que un teléfono alto con la letra grande también cuente como bajo. */
+  container: pesa / size;
 }
-.capa-pesa > * { flex: none; }
+.pesa { height: 100%; overflow-y: auto; padding: 0 var(--orilla); display: flex; flex-direction: column; gap: 10px; }
+.pesa > * { flex: none; }
 .pesa-cabeza { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-2); }
 .pesa-cabeza .enlace { font-weight: 600; min-width: 72px; text-align: right; align-self: center; }
 .pesa-cabeza .enlace:disabled { color: var(--suave); cursor: default; }
@@ -903,8 +912,12 @@ div.fila-doc { cursor: default; }
 }
 .arete-chip:is(.elegido, [aria-pressed='true']) { background: var(--lleno); background-origin: border-box; color: var(--sobre-lleno); border-color: transparent; }
 .arete-chip:active { opacity: 0.7; }
-.capa-pesa > .pesa-cuerpo { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--esp-2); text-align: center; }
-.pesa-cuerpo > p { margin: 0; }
+.pesa > .pesa-cuerpo { flex: 1 1 0; min-height: 6.5rem; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; align-items: center; gap: var(--esp-2); text-align: center; }
+/* Al centro mientras quepa. Con justify-content, si no cabe, lo de arriba quedaba donde no se puede llegar. */
+.pesa-cuerpo > * { flex: none; }
+.pesa-cuerpo > :first-child { margin-top: auto; }
+.pesa-cuerpo > :last-child { margin-bottom: auto; }
+.pesa-cuerpo > p { margin-block: 0; }
 .pesa-cuerpo > :is(.aviso-retiro, .aviso-senal, .aviso-chat) { width: 100%; text-align: left; }
 .pesa-cuerpo > .suave { font-variant-numeric: tabular-nums; }
 .pesa-cuerpo > .suave strong { color: var(--tinta); font-weight: 600; }
@@ -913,16 +926,28 @@ div.fila-doc { cursor: default; }
 .kilos { display: block; line-height: 0.95; font-family: var(--letra-titulo); font-size: var(--t-kilos); font-weight: 700; letter-spacing: -0.055em; color: var(--tinta); font-variant-numeric: tabular-nums; }
 .kilos small { font-size: var(--t-saludo); font-weight: 500; letter-spacing: -0.01em; color: var(--suave); }
 .teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--esp-2); }
-.teclado button { display: grid; place-items: center; font: inherit; font-size: var(--t-titulo); font-weight: 500; font-variant-numeric: tabular-nums; min-height: clamp(48px, 7.4dvh, var(--alto-tecla)); padding: 0; border: 0; border-radius: var(--radio-grande); background: var(--papel); box-shadow: var(--aro), 0 1px 0 rgb(16 42 26 / 0.12); color: var(--tinta); cursor: pointer; }
+.teclado button { display: grid; place-items: center; font: inherit; font-size: var(--t-titulo); line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; min-height: clamp(48px, 7.4dvh, var(--alto-tecla)); padding: 0; border: 0; border-radius: var(--radio-grande); background: var(--papel); box-shadow: var(--aro), 0 1px 0 rgb(16 42 26 / 0.12); color: var(--tinta); cursor: pointer; }
 .teclado .tecla-suelta { background: none; box-shadow: none; }
 .teclado button:active { background: var(--relleno); }
 .pesa-anotar { min-height: var(--alto-fila); font-size: var(--t-campo); }
 .pesa-ultima { margin: 0; display: flex; justify-content: center; align-items: center; gap: var(--esp-2); min-height: var(--alto-toque); font-size: var(--t-apoyo); font-variant-numeric: tabular-nums; }
-.pesa-ultima > span { border-radius: var(--radio-chico); padding: var(--esp-1) var(--esp-2); }
+.pesa-ultima > span { text-align: center; border-radius: var(--radio-chico); padding: var(--esp-1) var(--esp-2); }
 /* La pesa recién anotada se marca un instante; la que sigue ya se puede tocar. */
 .pesa-ultima > .recien { animation: marcar 150ms ease-out; }
 @keyframes marcar { from { background: var(--sabana-suave); color: var(--tinta); } }
 .pesa-ultima .enlace { font-weight: 600; align-self: center; text-align: center; }
+/* Teléfono bajo, o letra grande: menos aire y los kilos más chicos. */
+@container pesa (max-height: 42rem) {
+  .pesa { gap: 6px; }
+  .kilos { --t-kilos: min(5.4rem, 25vw, 10cqh); }
+}
+/* Los dos a la vez. El aviso ya dice qué animal es: el renglón de su última pesa le deja el lugar. */
+@container pesa (max-height: 32rem) {
+  .pesa-cuerpo { gap: var(--esp-1); }
+  .pesa-cuerpo > :is(.aviso-retiro, .aviso-senal, .aviso-chat) { padding-block: var(--esp-2); }
+  .pesa-cuerpo:has(> .aviso-retiro) > .pesa-animal { display: none; }
+  .kilos { --t-kilos: min(5.4rem, 25vw, 8cqh); }
+}
 .fila-pesado { display: flex; justify-content: space-between; gap: var(--esp-3); padding: var(--esp-3) var(--esp-4); font-variant-numeric: tabular-nums; }
 
 .avisos-manga { display: flex; flex-direction: column; gap: var(--esp-2); }
@@ -1000,7 +1025,8 @@ div.fila-doc { cursor: default; }
 .campito ::placeholder { font-weight: 400; color: var(--suave); }
 .campito select { appearance: auto; text-align-last: right; }
 .campito input[type='date'], .campito input[type='time'] { flex: 0 1 auto; }
-.campito-doble { flex: 1 1 8rem; display: flex; justify-content: flex-end; gap: var(--esp-2); }
+/* Con la letra grande baja a su propio renglón y nunca se sale: la unidad de la dosis se tiene que ver siempre. */
+.campito-doble { flex: 1 1 11rem; min-width: 0; display: flex; justify-content: flex-end; gap: var(--esp-2); }
 .campito-doble input { flex: 1 1 3rem; }
 .campito-doble select { flex: 0 0 auto; color: var(--pasto); }
 .campito.entero { flex-direction: column; align-items: stretch; padding-block: var(--esp-3); }
@@ -1030,8 +1056,11 @@ div.fila-doc { cursor: default; }
 .mapa-cabeza { position: absolute; z-index: 600; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: var(--esp-2); padding: calc(var(--esp-2) + env(safe-area-inset-top)) var(--esp-3) 0; pointer-events: none; }
 .mapa-cabeza > * { pointer-events: auto; }
 .mapa-cabeza h2 { margin: 0; font-size: var(--t-cuerpo); font-weight: 600; letter-spacing: -0.015em; min-height: var(--alto-toque); padding: 0 var(--esp-5); border-radius: var(--radio-pastilla); display: flex; align-items: center; }
-.mapa-cuerpo { position: relative; flex: 1 1 52%; min-height: 260px; }
-.mapa-lienzo { position: absolute; inset: 0; background: #1d2a22; }
+/* Las capas de Leaflet van de 200 a 1000: se quedan adentro, para que la foto no tape la hoja ni el nombre del potrero. */
+.mapa-cuerpo { position: relative; isolation: isolate; flex: 1 1 52%; min-height: 260px; }
+.mapa-lienzo { position: absolute; inset: 0; }
+/* Más específico que el CSS de Leaflet, que se carga después y lo pone gris claro: sin foto, las orillas blancas no se veían. */
+.mapa .mapa-lienzo { background: #1d2a22; }
 .mapa-ubicarme { position: absolute; z-index: 500; right: var(--esp-3); top: calc(env(safe-area-inset-top) + 64px); }
 .mapa-estado {
   position: absolute; z-index: 500; left: var(--esp-3); right: calc(var(--alto-toque) + var(--esp-6)); top: calc(env(safe-area-inset-top) + 64px);
@@ -1088,6 +1117,8 @@ div.fila-doc { cursor: default; }
 /* Acercar y alejar con el dedo: del mismo alto que todo lo que se toca (Leaflet los trae de 30). */
 /* La hoja tapa los últimos 30: los botones y los créditos de la foto suben eso para quedar a la vista. */
 .mapa .mapa-lienzo .leaflet-bottom { bottom: var(--radio-hoja); }
+/* El crédito de la foto empieza después de los botones de acercar: con la letra grande baja de renglón en vez de pisarlos. */
+.mapa .mapa-lienzo .leaflet-bottom.leaflet-right { left: calc(var(--alto-toque) + var(--esp-6)); }
 .mapa .mapa-lienzo .leaflet-bottom.leaflet-left .leaflet-control-zoom { margin: 0 0 var(--esp-3) var(--esp-3); }
 .mapa .mapa-lienzo .leaflet-bar a { width: var(--alto-toque); height: var(--alto-toque); line-height: var(--alto-toque); }
 @media (min-width: 760px) {

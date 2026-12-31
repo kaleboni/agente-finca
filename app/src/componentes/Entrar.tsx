@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { conSupabase, entrar, type SesionApp } from '../sesion.js';
 import { Horizonte, momentoDe } from './Horizonte.js';
 import { Icono } from './Iconos.js';
@@ -10,6 +10,9 @@ export function Entrar({ onEntrar }: { onEntrar: (s: SesionApp) => void }) {
   const [error, setError] = useState('');
   const [entrando, setEntrando] = useState(false);
   const desarrollo = !conSupabase();
+  // Con el teclado abierto y la letra grande el error quedaba cortado abajo.
+  const aviso = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (error) aviso.current?.scrollIntoView?.({ block: 'center' }); }, [error]);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -48,7 +51,7 @@ export function Entrar({ onEntrar }: { onEntrar: (s: SesionApp) => void }) {
             <button type="button" className="boton-icono" aria-label={verClave ? 'Esconder lo escrito' : 'Ver lo escrito'} aria-pressed={verClave} onClick={() => setVerClave((v) => !v)}><Icono nombre="ojo" tam={24} /></button>
           </div>
         </div>
-        {error && <p role="alert" className="aviso-chat error con-icono"><Icono nombre="alerta" /><span>{error}</span></p>}
+        {error && <p ref={aviso} role="alert" className="aviso-chat error con-icono"><Icono nombre="alerta" /><span>{error}</span></p>}
         {desarrollo && (
           <p className="nota">
             En desarrollo la clave no se usa: entre con el correo de un usuario de prueba

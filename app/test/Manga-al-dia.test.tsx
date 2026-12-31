@@ -112,11 +112,18 @@ describe('una respuesta que llega tarde no toca lo que la persona está haciendo
   });
 
   it('un animal ya pesado que no viene en la lista nueva se queda, y se avisa', async () => {
-    const { llega } = await pesando();
+    const { u, llega } = await pesando();
     await llega(animal('a2', '102'), animal('a3', '103'));
     expect(screen.getByText('1 de 3 pesados')).toBeTruthy();
-    expect(screen.getByText(/La finca dice que 101 ya no está en Bajo 1/)).toBeTruthy();
+    const aviso = () => screen.queryByText(/La finca dice que 101 ya no está en Bajo 1/);
+    expect(aviso()).toBeTruthy();
     expect(borrador().lineas).toEqual([{ arete: '101', pesoKg: 324 }]);
+    // Se dice entre un animal y el otro, no mientras se pesa: ahí el lugar es para el aviso de ese animal.
+    await tocar(u, 'Pesar 102');
+    expect(aviso()).toBeNull();
+    await kilos(u, '262');
+    await tocar(u, 'Anotar');
+    expect(aviso()).toBeTruthy();
   });
 
   it('si en la finca le corrigieron el arete, la pesa sigue siendo de ese animal', async () => {

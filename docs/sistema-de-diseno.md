@@ -145,6 +145,15 @@ Una superficie (lista, tarjeta, hoja) no lleva línea: se distingue por su color
 En un teléfono de 360 y con la letra grande, nada se corta ni se esconde a un lado: lo que no cabe baja de renglón. La pista
 de un campo va en un solo renglón, así que es corta.
 
+- **La unidad de una dosis se ve siempre.** Si no cabe al lado de «Cantidad», los dos bajan a su propio renglón (`.campito-doble`).
+- **En la manga, el teclado y «Anotar» no se mueven.** Lo que cede es lo del medio (`.pesa-cuerpo`). `.capa-pesa` se mide a sí
+  misma (`@container pesa`, en rem, así que la letra grande también cuenta) y achica los kilos y el aire. Lo general («Seguimos
+  con la pesa…», «ya no está en…») se dice entre un animal y el otro; con uno puesto, solo se dice lo de ese animal.
+- **Una tarjeta por confirmar que no cabe se abre por su título**, que dice a qué animal es. Después no se mueve sola.
+- **Lo que trae otra librería se queda adentro.** Las capas de Leaflet van de 200 a 1000 y su CSS se carga después que el nuestro:
+  `.mapa-cuerpo` las aísla, y lo que le ganamos lleva `.mapa .mapa-lienzo` adelante.
+- **El saludo sobre el cielo** pasa 4,5 a 1 en el renglón chico y 3 a 1 en el grande, a las cuatro horas del día.
+
 Estas piezas se definen con `:where(...)`, que no pesa: cualquier clase propia de una pantalla les gana.
 
 ### Qué color lleva un aviso

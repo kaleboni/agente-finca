@@ -3,7 +3,7 @@ import { api, ErrorSesion } from '../api.js';
 import { listaCorta } from '../campo/armar.js';
 import { diaCorto } from '../fechas.js';
 import { esPesa, guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type AnimalZona, type AvisoCampo, type Cola, type LineaPesa, type ZonaManga } from '../manga/cola.js';
-import { fmt, mandarPesa, textoMandada, type PesaMandada } from '../manga/enviar.js';
+import { cuantosAnimales, fmt, mandarPesa, textoMandada, type PesaMandada } from '../manga/enviar.js';
 import { ErrorSinConexion, tokenVigente } from '../sesion.js';
 import { Hoja } from './Hoja.js';
 import { Icono } from './Iconos.js';
@@ -113,7 +113,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     setZona(z);
     setLineas(b.lineas);
     setFecha(b.fecha);
-    setRetomada(`Seguimos con la pesa de ${z.zona.nombre} que quedó sin terminar (${b.lineas.length} ${b.lineas.length === 1 ? 'animal' : 'animales'}).`);
+    setRetomada(`Seguimos con la pesa de ${z.zona.nombre} que quedó sin terminar (${cuantosAnimales(b.lineas.length)}).`);
     pedida.current = b.zonaId;
     // Una pesa de otro día sigue con la lista de ese día: la de hoy podría no traer animales que ese día sí estaban.
     if (b.fecha === hoy) void ponerAlDia(b.zonaId, z);
@@ -235,7 +235,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     : yaNoEsta ? `La finca dice que ${animal.arete} ya no está en ${zona!.zona.nombre}.`
       : animal.ultimaFecha === fecha ? `${animal.arete} ya tiene una pesa de hoy.`
       : animal.ultimoPesoKg > 0 && Math.abs(diferencia ?? 0) / animal.ultimoPesoKg > CAMBIO_RARO
-        ? `Revise: ${fmt(peso)} kg es ${Math.round((Math.abs(diferencia ?? 0) / animal.ultimoPesoKg) * 100)} % ${(diferencia ?? 0) < 0 ? 'menos' : 'más'} que la última pesa (${fmt(animal.ultimoPesoKg)} kg).`
+        ? `Revise ${animal.arete}: ${fmt(peso)} kg es ${Math.round((Math.abs(diferencia ?? 0) / animal.ultimoPesoKg) * 100)} % ${(diferencia ?? 0) < 0 ? 'menos' : 'más'} que la última pesa (${fmt(animal.ultimoPesoKg)} kg).`
         : '';
   const pendientesDeZona = zona ? [...(yaNoEsta && animal && !repetido ? [animal] : []), ...zona.animales.filter((a) => !lineas.some((l) => l.arete === a.arete))] : [];
   /** Ya pesados que no vienen en la lista nueva: lo pesado se queda, pero se avisa antes de terminar. */
@@ -268,11 +268,16 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     const quedo = (await cola.pendientes()).find((p) => p.clave === pesa.clave);
     if (mandada) onResultado({ icono: 'balanza', texto: textoMandada(mandada) });
     else if (quedo?.error) onResultado(null);
-    else onResultado({ icono: 'balanza', texto: `Pesa de ${zona.zona.nombre}: ${lineas.length} animales (pendiente de mandar).`, espera: pesa.clave });
+    else onResultado({ icono: 'balanza', texto: `Pesa de ${zona.zona.nombre}: ${cuantosAnimales(lineas.length)} (pendiente de mandar).`, espera: pesa.clave });
     onCerrar();
   }
 
   const ultima = lineas.at(-1);
+  const entreAnimales = !arete.trim();
+  // En un teléfono muy bajo lo del medio corre: el aviso de este peso se tiene que ver antes de tocar «Anotar igual».
+  const cuerpo = useRef<HTMLDivElement>(null);
+  const porRevisar = aviso || kilosMal;
+  useEffect(() => { if (porRevisar && cuerpo.current) cuerpo.current.scrollTop = cuerpo.current.scrollHeight; }, [porRevisar]);
   const conCampo = escribir || (zona !== null && pendientesDeZona.length === 0);
   const cambio = diferencia === null ? '' : `${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg ${diasDesde === 0 ? 'desde la pesa de hoy' : `en ${diasDesde} días`}`;
 
@@ -293,7 +298,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
                   <ul className="lista-docs">
                     {zonas.map((z) => (
                       <li key={z.id}><button type="button" className="fila-doc" aria-busy={abriendo === z.id || undefined} onClick={() => elegir(z.id)}>
-                        <span className="icono-doc" aria-hidden="true"><Icono nombre="vaca" /></span><span className="fila-texto"><span className="nombre-doc">{z.nombre}</span>{' '}<span className="meta-doc suave">{abriendo === z.id ? 'Bajando la lista…' : `${z.cabezas} animales`}</span></span><span className="fila-ir">{abriendo === z.id ? <span className="girando" aria-hidden="true" /> : <Icono nombre="adelante" tam={16} />}</span>
+                        <span className="icono-doc" aria-hidden="true"><Icono nombre="vaca" /></span><span className="fila-texto"><span className="nombre-doc">{z.nombre}</span>{' '}<span className="meta-doc suave">{abriendo === z.id ? 'Bajando la lista…' : cuantosAnimales(z.cabezas)}</span></span><span className="fila-ir">{abriendo === z.id ? <span className="girando" aria-hidden="true" /> : <Icono nombre="adelante" tam={16} />}</span>
                       </button></li>
                     ))}
                   </ul>
@@ -312,6 +317,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
   // Al pesar todo cabe en una pantalla y la barra de abajo se quita: antes tapaba «Anotar» y había que correr la pantalla por cada animal.
   return (
     <div className="capa-pesa" role="dialog" aria-label="Manga">
+      <div className="pesa">
       <header className="pesa-cabeza">
         <button type="button" className="boton-icono vidrio" aria-label="Cerrar; lo anotado queda guardado en el teléfono" onClick={onCerrar}><Icono nombre="cerrar" tam={24} /></button>
         <button type="button" className="pesa-zona" disabled={!lineas.length} onClick={() => setVerPesados(true)}>
@@ -333,15 +339,16 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
           <button type="button" className="arete-chip" aria-label="Escribir otro arete" aria-pressed={escribir} onClick={() => { setArete(''); setEscribir(true); }}>Otro</button>
         )}
       </div>
-      <div className="pesa-cuerpo">
-        {retomada && !pesadosFuera.length && <p className="aviso-senal" role="status">{retomada}</p>}
-        {error && <p role="alert" className="aviso-chat error">{error}</p>}
-        {pesadosFuera.length > 0 && <p className="aviso-senal" role="status">{`La finca dice que ${listaCorta(pesadosFuera)} ya no ${pesadosFuera.length === 1 ? 'está' : 'están'} en ${zona.zona.nombre}: puede que no acepte esa pesa.`}</p>}
+      <div className="pesa-cuerpo" ref={cuerpo}>
+        {/* Lo general se dice entre un animal y el otro. Con uno puesto, el lugar es para lo que toca de ese. */}
+        {entreAnimales && retomada && !pesadosFuera.length && <p className="aviso-senal" role="status">{retomada}</p>}
+        {entreAnimales && error && <p role="alert" className="aviso-chat error">{error}</p>}
+        {entreAnimales && pesadosFuera.length > 0 && <p className="aviso-senal" role="status">{`La finca dice que ${listaCorta(pesadosFuera)} ya no ${pesadosFuera.length === 1 ? 'está' : 'están'} en ${zona.zona.nombre}: puede que no acepte esa pesa.`}</p>}
         {conCampo && (
           <input className="pesa-arete" aria-label="Arete" inputMode="text" autoCapitalize="characters" value={arete} onChange={(e) => setArete(e.target.value)} autoComplete="off"
             autoFocus={escribir} placeholder="Escriba el arete" />
         )}
-        {animal ? <p className="suave"><strong>{animal.arete}</strong>{` · última pesa ${fmt(animal.ultimoPesoKg)} kg`}</p>
+        {animal ? <p className="suave pesa-animal"><strong>{animal.arete}</strong>{` · última pesa ${fmt(animal.ultimoPesoKg)} kg`}</p>
           : !conCampo && <p className="suave">{`Toque el arete que está en la manga.${zona.bajada === hoy ? '' : ` La lista es del ${diaCorto(zona.bajada)}.`}`}</p>}
         <output className="kilos" aria-label="Kilos">{kilos || '—'}<small> kg</small></output>
         {problema ? <p className="error">{problema}</p>
@@ -367,6 +374,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
           <ul className="grupo">{[...lineas].reverse().map((l) => <li key={l.arete} className="fila-pesado"><strong>{l.arete}</strong><span>{fmt(l.pesoKg)} kg</span></li>)}</ul>
         </Hoja>
       )}
+      </div>
     </div>
   );
 }

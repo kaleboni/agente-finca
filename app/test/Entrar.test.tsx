@@ -30,6 +30,22 @@ describe('pantalla de entrar', () => {
     expect(screen.getByLabelText('Correo').getAttribute('aria-invalid')).toBe('false');
   });
 
+  it('el error se pone a la vista: con el teclado abierto quedaba cortado abajo', async () => {
+    const aLaVista = vi.fn();
+    vi.stubGlobal('fetch', vi.fn(async () => respuesta(401, { error: 'No conozco ese correo.' })));
+    Element.prototype.scrollIntoView = function (this: Element, ...a) { aLaVista(this.getAttribute('role'), ...a); };
+    try {
+      render(<Entrar onEntrar={vi.fn()} />);
+      await userEvent.type(screen.getByLabelText('Correo'), 'nadie@demo.local');
+      expect(aLaVista).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+      await screen.findByRole('alert');
+      expect(aLaVista).toHaveBeenCalledWith('alert', { block: 'center' });
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
   it('la clave va tapada y se puede ver lo escrito', async () => {
     render(<Entrar onEntrar={vi.fn()} />);
     const clave = screen.getByLabelText('Clave') as HTMLInputElement;
