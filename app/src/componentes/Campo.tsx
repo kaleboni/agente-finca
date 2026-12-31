@@ -26,9 +26,9 @@ export function ahoraCR(d: Date): { fecha: string; hora: string } {
 
 const iconoDe = (p: Pendiente): NombreIcono => (esPesa(p) ? 'balanza' : TIPOS.find((t) => t.tipo === p.tipo)!.icono);
 
-/** Un renglón de un grupo del formulario: a la izquierda qué es, a la derecha lo que se llena. Se toca entero. */
-function Campito({ nombre, children }: { nombre: string; children: ReactNode }) {
-  return <label className="campito"><span>{nombre}</span>{children}</label>;
+/** Un renglón de un grupo del formulario: a la izquierda qué es, a la derecha lo que se llena; si el nombre es largo, va arriba (`entero`). Se toca entero. */
+function Campito({ nombre, entero = false, children }: { nombre: string; entero?: boolean; children: ReactNode }) {
+  return <label className={entero ? 'campito entero' : 'campito'}><span>{nombre}</span>{children}</label>;
 }
 
 /** Cómo se llama en la tarjeta lo que se va a guardar, y sus datos uno por renglón. */
@@ -232,8 +232,8 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
             {paso.tipo === 'tratamiento' && (
               <>
                 <div className="opciones-modo" role="radiogroup" aria-label="A quiénes">
-                  <label><input type="radio" name="modo" checked={f.modo === 'aretes'} onChange={() => poner('modo', 'aretes')} /><span>Por aretes</span></label>
-                  <label><input type="radio" name="modo" checked={f.modo === 'zona'} onChange={() => poner('modo', 'zona')} /><span>Toda una zona</span></label>
+                  <label><input type="radio" name="modo" checked={f.modo === 'aretes'} onChange={() => poner('modo', 'aretes')} /><span><Icono nombre="listo" />Por aretes</span></label>
+                  <label><input type="radio" name="modo" checked={f.modo === 'zona'} onChange={() => poner('modo', 'zona')} /><span><Icono nombre="listo" />Toda una zona</span></label>
                 </div>
                 <div className="grupo-campos">{f.modo === 'aretes' ? campoTexto('Aretes', 'aretes', '5560 5561', true) : campoZona('Zona')}</div>
                 {f.productos.map((p, i) => {
@@ -253,7 +253,7 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
                           </span>
                         </div>
                         {p.producto.trim() && (delCatalogo === undefined || p.retiroDias)
-                          ? <Campito nombre="Días de retiro para carne (dice la etiqueta; 0 si no tiene)"><input aria-label={`Días de retiro ${i + 1}`} inputMode="numeric" value={p.retiroDias} onChange={(e) => ponerProducto(i, { retiroDias: e.target.value })} placeholder="35" /></Campito>
+                          ? <Campito entero nombre="Días de retiro para carne (dice la etiqueta; 0 si no tiene)"><input aria-label={`Días de retiro ${i + 1}`} inputMode="numeric" value={p.retiroDias} onChange={(e) => ponerProducto(i, { retiroDias: e.target.value })} placeholder="35" /></Campito>
                           : delCatalogo !== undefined && (
                             <div className="campito"><span>Retiro</span>{delCatalogo > 0 ? <Pastilla tono="dorado">{`${delCatalogo} ${delCatalogo === 1 ? 'día' : 'días'}, según el catálogo`}</Pastilla> : <Pastilla tono="gris">Sin retiro, según el catálogo</Pastilla>}</div>
                           )}
@@ -269,7 +269,7 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
             {paso.tipo === 'muerte' && <div className="grupo-campos">{campoTexto('Arete', 'arete', '5560', true)}{campoTexto('Motivo', 'motivo', 'Culebra, timpanismo…')}{campoTexto('Lugar', 'lugar', 'Opcional')}</div>}
             {paso.tipo === 'nota' && (
               <div className="grupo-campos">
-                <label className="campito entero"><span>Qué hay que recordar</span><textarea aria-label="Qué hay que recordar" rows={3} value={f.texto} onChange={(e) => poner('texto', e.target.value)} /></label>
+                <Campito entero nombre="Qué hay que recordar"><textarea aria-label="Qué hay que recordar" rows={3} value={f.texto} onChange={(e) => poner('texto', e.target.value)} /></Campito>
               </div>
             )}
             <section className="seccion" aria-label="Detalles">

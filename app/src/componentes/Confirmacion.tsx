@@ -265,12 +265,11 @@ export function Confirmacion(p: {
       {!corrigiendo && !enviado && (
         <div className="acciones-confirmar">
           <button type="button" className={borra ? 'boton peligro-lleno' : 'boton'} disabled={bloqueado} onClick={() => mandar('confirmado', p.onConfirmar)}>{verbo}</button>
-          <div className="acciones">
-            <button type="button" className="boton texto" disabled={bloqueado} onClick={() => setCorrigiendo(true)}>Corregir</button>
-            {p.onRechazar && (
-              <button type="button" className={borra ? 'boton texto' : 'boton texto peligro'} disabled={bloqueado} onClick={() => mandar('rechazado', () => p.onRechazar?.())}>{borra ? 'No borrar' : 'No guardar'}</button>
-            )}
-          </div>
+          {/* Cada uno en su renglón: «No guardar» bota el registro con un toque, y va de último para no darle por error. */}
+          <button type="button" className="boton texto" disabled={bloqueado} onClick={() => setCorrigiendo(true)}>Corregir</button>
+          {p.onRechazar && (
+            <button type="button" className={borra ? 'boton texto' : 'boton texto peligro'} disabled={bloqueado} onClick={() => mandar('rechazado', () => p.onRechazar?.())}>{borra ? 'No borrar' : 'No guardar'}</button>
+          )}
         </div>
       )}
       {enviado && (

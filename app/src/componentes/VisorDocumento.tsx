@@ -37,8 +37,8 @@ function FacturaHacienda({ h }: { h: ResumenHacienda }) {
 }
 
 /** Lo que se hace con el archivo: el dibujo en su círculo y la palabra debajo. */
-function Herramienta({ icono, nombre, etiqueta, peligro = false, ...b }: { icono: NombreIcono; nombre: string; etiqueta?: string; peligro?: boolean; disabled?: boolean; onClick(): void }) {
-  return <button type="button" className={peligro ? 'herramienta peligro' : 'herramienta'} aria-label={etiqueta} {...b}><span><Icono nombre={icono} tam={24} /></span>{nombre}</button>;
+function Herramienta({ icono, nombre, etiqueta, ...b }: { icono: NombreIcono; nombre: string; etiqueta?: string; disabled?: boolean; onClick(): void }) {
+  return <button type="button" className="herramienta" aria-label={etiqueta} {...b}><span><Icono nombre={icono} tam={24} /></span>{nombre}</button>;
 }
 
 const TIPOS_PEQ: Record<string, string> = { compras: 'Compra', gastos: 'Gasto', insumo_compras: 'Compra de insumo', ventas_lotes: 'Venta' };
@@ -158,8 +158,11 @@ export function VisorDocumento({ empresaId, documento, onVolver, onBorrado, onUs
         {documento.conversacion && onIrA && puedeIrA?.(documento.conversacion) && (
           <Herramienta icono="charla" nombre="Dónde se habló" etiqueta="Ir a la conversación" onClick={() => onIrA(documento.conversacion!)} />
         )}
-        {documento.propio && !detalle?.vinculos.length && <Herramienta icono="basurero" nombre="Borrar" peligro onClick={() => setPreguntarBorrar(true)} />}
       </div>
+      {/* Borrar va solo y de último: lejos de lo que se toca todos los días. */}
+      {documento.propio && !detalle?.vinculos.length && (
+        <div className="de-ultimo"><button type="button" className="boton texto peligro con-dibujo" onClick={() => setPreguntarBorrar(true)}><Icono nombre="basurero" />Borrar documento</button></div>
+      )}
       {preguntarBorrar && (
         <HojaAcciones alerta etiqueta="Borrar documento" onCancelar={() => setPreguntarBorrar(false)}>
           <p className="suave">Se borra del catálogo de la finca para todos. No se puede deshacer.</p>

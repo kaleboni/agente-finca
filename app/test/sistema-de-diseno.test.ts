@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import estilos from '../src/estilos.css?raw';
 import icono from '../public/icono.svg?raw';
+import hoja from '../src/componentes/Hoja.tsx?raw';
 import iconos from '../src/componentes/Iconos.tsx?raw';
 
 // Vea docs/sistema-de-diseno.md: las medidas salen de las variables de :root, no se escriben sueltas.
@@ -70,6 +71,22 @@ describe('sistema de diseño', () => {
       expect(conPermiso).toContain(`${n} `);
       expect(reglas.replace(conPermiso, '')).not.toMatch(new RegExp(`animation:[^;]*\\b${n}\\b`));
     }
+  });
+
+  it('la hoja baja más rápido de lo que sube, y su copia dura lo mismo que el movimiento', () => {
+    const ms = (n: string) => Number(reglas.match(new RegExp(`animation: ${n} (\\d+)ms`))![1]);
+    expect(ms('bajar')).toBeLessThan(ms('subir'));
+    expect(ms('aclarar')).toBe(ms('bajar'));
+    expect(Number(hoja.match(/BAJAR_MS = (\d+)/)![1])).toBe(ms('bajar'));
+  });
+
+  it('el renglón de la respuesta para cerca de 65 letras; las tablas y las tarjetas no', () => {
+    expect(reglas).toMatch(/\.respuesta > :is\(p, ul, ol, h1, h2, h3, blockquote\) \{ max-width: 32rem; \}/);
+  });
+
+  it('la opción escogida lleva visto y borde; la otra, no', () => {
+    expect(reglas).toMatch(/\.opciones-modo input:checked \+ span \{[^}]*border-color: var\(--pasto\)/);
+    expect(reglas).toMatch(/\.opciones-modo input:not\(:checked\) \+ span \.icono \{ display: none; \}/);
   });
 
   it('ninguna medida de espacio va en rem', () => {

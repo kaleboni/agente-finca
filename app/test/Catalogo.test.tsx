@@ -96,6 +96,59 @@ describe('catálogo', () => {
   });
 });
 
+describe('volver de un archivo', () => {
+  const nombres = Array.from({ length: 30 }, (_, i) => `f${i}.pdf`);
+  async function conLista(tipo: Record<string, unknown> = { mime: 'application/pdf', conMiniatura: false }) {
+    let borrado = '';
+    servidor((url, metodo) => {
+      if (url.startsWith('/api/documentos?')) return json(200, { documentos: nombres.filter((n) => n !== borrado).map((n) => doc(n, n, tipo)) });
+      const id = /^\/api\/documentos\/([^/]+)$/.exec(url)?.[1];
+      if (id && metodo === 'DELETE') { borrado = id; return new Response(null, { status: 204 }); }
+      if (id) return json(200, { ...doc(id, id, tipo), vinculos: [], envios: [], nota: null });
+      return new Response(new Blob(['x']));
+    });
+    const { container } = render(<div className="capa-catalogo"><Catalogo empresaId="e-1" onCerrar={vi.fn()} onUsarEnChat={vi.fn()} /></div>);
+    await screen.findAllByRole('button', { name: /f20\.pdf/ });
+    return container.querySelector<HTMLElement>('.capa-catalogo')!;
+  }
+
+  it('el archivo abre arriba y al volver la lista sigue donde estaba, en la misma fila', async () => {
+    const capa = await conLista();
+    capa.scrollTop = 1240;
+    await userEvent.click(screen.getByRole('button', { name: /f20\.pdf/ }));
+    expect(screen.getByRole('region', { name: 'f20.pdf' })).toBeTruthy();
+    expect(capa.scrollTop).toBe(0);
+    capa.scrollTop = 90;
+    await userEvent.click(screen.getByRole('button', { name: 'Volver a Documentos' }));
+    expect(capa.scrollTop).toBe(1240);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /f20\.pdf/ }));
+    // Y otra vez, desde otro lugar.
+    capa.scrollTop = 300;
+    await userEvent.click(screen.getByRole('button', { name: /f5\.pdf/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Volver a Documentos' }));
+    expect(capa.scrollTop).toBe(300);
+  });
+
+  it('en Fotos también', async () => {
+    const capa = await conLista();
+    await userEvent.click(screen.getByRole('tab', { name: 'Fotos' }));
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Abrir f12.pdf' }))[0]);
+    await userEvent.click(screen.getByRole('button', { name: 'Volver a Documentos' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Abrir f12.pdf' }));
+  });
+
+  it('al borrar uno se vuelve al mismo lugar y ese ya no sale', async () => {
+    const capa = await conLista();
+    capa.scrollTop = 700;
+    await userEvent.click(screen.getByRole('button', { name: /f12\.pdf/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Borrar documento' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Borrar f12.pdf' }));
+    await screen.findByRole('button', { name: /f13\.pdf/ });
+    expect(capa.scrollTop).toBe(700);
+    expect(screen.queryByRole('button', { name: /f12\.pdf/ })).toBeNull();
+  });
+});
+
 describe('borrar un documento', () => {
   const abrirVisor = async () => {
     servidor((url, metodo) => {
@@ -107,7 +160,7 @@ describe('borrar un documento', () => {
     });
     abrir();
     await userEvent.click(await screen.findByRole('button', { name: /viejo\.pdf/ }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Borrar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Borrar documento' }));
   };
   const borrados = () => pedidos.filter((p) => p.metodo === 'DELETE').length;
 
@@ -121,18 +174,25 @@ describe('borrar un documento', () => {
     await waitFor(() => expect(borrados()).toBe(1));
   });
 
+  it('va solo y de último, lejos de Descargar, Compartir y Mandar a…', async () => {
+    await abrirVisor();
+    const visor = screen.getByRole('region', { name: 'viejo.pdf' });
+    expect(visor.querySelector('.herramientas')!.textContent).toBe('DescargarCompartirMandar a…');
+    expect([...visor.querySelectorAll('button')].at(-1)!.textContent).toBe('Borrar documento');
+  });
+
   it('Cancelar, tocar afuera o Escape la quitan sin borrar nada', async () => {
     await abrirVisor();
     const cerrar = [
       () => userEvent.click(screen.getByRole('button', { name: 'Cancelar' })),
-      () => userEvent.click(document.querySelector('.capa-hoja')!),
+      () => userEvent.click(document.querySelector('.capa-hoja:not(.saliendo)')!),
       () => userEvent.keyboard('{Escape}'),
     ];
     for (const c of cerrar) {
-      if (!screen.queryByRole('alertdialog')) await userEvent.click(screen.getByRole('button', { name: 'Borrar' }));
+      if (!screen.queryByRole('alertdialog')) await userEvent.click(screen.getByRole('button', { name: 'Borrar documento' }));
       await c();
       expect(screen.queryByRole('alertdialog')).toBeNull();
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Borrar' }));
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Borrar documento' }));
     }
     expect(borrados()).toBe(0);
   });

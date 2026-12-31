@@ -98,7 +98,8 @@ Una superficie (lista, tarjeta, hoja) no lleva línea: se distingue por su color
 - **Pastilla** (`Pastilla`): el estado en una o dos palabras. Verde, bien; dorada, falta algo; roja, falló o se borra; gris,
   solo informa.
 - **Grupo de campos** (`.grupo-campos` con `.campito`): una superficie con el nombre a la izquierda y lo que se llena a la
-  derecha; para un correo o una clave, el nombre va arriba (`.campo-alto`). El contorno de «aquí se escribe» lo lleva el grupo entero.
+  derecha; para un correo o una clave, el nombre va arriba (`.campo-alto`), y si el
+  nombre es largo, también (`entero`). El contorno de «aquí se escribe» lo lleva el grupo entero.
 - **Barra de acción** (`.barra-accion`): el paso que sigue, fijo abajo, con lo que falta dicho encima.
 - **Pantalla entera** (`.capa-pesa`, `.capa-entera`): un trabajo de principio a fin tapa la barra de pestañas y trae su
   botón redondo de volver o cerrar.
@@ -116,6 +117,7 @@ Una superficie (lista, tarjeta, hoja) no lleva línea: se distingue por su color
   servidor contestó bien; si no se sabe, no se dice. Mientras tanto la tarjeta se queda en «Guardando…», sin botones, y
   después se encoge hasta ser el recibo (`TarjetaYRecibo`).
 - **Segmentos** (`.segmentos`, `.opciones-modo`): una de varias listas o maneras. Se ven todas a la vez.
+  En `.opciones-modo`, que decide qué se anota, la escogida lleva además el visto (`listo`) y un borde verde.
 - **Por fecha** (`agrupar`, `cuando` en `fechas.ts`): los documentos por mes; los avisos en Hoy y Antes; las conversaciones en
   Hoy, Esta semana y Antes. Lo de hoy dice la hora, lo de ayer «Ayer» y lo demás el día; el año, solo si no es este.
 - **Buscar** (`.busca`): la palabra y el tipo en una sola barra. El filtro puesto sale debajo, con su equis.
@@ -123,6 +125,10 @@ Una superficie (lista, tarjeta, hoja) no lleva línea: se distingue por su color
   rojo y el botón, «Intentar de nuevo». Nunca un renglón gris solo.
 - **Factura** (`.factura-xml`): como un recibo, con de quién, el total en grande, su estado y las líneas.
 - **Herramientas** (`.herramientas`): lo que se hace con un archivo, cada una en su círculo con la palabra debajo.
+  Borrar no va ahí: va aparte, al final.
+- **Volver a una lista** es volver a la misma fila. El archivo abre arriba y la lista queda donde iba.
+- **Respuesta del agente** (`.respuesta`): en la computadora el renglón para cerca de 65 letras. Las tarjetas y las tablas usan
+  todo el ancho.
 - **Lo de una vez al año** (corregir o borrar el dibujo de un potrero) va detrás de un botón, no al lado de lo de todos los días.
 - **Escala del verde** (`.escala`): los cinco colores del mapa, del mismo ancho y con su nombre. El punto es hoy y la rayita, el
   promedio del potrero.
@@ -163,10 +169,12 @@ Se mueve solo lo que cambió, para que se entienda qué pasó. Con guantes y al 
 | El visto del recibo se dibuja y late una vez | Medio segundo | Con lo anterior. Un recibo que ya estaba sale quieto |
 | La última pesa se marca | 150 ms | Al anotar. No detiene al animal que sigue |
 | Micrófono, detener y mandar se desvanecen entre ellos | 150 ms | Al cambiar. El botón responde de una vez |
+| Una hoja baja al cerrarse | 230 ms (sube en 350) | Igual con «Listo», tocando afuera, con Escape o arrastrándola |
 
 - **Lo que se usa seguido se mueve menos:** el teclado de la manga y las pestañas contestan sin animación.
 - **Nada espera la señal si ya está en el teléfono.** Se muestra lo guardado y se pone al día por detrás. Lo que llega tarde no
   borra lo escrito, no cambia lo elegido y no corre las filas: lo nuevo va al final.
+- **Nada espera a que una hoja termine de bajar.** Se cierra de una vez; lo que baja es una copia que no se puede tocar.
 - Si el teléfono pide menos movimiento, todo sale quieto. Una animación con espera va dentro de
   `@media (prefers-reduced-motion: no-preference)`, porque la regla general quita la duración pero no la espera.
 
@@ -175,6 +183,8 @@ Se mueve solo lo que cambió, para que se entienda qué pasó. Con guantes y al 
 - Un solo botón lleno por pantalla o tarjeta: el paso que sigue. Los demás son `secundario`, o `texto` si van debajo de él.
 - Uno debajo del otro, el principal va arriba. En una fila, a la derecha, y el de volver o cancelar a la izquierda.
 - El botón de borrar dice qué se borra: «Borrar gasto».
+- Botar o borrar no va en la misma fila que lo de todos los días: va en su propio renglón y de último («No guardar» en la
+  tarjeta, «Borrar documento» en un archivo).
 - `peligro` es letra roja sobre gris. `peligro-lleno` se usa solo en el último paso de borrar.
 - La letra encima de un color lleno sale de `--sobre-lleno` (verde), `--sobre-sabana` (dorado) o `--sobre-rojo` (rojo): en oscuro
   el dorado y el rojo son claros y piden letra oscura.
