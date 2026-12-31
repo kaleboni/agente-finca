@@ -61,6 +61,17 @@ describe('sistema de diseño', () => {
     expect(logo).toContain(icono.match(/<rect[^>]*fill="(#\w+)"/)![1]);
   });
 
+  it('todo movimiento se apaga si el teléfono pide menos movimiento', () => {
+    const quieto = reglas.match(/@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/)![1];
+    expect(quieto).toMatch(/\*, \*::before, \*::after \{[^}]*animation-duration: 0\.01ms !important[^}]*transition-duration: 0\.01ms !important/);
+    // Esa regla no quita las esperas: lo que arranca tarde tiene que ir donde sí hay permiso de moverse.
+    const conPermiso = [...reglas.matchAll(/@media \(prefers-reduced-motion: no-preference\)\s*\{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('');
+    for (const n of ['encoger', 'asomar', 'latir', 'dibujar']) {
+      expect(conPermiso).toContain(`${n} `);
+      expect(reglas.replace(conPermiso, '')).not.toMatch(new RegExp(`animation:[^;]*\\b${n}\\b`));
+    }
+  });
+
   it('ninguna medida de espacio va en rem', () => {
     const enRem = ['padding', 'gap', 'margin'].flatMap((p) => valores(p)).filter((v) => /rem/.test(v));
     expect(enRem).toEqual([]);

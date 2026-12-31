@@ -21,7 +21,7 @@ import { Campo } from './Campo.js';
 import { Hoja } from './Hoja.js';
 import { Manga } from './Manga.js';
 import { Mensaje } from './Mensaje.js';
-import { mensajeGuardado, ReciboDeTarjeta } from './Recibo.js';
+import { mensajeGuardado, ReciboDeTarjeta, TarjetaYRecibo } from './Recibo.js';
 import { abrirCola, avisosVigentes, programarReintentos, sincronizar, sumarAvisos, type AvisoCampo, type Cola, type Pendiente, type RegistroPendiente } from '../manga/cola.js';
 import { RegistrosRechazados } from './RegistrosRechazados.js';
 import { mandarPendiente } from '../manga/enviar.js';
@@ -393,18 +393,24 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     if (p.kind === 'control' || !showsActivity(p)) return null;
     const { nombre, datos } = llamadaVisible(p);
     const pedido = p.interaction;
-    if (pedido && pedido.status === 'open' && pedido.request.kind === 'approval') {
+    const porConfirmar = pedido?.request.kind === 'approval' && pedido.status === 'open';
+    // Aceptada pero sin respuesta de la finca: aceptar no es guardar, así que la tarjeta sigue ahí hasta saberlo.
+    const guardando = pedido?.request.kind === 'approval' && pedido.status === 'settled' && pedido.outcome === 'accepted' && (estaCorriendo(p.state) || p.state === 'approval');
+    if (pedido && (porConfirmar || guardando)) {
       return (
-        <Confirmacion
-          key={pedido.interactionId}
-          titulo={nombreLegible(nombre)}
-          herramienta={nombre}
-          datos={datos}
-          deshabilitado={reanudando}
-          onConfirmar={() => responder(pedido.interactionId, true)}
-          onCorregir={(t) => responder(pedido.interactionId, false, t)}
-          onRechazar={() => responder(pedido.interactionId, false, 'No lo guarde. No hace falta corregir nada.')}
-        />
+        <TarjetaYRecibo key={p.callId ?? i} tarjeta={(
+          <Confirmacion
+            key={pedido.interactionId}
+            titulo={nombreLegible(nombre)}
+            herramienta={nombre}
+            datos={datos}
+            deshabilitado={reanudando}
+            guardando={guardando}
+            onConfirmar={() => responder(pedido.interactionId, true)}
+            onCorregir={(t) => responder(pedido.interactionId, false, t)}
+            onRechazar={() => responder(pedido.interactionId, false, 'No lo guarde. No hace falta corregir nada.')}
+          />
+        )} />
       );
     }
     if (p.state === 'rejected') return <p key={p.callId ?? i} className="actividad hecho">No se guardó: {nombreLegible(nombre)}</p>;
@@ -412,10 +418,9 @@ export function Chat({ usuarioId, finca, onCambiarFinca, onSalir, puedeCambiar, 
     if (p.state === 'completed' && salida) {
       const guardado = mensajeGuardado(p);
       return (
-        <Fragment key={p.callId ?? i}>
-          {guardado && <ReciboDeTarjeta nombre={nombre} datos={datos} mensaje={guardado} />}
+        <TarjetaYRecibo key={p.callId ?? i} recibo={guardado && <ReciboDeTarjeta nombre={nombre} datos={datos} mensaje={guardado} />}>
           <DocumentoChip salida={salida} onAbrir={(id) => setCatalogo({ abrirId: id })} />
-        </Fragment>
+        </TarjetaYRecibo>
       );
     }
     return <Actividad key={p.callId ?? i} nombre={nombre} estado={p.state} />;

@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ErrorSesion } from '../api.js';
-import { esPesa, guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type AvisoCampo, type Cola, type LineaPesa, type ZonaManga } from '../manga/cola.js';
+import { listaCorta } from '../campo/armar.js';
+import { diaCorto } from '../fechas.js';
+import { esPesa, guardarZona, sincronizar, zonaGuardada, zonasGuardadas, type AnimalZona, type AvisoCampo, type Cola, type LineaPesa, type ZonaManga } from '../manga/cola.js';
 import { fmt, mandarPesa, textoMandada, type PesaMandada } from '../manga/enviar.js';
 import { ErrorSinConexion, tokenVigente } from '../sesion.js';
 import { Hoja } from './Hoja.js';
@@ -43,19 +45,34 @@ function guardarBorrador(usuarioId: string, empresaId: string, b: Borrador | nul
     else localStorage.removeItem(claveBorrador(usuarioId, empresaId));
   } catch { /* sin almacenamiento */ }
 }
+/**
+ * La lista nueva sobre la que ya está en pantalla: lo que sigue conserva su puesto y lo nuevo va al final. Así nada se corre
+ * debajo del dedo cuando la respuesta llega tarde.
+ */
+function enSuPuesto<T extends { id: string }>(antes: T[], ahora: T[]): T[] {
+  const porId = new Map(ahora.map((x) => [x.id, x]));
+  const estaban = new Set(antes.map((x) => x.id));
+  return [...antes.flatMap((x) => porId.get(x.id) ?? []), ...ahora.filter((x) => !estaban.has(x.id))];
+}
 /** Cambio contra la última pesa que pide revisar antes de anotar. */
 const CAMBIO_RARO = 0.2;
 
 /**
  * Modo manga: pesar uno por uno con teclado grande, sin gastar IA y sin señal. La lista de la zona se baja cuando
  * hay señal y queda en el teléfono; la pesa se guarda primero en la cola del teléfono y se manda cuando se puede.
+ * Lo que ya está en el teléfono se muestra de una vez y se pone al día por detrás: nadie espera la señal para empezar.
  */
 export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }: {
   usuarioId: string; empresaId: string; cola: Cola; hoy: string; onCerrar(): void;
   /** Cómo quedó la pesa. Sin aviso si la finca no la aceptó: eso ya sale en rojo arriba del chat, con su motivo. */
   onResultado(aviso: AvisoCampo | null): void;
 }) {
-  const [zonas, setZonas] = useState<ZonaLista[] | null>(null);
+  // Las zonas del teléfono salen de una vez; solo sin ninguna guardada se ve el esqueleto.
+  const [zonas, setZonas] = useState<ZonaLista[] | null>(() => {
+    const guardadas = zonasGuardadas({ usuarioId, empresaId });
+    return guardadas.length ? guardadas : null;
+  });
+  const [buscandoZonas, setBuscandoZonas] = useState(true);
   const [sinSenal, setSinSenal] = useState(false);
   const [zona, setZona] = useState<ZonaManga | null>(null);
   const [error, setError] = useState('');
@@ -66,9 +83,22 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
   const [fecha, setFecha] = useState(hoy);
   const [retomada, setRetomada] = useState('');
   const [bajando, setBajando] = useState('');
+  /** La zona que se tocó y todavía no está en el teléfono: su fila dice que se está bajando. */
+  const [abriendo, setAbriendo] = useState('');
+  /** El animal que estaba puesto cuando llegó la lista nueva: sigue siendo él mientras no se cambie el arete. */
+  const [fijo, setFijo] = useState<{ texto: string; animal: AnimalZona } | null>(null);
+  /** Cuenta lo recién anotado, para resaltarlo un instante; en 0 no se resalta nada. */
+  const [recien, setRecien] = useState(0);
   // Escribir el arete: cuando no está entre los de la fila, o para buscarlo por sus últimos números.
   const [escribir, setEscribir] = useState(false);
   const [verPesados, setVerPesados] = useState(false);
+  /** La última zona que se tocó: una respuesta que llega tarde solo vale si sigue siendo esa. */
+  const pedida = useRef('');
+  const abierta = useRef(true);
+  useEffect(() => {
+    abierta.current = true;
+    return () => { abierta.current = false; };
+  }, []);
 
   // Cada pesa anotada queda en el teléfono hasta Terminar.
   useEffect(() => {
@@ -84,6 +114,10 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     setLineas(b.lineas);
     setFecha(b.fecha);
     setRetomada(`Seguimos con la pesa de ${z.zona.nombre} que quedó sin terminar (${b.lineas.length} ${b.lineas.length === 1 ? 'animal' : 'animales'}).`);
+    pedida.current = b.zonaId;
+    // Una pesa de otro día sigue con la lista de ese día: la de hoy podría no traer animales que ese día sí estaban.
+    if (b.fecha === hoy) void ponerAlDia(b.zonaId, z);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [usuarioId, empresaId]);
 
   useEffect(() => {
@@ -91,7 +125,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     (async () => {
       try {
         const r = await api<{ zonas: ZonaLista[] }>('/manga/zonas', { token: await tokenVigente(), empresaId });
-        if (vivo) setZonas(r.zonas);
+        if (vivo) setZonas((antes) => enSuPuesto(antes ?? [], r.zonas));
       } catch (e) {
         if (!vivo) return;
         if (e instanceof ErrorSesion) {
@@ -102,6 +136,8 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
         if (esSinSenal(e)) setSinSenal(true);
         else setError((e as Error).message);
         setZonas(zonasGuardadas({ usuarioId, empresaId }));
+      } finally {
+        if (vivo) setBuscandoZonas(false);
       }
     })();
     return () => { vivo = false; };
@@ -126,34 +162,66 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
       : `Se bajaron ${listas} de ${zonas.length} zonas. Las demás se bajan al abrirlas con señal.`);
   }
 
-  async function elegir(id: string) {
+  /** Abre la zona: si está en el teléfono, de una vez; si no, cuando baje. */
+  function elegir(id: string) {
+    pedida.current = id;
     setError('');
+    const copia = zonaGuardada(id, { usuarioId, empresaId });
+    if (copia) setZona(copia);
+    setAbriendo(copia ? '' : id);
+    void ponerAlDia(id, copia);
+  }
+
+  /**
+   * Baja la lista de la zona y la pone sobre la que ya se está usando. Puede llegar tarde, a media pesa: no borra lo pesado,
+   * no cambia el animal que está puesto y no reemplaza la zona si la persona ya se fue a otra.
+   */
+  async function ponerAlDia(id: string, copia: ZonaManga | null) {
+    const sigueAqui = () => abierta.current && pedida.current === id;
+    const enPantalla = () => (ahora.current.zona?.zona.id === id ? ahora.current.zona : copia);
     try {
       const r = await api<Omit<ZonaManga, 'bajada'>>(`/manga/zona/${id}`, { token: await tokenVigente(), empresaId });
-      const z = { ...r, bajada: hoy };
-      guardarZona(z, { usuarioId, empresaId });
-      setZona(z);
+      if (!abierta.current) return;
+      const nueva = { ...r, bajada: hoy };
+      guardarZona(nueva, { usuarioId, empresaId });
+      if (!sigueAqui()) return;
+      const antes = enPantalla();
+      const { animal: puesto, arete: texto } = ahora.current;
+      setSinSenal(false);
+      if (!antes) return setZona(nueva);
+      if (puesto) setFijo({ texto, animal: puesto });
+      // Si en la finca le corrigieron el arete a uno ya pesado, su pesa sigue siendo de él.
+      const corregidos = new Map(antes.animales.flatMap((a): [string, string][] => {
+        const b = nueva.animales.find((x) => x.id === a.id);
+        return b && b.arete !== a.arete ? [[a.arete, b.arete]] : [];
+      }));
+      if (corregidos.size) setLineas((ls) => ls.map((l) => ({ ...l, arete: corregidos.get(l.arete) ?? l.arete })));
+      setZona({ ...nueva, animales: enSuPuesto(antes.animales, nueva.animales) });
     } catch (e) {
+      if (!sigueAqui()) return;
       if (e instanceof ErrorSesion) return setError(e.message);
-      const z = zonaGuardada(id, { usuarioId, empresaId });
-      if (z) {
-        if (esSinSenal(e)) setSinSenal(true);
-        else setError(`${(e as Error).message} Uso la lista guardada en el teléfono.`);
-        setZona(z);
+      if (esSinSenal(e)) setSinSenal(true);
+      if (enPantalla()) {
+        if (!esSinSenal(e)) setError(`${(e as Error).message} Uso la lista guardada en el teléfono.`);
       } else setError(esSinSenal(e) ? 'Sin señal, y esta zona no se ha bajado antes. Ábrala una vez con señal.' : (e as Error).message);
+    } finally {
+      if (sigueAqui()) setAbriendo('');
     }
   }
 
   // El arete como lo escriban: completo, con o sin guiones, o los últimos 4 dígitos o más si solo un animal termina así.
   const animal = useMemo(() => {
     if (!zona || !arete.trim()) return null;
+    if (fijo && fijo.texto === arete) return zona.animales.find((a) => a.id === fijo.animal.id) ?? fijo.animal;
     const exacto = zona.animales.find((a) => claveArete(a.arete) === claveArete(arete));
     if (exacto) return exacto;
     const final = soloDigitos(arete);
     if (final.length < 4 || final.length !== arete.replace(/[\s.\-–]/g, '').length) return null;
     const terminan = zona.animales.filter((a) => soloDigitos(a.arete).endsWith(final));
     return terminan.length === 1 ? terminan[0] : null;
-  }, [zona, arete]);
+  }, [zona, arete, fijo]);
+  const ahora = useRef({ zona, animal, arete });
+  ahora.current = { zona, animal, arete };
   const peso = Number(kilos.replace(',', '.'));
   const repetido = animal ? lineas.some((l) => l.arete === animal.arete) : false;
   const kilosMal = peso >= 3000 ? `Revise los kilos: ${kilos} kg es demasiado.` : '';
@@ -162,12 +230,17 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
   const diferencia = animal && peso > 0 ? peso - animal.ultimoPesoKg : null;
   const diasDesde = animal ? dias(animal.ultimaFecha, fecha) : 0;
   // Se puede anotar igual, pero primero se ve: un animal pesado hoy o un peso muy distinto del último.
+  const yaNoEsta = Boolean(zona && animal && !zona.animales.some((a) => a.id === animal.id));
   const aviso = !puedeAnotar || !animal ? ''
-    : animal.ultimaFecha === fecha ? `${animal.arete} ya tiene una pesa de hoy.`
+    : yaNoEsta ? `La finca dice que ${animal.arete} ya no está en ${zona!.zona.nombre}.`
+      : animal.ultimaFecha === fecha ? `${animal.arete} ya tiene una pesa de hoy.`
       : animal.ultimoPesoKg > 0 && Math.abs(diferencia ?? 0) / animal.ultimoPesoKg > CAMBIO_RARO
         ? `Revise: ${fmt(peso)} kg es ${Math.round((Math.abs(diferencia ?? 0) / animal.ultimoPesoKg) * 100)} % ${(diferencia ?? 0) < 0 ? 'menos' : 'más'} que la última pesa (${fmt(animal.ultimoPesoKg)} kg).`
         : '';
-  const pendientesDeZona = zona ? zona.animales.filter((a) => !lineas.some((l) => l.arete === a.arete)) : [];
+  const pendientesDeZona = zona ? [...(yaNoEsta && animal && !repetido ? [animal] : []), ...zona.animales.filter((a) => !lineas.some((l) => l.arete === a.arete))] : [];
+  /** Ya pesados que no vienen en la lista nueva: lo pesado se queda, pero se avisa antes de terminar. */
+  const pesadosFuera = zona ? lineas.map((l) => l.arete).filter((a) => !zona.animales.some((x) => x.arete === a)) : [];
+  const total = (zona?.animales.length ?? 0) + pesadosFuera.length;
 
   function anotar() {
     if (!animal || !puedeAnotar) return;
@@ -176,11 +249,15 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
     setKilos('');
     setEscribir(false);
     setRetomada('');
+    setFijo(null);
+    setRecien((n) => n + 1);
   }
 
   async function terminar() {
     if (!zona || !lineas.length || guardando) return;
     setGuardando(true);
+    // Desde aquí una lista que llegue tarde ya no toca nada: volvería a guardar el borrador de una pesa que ya está en la cola.
+    pedida.current = '';
     const pesa = { clave: nuevaClave(), usuarioId, empresaId, zonaId: zona.zona.id, zonaNombre: zona.zona.nombre, fecha, lineas, creada: new Date().toISOString() };
     await cola.guardar(pesa);
     // Ya está en la cola del teléfono: el borrador sobra.
@@ -215,12 +292,13 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
                 <>
                   <ul className="lista-docs">
                     {zonas.map((z) => (
-                      <li key={z.id}><button type="button" className="fila-doc" onClick={() => void elegir(z.id)}>
-                        <span className="icono-doc" aria-hidden="true"><Icono nombre="vaca" /></span><span className="fila-texto"><span className="nombre-doc">{z.nombre}</span>{' '}<span className="meta-doc suave">{z.cabezas} animales</span></span><span className="fila-ir"><Icono nombre="adelante" tam={16} /></span>
+                      <li key={z.id}><button type="button" className="fila-doc" aria-busy={abriendo === z.id || undefined} onClick={() => elegir(z.id)}>
+                        <span className="icono-doc" aria-hidden="true"><Icono nombre="vaca" /></span><span className="fila-texto"><span className="nombre-doc">{z.nombre}</span>{' '}<span className="meta-doc suave">{abriendo === z.id ? 'Bajando la lista…' : `${z.cabezas} animales`}</span></span><span className="fila-ir">{abriendo === z.id ? <span className="girando" aria-hidden="true" /> : <Icono nombre="adelante" tam={16} />}</span>
                       </button></li>
                     ))}
                   </ul>
-                  {!sinSenal && (
+                  {buscandoZonas && <p className="suave" role="status">Buscando si hay más zonas…</p>}
+                  {!sinSenal && !buscandoZonas && (
                     <button type="button" className="boton secundario con-dibujo" disabled={bajando === 'Bajando las zonas…'} onClick={() => void prepararTodas()}><Icono nombre="descargar" />Bajar todas para pesar sin señal</button>
                   )}
                   {bajando && <p className="suave" role="status">{bajando}</p>}
@@ -238,14 +316,14 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
         <button type="button" className="boton-icono vidrio" aria-label="Cerrar; lo anotado queda guardado en el teléfono" onClick={onCerrar}><Icono nombre="cerrar" tam={24} /></button>
         <button type="button" className="pesa-zona" disabled={!lineas.length} onClick={() => setVerPesados(true)}>
           <strong>{zona.zona.nombre}</strong>{' '}
-          <small>{`${lineas.length} de ${zona.animales.length} pesados`}</small>
+          <small>{`${lineas.length} de ${total} pesados`}</small>
           {sinSenal && <small className="sin-senal">Sin señal</small>}
         </button>
         {pendientesDeZona.length > 0
           ? <button type="button" className="enlace" disabled={!lineas.length || guardando} onClick={() => void terminar()}>Terminar</button>
           : <span className="pesa-hueco" />}
       </header>
-      <span className="barra-avance" aria-hidden="true"><span style={{ width: `${zona.animales.length ? (lineas.length / zona.animales.length) * 100 : 0}%` }} /></span>
+      <span className="barra-avance" aria-hidden="true"><span style={{ width: `${total ? (lineas.length / total) * 100 : 0}%` }} /></span>
       <div className="aretes-pendientes" role="group" aria-label="Por pesar">
         {pendientesDeZona.map((a) => (
           <button key={a.id} type="button" className={animal?.id === a.id ? 'arete-chip elegido' : 'arete-chip'} aria-label={`Pesar ${a.arete}`}
@@ -256,14 +334,15 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
         )}
       </div>
       <div className="pesa-cuerpo">
-        {retomada && <p className="aviso-senal" role="status">{retomada}</p>}
+        {retomada && !pesadosFuera.length && <p className="aviso-senal" role="status">{retomada}</p>}
         {error && <p role="alert" className="aviso-chat error">{error}</p>}
+        {pesadosFuera.length > 0 && <p className="aviso-senal" role="status">{`La finca dice que ${listaCorta(pesadosFuera)} ya no ${pesadosFuera.length === 1 ? 'está' : 'están'} en ${zona.zona.nombre}: puede que no acepte esa pesa.`}</p>}
         {conCampo && (
           <input className="pesa-arete" aria-label="Arete" inputMode="text" autoCapitalize="characters" value={arete} onChange={(e) => setArete(e.target.value)} autoComplete="off"
             autoFocus={escribir} placeholder="Escriba el arete" />
         )}
         {animal ? <p className="suave"><strong>{animal.arete}</strong>{` · última pesa ${fmt(animal.ultimoPesoKg)} kg`}</p>
-          : !conCampo && <p className="suave">Toque el arete que está en la manga.</p>}
+          : !conCampo && <p className="suave">{`Toque el arete que está en la manga.${zona.bajada === hoy ? '' : ` La lista es del ${diaCorto(zona.bajada)}.`}`}</p>}
         <output className="kilos" aria-label="Kilos">{kilos || '—'}<small> kg</small></output>
         {problema ? <p className="error">{problema}</p>
           : aviso ? <p className="aviso-retiro" role="note"><Icono nombre="alerta" /><span>{aviso}</span></p>
@@ -280,7 +359,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
         ? <button type="button" className="boton pesa-anotar" disabled={!lineas.length || guardando} onClick={() => void terminar()}>Terminar</button>
         : <button type="button" className="boton pesa-anotar" disabled={!puedeAnotar} onClick={anotar}>{aviso ? 'Anotar igual' : 'Anotar'}</button>}
       <p className="pesa-ultima suave">
-        {ultima ? <><span>{`${ultima.arete}: ${fmt(ultima.pesoKg)} kg`}</span><button type="button" className="enlace" aria-label="Deshacer el último" onClick={() => setLineas((ls) => ls.slice(0, -1))}>Deshacer</button></>
+        {ultima ? <><span key={recien} className={recien ? 'recien' : undefined}>{`${ultima.arete}: ${fmt(ultima.pesoKg)} kg`}</span><button type="button" className="enlace" aria-label="Deshacer el último" onClick={() => { setRecien(0); setLineas((ls) => ls.slice(0, -1)); }}>Deshacer</button></>
           : <span>Los kilos quedan en el teléfono hasta terminar.</span>}
       </p>
       {verPesados && (

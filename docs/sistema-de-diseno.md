@@ -113,7 +113,8 @@ Una superficie (lista, tarjeta, hoja) no lleva línea: se distingue por su color
 - **Firma** (`.firma`): quién habla, una vez arriba de la respuesta del agente. El texto, las tablas y las tarjetas usan todo el
   ancho.
 - **Recibo** (`Recibo`): lo que ya quedó en la finca, donde estaba la tarjeta. Sale solo si la persona tocó el botón y el
-  servidor contestó bien; si no se sabe, no se dice.
+  servidor contestó bien; si no se sabe, no se dice. Mientras tanto la tarjeta se queda en «Guardando…», sin botones, y
+  después se encoge hasta ser el recibo (`TarjetaYRecibo`).
 - **Segmentos** (`.segmentos`, `.opciones-modo`): una de varias listas o maneras. Se ven todas a la vez.
 - **Por fecha** (`agrupar`, `cuando` en `fechas.ts`): los documentos por mes; los avisos en Hoy y Antes; las conversaciones en
   Hoy, Esta semana y Antes. Lo de hoy dice la hora, lo de ayer «Ayer» y lo demás el día; el año, solo si no es este.
@@ -151,6 +152,23 @@ Estas piezas se definen con `:where(...)`, que no pesa: cualquier clase propia d
 El color sigue el estado de verdad, y las palabras también. Lo anotado sin señal va en dorado mientras espera, en verde
 cuando llega a la finca y en rojo si la finca no lo acepta. Un aviso de «se manda cuando haya señal» lleva la clave de su
 registro (`AvisoCampo.espera`) y se quita solo cuando ese registro ya no está por mandarse.
+
+## Movimiento
+
+Se mueve solo lo que cambió, para que se entienda qué pasó. Con guantes y al sol, un adorno estorba.
+
+| Qué | Cuánto | Cuándo |
+| --- | --- | --- |
+| La tarjeta se encoge hasta ser su recibo | 280 ms | Cuando la finca contesta que quedó, nunca antes |
+| El visto del recibo se dibuja y late una vez | Medio segundo | Con lo anterior. Un recibo que ya estaba sale quieto |
+| La última pesa se marca | 150 ms | Al anotar. No detiene al animal que sigue |
+| Micrófono, detener y mandar se desvanecen entre ellos | 150 ms | Al cambiar. El botón responde de una vez |
+
+- **Lo que se usa seguido se mueve menos:** el teclado de la manga y las pestañas contestan sin animación.
+- **Nada espera la señal si ya está en el teléfono.** Se muestra lo guardado y se pone al día por detrás. Lo que llega tarde no
+  borra lo escrito, no cambia lo elegido y no corre las filas: lo nuevo va al final.
+- Si el teléfono pide menos movimiento, todo sale quieto. Una animación con espera va dentro de
+  `@media (prefers-reduced-motion: no-preference)`, porque la regla general quita la duración pero no la espera.
 
 ## Botones
 
