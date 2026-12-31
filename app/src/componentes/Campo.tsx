@@ -4,7 +4,7 @@ import { bajarDatosCampo, type DatosCampo } from '../campo/datos.js';
 import { reducirImagen } from '../documentos/reducir.js';
 import { conMayuscula, diaLargo, fechaLegible, horaCR } from '../fechas.js';
 import { esPesa, guardarCorregido, type AvisoCampo, type Cola, type FotoPendiente, type Pendiente, type RegistroPendiente, type TipoRegistro } from '../manga/cola.js';
-import { conGenero, NOMBRE_TIPO, textoRegistroMandado } from '../manga/enviar.js';
+import { conGenero, cuantosAnimales, NOMBRE_TIPO, textoRegistroMandado } from '../manga/enviar.js';
 import { Icono, type NombreIcono } from './Iconos.js';
 import { aplicacionesDe, AvisoRetiro, Linea, LineasTratamiento, Pastilla, tituloTratamiento } from './Piezas.js';
 
@@ -195,7 +195,7 @@ export function Campo({ usuarioId, empresaId, cola, editar, ahora = () => new Da
                     <span className="icono-doc dorado" aria-hidden="true"><Icono nombre={iconoDe(p)} /></span>
                     <span className="fila-texto">
                       <span className="nombre-doc">{esPesa(p) ? `Pesa de ${p.zonaNombre}` : (p.resumen[0] ?? NOMBRE_TIPO[p.tipo]).replace(/\.$/, '')}</span>{' '}
-                      <span className="suave meta-doc">{esPesa(p) ? `${conMayuscula(fechaLegible(p.fecha))} · ${p.lineas.length} ${p.lineas.length === 1 ? 'animal' : 'animales'}` : `${conMayuscula(fechaLegible(p.ocurridoEn.slice(0, 10)))}, ${horaCR(p.ocurridoEn)}`}</span>
+                      <span className="suave meta-doc">{esPesa(p) ? `${conMayuscula(fechaLegible(p.fecha))} · ${cuantosAnimales(p.lineas.length)}` : `${conMayuscula(fechaLegible(p.ocurridoEn.slice(0, 10)))}, ${horaCR(p.ocurridoEn)}`}</span>
                     </span>
                     <Pastilla tono="dorado">En espera</Pastilla>
                   </li>

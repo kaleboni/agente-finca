@@ -64,6 +64,38 @@ describe('una tarjeta sin confirmar no está guardada', () => {
     expect(screen.getByText(/2 tarjetas sin guardar/)).toBeTruthy();
   });
 
+  describe('al abrirse', () => {
+    const alto = (el: HTMLElement) => (el.matches('[data-por-confirmar]') ? altoTarjeta : el.matches('.chat-techo') ? 70 : el.matches('.chat-pie') ? 200 : 0);
+    let altoTarjeta = 0;
+    const alFinal = vi.fn();
+    beforeEach(() => {
+      alFinal.mockClear();
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return alto(this); });
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(780);
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return { top: this.matches('[data-por-confirmar]') ? 400 : 0 } as DOMRect; });
+      Element.prototype.scrollIntoView = alFinal;
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+    const corre = () => document.querySelector<HTMLElement>('.chat-corre')!;
+
+    it('si no cabe entera, se ve desde su título, que dice a qué animal es', () => {
+      altoTarjeta = 600;
+      abrir(carga);
+      expect(corre().scrollTop).toBe(400 - 70 - 8);
+      expect(alFinal).not.toHaveBeenCalled();
+    });
+
+    it('si cabe, la conversación queda al final, como siempre', () => {
+      altoTarjeta = 400;
+      abrir(carga);
+      expect(alFinal).toHaveBeenCalled();
+      expect(corre().scrollTop).toBe(0);
+    });
+  });
+
   it.each(['si', 'Sí, guárdelo', 'dele', 'ok', 'Está bien así, gracias'])('«%s» por escrito guarda la tarjeta, en vez de sacar otra igual', async (t) => {
     const a = abrir(carga);
     await escribir(t);

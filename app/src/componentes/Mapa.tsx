@@ -210,7 +210,8 @@ export default function Mapa({ empresaId, onCerrar, onPreguntar }: { empresaId: 
           {ubicando ? <span className="girando" aria-hidden="true" /> : <Icono nombre="ubicacion" tam={24} />}
         </button>
         {fondo.estado === 'cargando' && hayDatos && <p className="mapa-estado" role="status">Bajando la foto del satélite…</p>}
-        {(fondo.estado === 'falta' || fondo.estado === 'error') && <p className="mapa-estado aviso" role="status">{fondo.texto}</p>}
+        {/* Al dibujar o corregir se quita lo que ya se leyó: tapaba las esquinas de arriba, que hay que arrastrar. */}
+        {(fondo.estado === 'error' || (fondo.estado === 'falta' && !editando)) && <p className="mapa-estado aviso" role="status">{fondo.texto}</p>}
       </div>
 
       <div className="mapa-panel">
