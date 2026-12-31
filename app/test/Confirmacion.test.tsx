@@ -152,6 +152,11 @@ describe('tarjeta de confirmación', () => {
     expect(screen.getByText('No se guardó.')).toBeTruthy();
   });
 
+  it.each([[undefined, ['Guardar', 'Corregir', 'No guardar']], ['finca__eliminar_registro', ['Borrar gasto', 'Corregir', 'No borrar']]])('cada botón en su renglón, y el de botar el registro de último (%s)', (herramienta, orden) => {
+    const { container } = render(<Confirmacion titulo="registrar gasto" herramienta={herramienta} datos={{ tabla: 'gastos' }} onConfirmar={vi.fn()} onCorregir={vi.fn()} onRechazar={vi.fn()} />);
+    expect([...container.querySelector('.acciones-confirmar')!.children].map((b) => `${b.tagName} ${b.textContent}`)).toEqual(orden.map((t) => `BUTTON ${t}`));
+  });
+
   it('Corregir se puede cancelar y vuelven los botones', async () => {
     render(<Confirmacion titulo="x" datos={{ pesoKg: 300 }} onConfirmar={vi.fn()} onCorregir={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Corregir' }));

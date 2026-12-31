@@ -501,6 +501,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 .respuesta { min-width: 0; padding-top: 2px; }
 .respuesta > :first-child { margin-top: 0; }
 .respuesta > :last-child { margin-bottom: 0; }
+/* En la computadora el renglón para cerca de 65 letras: más largo, cuesta encontrar dónde sigue. Las tablas usan todo el ancho. */
+.respuesta > :is(p, ul, ol, h1, h2, h3, blockquote) { max-width: 32rem; }
 .respuesta p { margin: 0 0 var(--esp-3); }
 .respuesta strong { font-weight: 700; color: var(--tinta); }
 .respuesta ul, .respuesta ol { margin: 0 0 var(--esp-3); padding-left: var(--esp-5); display: flex; flex-direction: column; gap: var(--esp-1); }
@@ -570,7 +572,7 @@ td { font-variant-numeric: tabular-nums; }
 .aviso-retiro { display: flex; gap: var(--esp-2); align-items: flex-start; font-size: var(--t-apoyo); line-height: 1.35; }
 .aviso-retiro .icono { color: var(--ambar); }
 .aviso-retiro.peligro .icono { color: var(--rojo); }
-.acciones-confirmar { display: flex; flex-direction: column; gap: var(--esp-1); }
+.acciones-confirmar { display: flex; flex-direction: column; gap: var(--esp-2); }
 .acciones-confirmar > .boton { width: 100%; }
 /* En la tarjeta el texto de una celda baja de línea: en el teléfono no se esconde nada detrás del scroll (p. ej. los días de retiro). */
 .confirmacion td { white-space: normal; min-width: 4rem; }
@@ -765,6 +767,12 @@ td { font-variant-numeric: tabular-nums; }
   padding: var(--esp-2) var(--orilla) calc(var(--esp-4) + env(safe-area-inset-bottom));
 }
 .hoja-cuerpo > * { flex-shrink: 0; }
+/* Al cerrarse baja una copia (vea useBajar en Hoja.tsx): va debajo de otra hoja que se esté abriendo y no recibe toques. */
+.capa-hoja.saliendo { z-index: 39; pointer-events: none; animation: aclarar 230ms ease-in forwards; }
+.saliendo > * { transition: none; animation: bajar 230ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+.saliendo > * * { animation: none !important; }
+@keyframes bajar { to { transform: translateY(100%); } }
+@keyframes aclarar { to { opacity: 0; } }
 @keyframes subir { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes oscurecer { from { opacity: 0; } to { opacity: 1; } }
 
@@ -843,7 +851,7 @@ div.fila-doc { cursor: default; }
 .herramienta > span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--papel); color: var(--pasto); box-shadow: var(--aro), var(--sombra); }
 .herramienta:active > span { background: var(--relleno); }
 .herramienta:disabled { opacity: 0.5; cursor: default; }
-.herramienta.peligro, .herramienta.peligro > span { color: var(--rojo); }
+.de-ultimo { border-top: var(--separador); padding-top: var(--esp-4); display: flex; justify-content: center; }
 .vinculos p { margin: 0; }
 .vinculos ul { margin: var(--esp-1) 0 0; padding-left: var(--esp-5); }
 .hoja-acciones {
@@ -996,7 +1004,8 @@ div.fila-doc { cursor: default; }
 .campito-doble input { flex: 1 1 3rem; }
 .campito-doble select { flex: 0 0 auto; color: var(--pasto); }
 .campito.entero { flex-direction: column; align-items: stretch; padding-block: var(--esp-3); }
-.campito.entero textarea { text-align: left; min-height: 96px; resize: vertical; font-weight: 400; flex: none; }
+.campito.entero :is(input, textarea) { text-align: left; flex: none; }
+.campito.entero textarea { min-height: 96px; resize: vertical; font-weight: 400; }
 .boton-foto { position: relative; display: inline-flex; align-items: center; gap: var(--esp-2); min-height: var(--alto-toque); padding: 0 var(--esp-4); border-radius: var(--radio-pastilla); background: var(--relleno); color: var(--pasto); font-weight: 600; cursor: pointer; }
 .boton-foto:focus-within { outline: 3px solid color-mix(in srgb, var(--pasto) 50%, transparent); outline-offset: 2px; }
 .opciones-modo { display: flex; padding: 3px; border-radius: var(--radio-pastilla); background: var(--relleno); }

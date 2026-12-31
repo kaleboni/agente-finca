@@ -91,6 +91,9 @@ describe('anotar en el campo', () => {
     await userEvent.type(screen.getByLabelText('Qué se aplicó 1'), 'Oxitetraciclina');
     expect((screen.getByRole('button', { name: 'Revisar' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/Falta cuántos días de retiro para carne dice la etiqueta de Oxitetraciclina/)).toBeTruthy();
+    // El nombre es largo: va arriba del campo, no apretado a su izquierda.
+    expect(screen.getByLabelText('Días de retiro 1').closest('.campito')!.className).toBe('campito entero');
+    expect(screen.getByLabelText('Aretes').closest('.campito')!.className).toBe('campito');
     await userEvent.type(screen.getByLabelText('Días de retiro 1'), '28');
     expect((screen.getByRole('button', { name: 'Revisar' }) as HTMLButtonElement).disabled).toBe(false);
   });

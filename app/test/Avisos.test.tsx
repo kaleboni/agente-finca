@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Avisos } from '../src/componentes/Avisos.js';
@@ -51,8 +51,9 @@ describe('avisos', () => {
     render(<Avisos empresaId="e-1" />);
     await userEvent.click(await screen.findByRole('button', { name: /1 sin leer/ }));
     await screen.findByRole('button', { name: /0 sin leer/ });
-    expect(screen.getByText('Toca pesar.').parentElement?.textContent).toBe('Nuevo: Toca pesar.');
-    expect(screen.getByText('Panamá está listo.').parentElement?.textContent).toBe('Panamá está listo.');
+    const hoja = within(screen.getByRole('dialog', { name: 'Avisos' }));
+    expect(hoja.getByText('Toca pesar.').parentElement?.textContent).toBe('Nuevo: Toca pesar.');
+    expect(hoja.getByText('Panamá está listo.').parentElement?.textContent).toBe('Panamá está listo.');
   });
 
   it('como pestaña: la hoja se cierra con Listo y tocar un aviso lo pregunta en el chat', async () => {
