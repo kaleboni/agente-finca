@@ -167,7 +167,13 @@ describe('manga', () => {
     cleanup();
     abrir();
     expect(await screen.findByText(/Seguimos con la pesa de Bajo 1 que quedó sin terminar \(1 animal\)/)).toBeTruthy();
-    // Con un animal puesto ese aviso ya cumplió: junto con el del peso empujaban «Anotar» fuera de la pantalla.
+    // Con unos kilos puestos, aunque falte el arete, el aviso se quita: en un teléfono chico los dejaba escondidos.
+    await u.click(screen.getByRole('button', { name: '2' }));
+    expect(screen.queryByText(/Seguimos con la pesa/)).toBeNull();
+    expect(screen.getByLabelText('Kilos').textContent).toBe('2 kg');
+    await u.click(screen.getByRole('button', { name: 'Borrar' }));
+    expect(screen.getByText(/Seguimos con la pesa/)).toBeTruthy();
+    // Con un animal puesto también ya cumplió: junto con el del peso empujaban «Anotar» fuera de la pantalla.
     await u.click(screen.getByRole('button', { name: 'Pesar 102' }));
     expect(screen.queryByText(/Seguimos con la pesa/)).toBeNull();
     expect(screen.getByText('1 de 2 pesados')).toBeTruthy();
@@ -212,6 +218,16 @@ describe('manga', () => {
     expect(screen.getByLabelText('Arete').getAttribute('inputmode')).toBe('text');
     await anotar(u, '210-b', '360');
     expect(screen.getByText('+9 kg en 10 días')).toBeTruthy();
+  });
+
+  it('si se pesó ayer dice «en 1 día»', async () => {
+    guardarZona({ ...ZONA, animales: [{ ...ZONA.animales[0], ultimoPesoKg: 320, ultimaFecha: '2026-11-24' }] }, { usuarioId: 'u-1', empresaId: 'e-1' });
+    sinRed();
+    const u = userEvent.setup();
+    abrir();
+    await u.click(await screen.findByRole('button', { name: /Bajo 1/ }));
+    await anotar(u, '101', '321');
+    expect(screen.getByText('+1 kg en 1 día')).toBeTruthy();
   });
 
   it('kilos fuera de lo normal: lo dice en vez de solo apagar Anotar', async () => {

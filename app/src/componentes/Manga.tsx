@@ -7,7 +7,7 @@ import { cuantosAnimales, fmt, mandarPesa, textoMandada, type PesaMandada } from
 import { ErrorSinConexion, tokenVigente } from '../sesion.js';
 import { Hoja } from './Hoja.js';
 import { Icono } from './Iconos.js';
-import { Esqueleto, Pastilla } from './Piezas.js';
+import { enDias, Esqueleto, Pastilla } from './Piezas.js';
 
 type ZonaLista = { id: string; nombre: string; cabezas: number };
 
@@ -273,13 +273,14 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
   }
 
   const ultima = lineas.at(-1);
-  const entreAnimales = !arete.trim();
+  const entreAnimales = !arete.trim() && !kilos;
   // En un teléfono muy bajo lo del medio corre: el aviso de este peso se tiene que ver antes de tocar «Anotar igual».
   const cuerpo = useRef<HTMLDivElement>(null);
-  const porRevisar = aviso || kilosMal;
+  // Lo mismo los kilos, si se escriben antes de tocar el arete.
+  const porRevisar = aviso || kilosMal || (kilos && 'kilos');
   useEffect(() => { if (porRevisar && cuerpo.current) cuerpo.current.scrollTop = cuerpo.current.scrollHeight; }, [porRevisar]);
   const conCampo = escribir || (zona !== null && pendientesDeZona.length === 0);
-  const cambio = diferencia === null ? '' : `${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg ${diasDesde === 0 ? 'desde la pesa de hoy' : `en ${diasDesde} días`}`;
+  const cambio = diferencia === null ? '' : `${diferencia >= 0 ? '+' : ''}${fmt(Math.round(diferencia * 10) / 10)} kg ${diasDesde === 0 ? 'desde la pesa de hoy' : `en ${enDias(diasDesde)}`}`;
 
   if (!zona) {
     return (
@@ -340,7 +341,7 @@ export function Manga({ usuarioId, empresaId, cola, hoy, onCerrar, onResultado }
         )}
       </div>
       <div className="pesa-cuerpo" ref={cuerpo}>
-        {/* Lo general se dice entre un animal y el otro. Con uno puesto, el lugar es para lo que toca de ese. */}
+        {/* Lo general se dice entre un animal y el otro. Con un arete o unos kilos puestos, el lugar es para eso. */}
         {entreAnimales && retomada && !pesadosFuera.length && <p className="aviso-senal" role="status">{retomada}</p>}
         {entreAnimales && error && <p role="alert" className="aviso-chat error">{error}</p>}
         {entreAnimales && pesadosFuera.length > 0 && <p className="aviso-senal" role="status">{`La finca dice que ${listaCorta(pesadosFuera)} ya no ${pesadosFuera.length === 1 ? 'está' : 'están'} en ${zona.zona.nombre}: puede que no acepte esa pesa.`}</p>}

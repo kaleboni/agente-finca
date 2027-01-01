@@ -117,7 +117,8 @@ Una superficie (lista, tarjeta, hoja) no lleva línea: se distingue por su color
   servidor contestó bien; si no se sabe, no se dice. Mientras tanto la tarjeta se queda en «Guardando…», sin botones, y
   después se encoge hasta ser el recibo (`TarjetaYRecibo`).
 - **Segmentos** (`.segmentos`, `.opciones-modo`): una de varias listas o maneras. Se ven todas a la vez.
-  En `.opciones-modo`, que decide qué se anota, la escogida lleva además el visto (`listo`) y un borde verde.
+  En `.opciones-modo`, que decide qué se anota, la escogida lleva además el visto (`listo`) y un borde verde. La otra
+  guarda el ancho del visto: al escoger no se mueve nada.
 - **Por fecha** (`agrupar`, `cuando` en `fechas.ts`): los documentos por mes; los avisos en Hoy y Antes; las conversaciones en
   Hoy, Esta semana y Antes. Lo de hoy dice la hora, lo de ayer «Ayer» y lo demás el día; el año, solo si no es este.
 - **Buscar** (`.busca`): la palabra y el tipo en una sola barra. El filtro puesto sale debajo, con su equis.
@@ -148,11 +149,13 @@ de un campo va en un solo renglón, así que es corta.
 - **La unidad de una dosis se ve siempre.** Si no cabe al lado de «Cantidad», los dos bajan a su propio renglón (`.campito-doble`).
 - **En la manga, el teclado y «Anotar» no se mueven.** Lo que cede es lo del medio (`.pesa-cuerpo`). `.capa-pesa` se mide a sí
   misma (`@container pesa`, en rem, así que la letra grande también cuenta) y achica los kilos y el aire. Lo general («Seguimos
-  con la pesa…», «ya no está en…») se dice entre un animal y el otro; con uno puesto, solo se dice lo de ese animal.
+  con la pesa…», «ya no está en…») se dice entre un animal y el otro; con un arete o unos kilos puestos,
+  el lugar es para eso.
 - **Una tarjeta por confirmar que no cabe se abre por su título**, que dice a qué animal es. Después no se mueve sola.
 - **Lo que trae otra librería se queda adentro.** Las capas de Leaflet van de 200 a 1000 y su CSS se carga después que el nuestro:
   `.mapa-cuerpo` las aísla, y lo que le ganamos lleva `.mapa .mapa-lienzo` adelante.
-- **El saludo sobre el cielo** pasa 4,5 a 1 en el renglón chico y 3 a 1 en el grande, a las cuatro horas del día.
+- **Al dibujar o corregir un potrero** se quitan el título del mapa y los avisos ya leídos: las esquinas quedan libres.
+- **El velo del saludo se mide con la letra**, no con el alto del cielo. **El saludo sobre el cielo** pasa 4,5 a 1 en el renglón chico y 3 a 1 en el grande, a las cuatro horas del día.
 
 Estas piezas se definen con `:where(...)`, que no pesa: cualquier clase propia de una pantalla les gana.
 

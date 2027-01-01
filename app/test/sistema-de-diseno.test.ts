@@ -116,12 +116,29 @@ describe('sistema de diseño', () => {
     expect(regla('.pesa > .pesa-cuerpo')).toMatch(/flex: 1 1 0;[^}]*overflow-y: auto;/);
   });
 
+  it('al escoger «Toda una zona» nada cambia de ancho: la que no está escogida guarda lo que mide el visto', () => {
+    expect(regla('.opciones-modo label')).toMatch(/flex: 1 1 auto; display: flex;/);
+    expect(regla('.opciones-modo span')).toMatch(/gap: var\(--esp-1\);[^}]*padding: 0 var\(--esp-1\);/);
+    // 20 del visto y 4 de su espacio, la mitad a cada lado.
+    expect(regla('.opciones-modo input:not(:checked) + span')).toMatch(/padding: 0 calc\(var\(--esp-1\) \+ 12px\);/);
+  });
+
+  it('lo que falta se lee sobre fondo sólido, no sobre la fila que pasa por detrás', () => {
+    expect(regla('.barra-accion')).toMatch(/padding: var\(--esp-6\) [^}]*linear-gradient\(to bottom, transparent, var\(--fondo\) var\(--esp-6\)\);/);
+  });
+
+  it('al corregir un dibujo, el título del mapa no tapa las esquinas', () => {
+    expect(regla('.mapa.editando .mapa-cabeza h2')).toMatch(/visibility: hidden;/);
+  });
+
   it('las pestañas de una lista miden lo mínimo para el dedo', () => {
     expect(regla('.segmentos button')).toMatch(/min-height: var\(--alto-toque\);/);
   });
 
   it('el saludo se lee sobre el cielo a toda hora', () => {
-    const velo = regla('.portada::after').match(/rgb\(([\d ]+) \/ ([\d.]+)\), rgb\([\d ]+ \/ ([\d.]+)\) 65%/)!;
+    // Se mide con la letra y no con el alto del cielo: así baja con el saludo si hay cámara arriba o si se parte en dos.
+    const velo = regla('.portada::after').match(/--saludo: calc\(env\(safe-area-inset-top\) \+ 72px\);[^}]*rgb\(([\d ]+) \/ ([\d.]+)\) calc\(var\(--saludo\) \+ 1\.5rem\), rgb\([\d ]+ \/ ([\d.]+)\) calc\(var\(--saludo\) \+ 5\.2rem\)/)!;
+    expect(regla('.portada h1')).toMatch(/top: calc\(env\(safe-area-inset-top\) \+ 72px\);/);
     const con = (cielo: string, fuerza: string) => contraste([255, 255, 255, 1],
       sobre([...velo[1].split(' ').map(Number), Number(fuerza)] as Color, [1, 3, 5].map((i) => parseInt(cielo.slice(i, i + 2), 16)).concat(1) as Color));
     const cielos = [...horizonte.matchAll(/arriba: '(#\w+)', medio: '(#\w+)'/g)];

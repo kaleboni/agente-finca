@@ -413,8 +413,14 @@ input:focus, textarea:focus, select:focus { border-color: var(--pasto); outline:
 /* El inicio: el potrero de orilla a orilla, debajo de la cabeza, y lo de hoy en una hoja que lo tapa un poco. */
 .portada { position: relative; flex: none; height: clamp(224px, 34dvh, 300px); overflow: hidden; }
 .portada .horizonte { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-/* Velo arriba, donde van el saludo y la cabeza: la letra blanca se lee igual sobre el cielo claro del día. */
-.portada::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgb(10 58 98 / 0.66), rgb(10 58 98 / 0.52) 65%, transparent 90%); }
+/*
+ * Velo arriba, donde van el saludo y la cabeza: la letra blanca se lee igual sobre el cielo claro del día. Se mide con la letra y
+ * no con el alto del cielo: baja con el saludo si el teléfono tiene la cámara arriba, o si la letra grande lo parte en dos.
+ */
+.portada::after {
+  --saludo: calc(env(safe-area-inset-top) + 72px); content: ''; position: absolute; inset: 0;
+  background: linear-gradient(to bottom, rgb(10 58 98 / 0.64) calc(var(--saludo) + 1.5rem), rgb(10 58 98 / 0.48) calc(var(--saludo) + 5.2rem), transparent calc(var(--saludo) + 9rem));
+}
 .portada h1 {
   position: absolute; z-index: 1; left: var(--esp-5); right: var(--esp-8); top: calc(env(safe-area-inset-top) + 72px);
   color: #fff; letter-spacing: -0.028em; line-height: 1.1; text-shadow: 0 1px 14px rgb(6 26 40 / 0.4);
@@ -930,8 +936,10 @@ div.fila-doc { cursor: default; }
 .teclado .tecla-suelta { background: none; box-shadow: none; }
 .teclado button:active { background: var(--relleno); }
 .pesa-anotar { min-height: var(--alto-fila); font-size: var(--t-campo); }
-.pesa-ultima { margin: 0; display: flex; justify-content: center; align-items: center; gap: var(--esp-2); min-height: var(--alto-toque); font-size: var(--t-apoyo); font-variant-numeric: tabular-nums; }
+.pesa-ultima { margin: 0; line-height: 1.2; display: flex; justify-content: center; align-items: center; gap: var(--esp-2); min-height: var(--alto-toque); font-size: var(--t-apoyo); font-variant-numeric: tabular-nums; }
 .pesa-ultima > span { text-align: center; border-radius: var(--radio-chico); padding: var(--esp-1) var(--esp-2); }
+/* Solo, sin «Deshacer» al lado: con la letra grande son dos renglones, y el relleno los sacaba de la pantalla. */
+.pesa-ultima > span:only-child { padding: 0; }
 /* La pesa recién anotada se marca un instante; la que sigue ya se puede tocar. */
 .pesa-ultima > .recien { animation: marcar 150ms ease-out; }
 @keyframes marcar { from { background: var(--sabana-suave); color: var(--tinta); } }
@@ -1035,18 +1043,21 @@ div.fila-doc { cursor: default; }
 .boton-foto { position: relative; display: inline-flex; align-items: center; gap: var(--esp-2); min-height: var(--alto-toque); padding: 0 var(--esp-4); border-radius: var(--radio-pastilla); background: var(--relleno); color: var(--pasto); font-weight: 600; cursor: pointer; }
 .boton-foto:focus-within { outline: 3px solid color-mix(in srgb, var(--pasto) 50%, transparent); outline-offset: 2px; }
 .opciones-modo { display: flex; padding: 3px; border-radius: var(--radio-pastilla); background: var(--relleno); }
-.opciones-modo label { flex: 1; position: relative; cursor: pointer; }
+.opciones-modo label { flex: 1 1 auto; display: flex; position: relative; cursor: pointer; }
 .opciones-modo input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
-.opciones-modo span { display: flex; align-items: center; justify-content: center; gap: var(--esp-1); border: 2px solid transparent; text-align: center; min-height: var(--alto-toque); padding: 0 var(--esp-2); border-radius: var(--radio-pastilla); color: var(--suave); font-size: var(--t-apoyo); font-weight: 600; }
+.opciones-modo span { flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--esp-1); border: 2px solid transparent; text-align: center; min-height: var(--alto-toque); padding: 0 var(--esp-1); border-radius: var(--radio-pastilla); color: var(--suave); font-size: var(--t-apoyo); font-weight: 600; }
 /* La escogida lleva visto y borde, no solo otro fondo: de esto depende a cuántos animales se les anota, y al sol o en oscuro el fondo no se nota. */
 .opciones-modo input:checked + span { background: var(--papel-alto); color: var(--pasto); border-color: var(--pasto); box-shadow: 0 1px 3px rgb(16 42 26 / 0.16); }
 .opciones-modo .icono { flex: none; }
 .opciones-modo input:not(:checked) + span .icono { display: none; }
+/* La otra guarda a los lados lo que mide el visto (20 y su espacio): al escoger, nada cambia de ancho ni baja de renglón. */
+.opciones-modo input:not(:checked) + span { padding: 0 calc(var(--esp-1) + 12px); }
 .opciones-modo input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--pasto) 50%, transparent); outline-offset: -1px; }
 /* El paso que sigue, siempre a la vista: lo que falta se dice ahí mismo. */
 .barra-accion {
   position: sticky; bottom: 0; z-index: 2; margin: auto calc(-1 * var(--orilla)) 0; display: flex; flex-direction: column; gap: var(--esp-2);
-  padding: var(--esp-6) var(--orilla) calc(var(--esp-3) + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--fondo) 66%, transparent);
+  padding: var(--esp-6) var(--orilla) calc(var(--esp-3) + env(safe-area-inset-bottom)); /* Ya es sólido donde empieza lo que falta: con la letra grande, la fila de atrás se le encimaba. */
+  background: linear-gradient(to bottom, transparent, var(--fondo) var(--esp-6));
 }
 .barra-accion > p { margin: 0; text-align: center; font-size: var(--t-apoyo); }
 
@@ -1075,6 +1086,8 @@ div.fila-doc { cursor: default; }
 .chat .mapa-panel { padding-bottom: calc(var(--alto-pestanas) + var(--esp-4)); }
 /* Al dibujar, la hoja se queda en la instrucción y sus botones: lo demás es mapa. */
 .mapa.editando .mapa-panel { flex: 0 0 auto; }
+/* Y el título se quita: podía tapar una esquina que hay que arrastrar. */
+.mapa.editando .mapa-cabeza h2 { visibility: hidden; }
 /* En una columna con scroll, los hijos no se encogen: la lista se ve entera y el panel corre. */
 .mapa-panel > * { flex-shrink: 0; }
 .mapa-panel > p { margin: 0; }
