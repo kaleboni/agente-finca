@@ -143,7 +143,7 @@ export function armar(tipo: TipoRegistro, f: Formulario, datos: DatosCampo | nul
     }
     const dias = retiroDias ?? delCatalogo!;
     lineas.push(`${nombre}${cantidad === undefined ? '' : ` ${fmt(cantidad)} ${p.unidad}`}`);
-    if (dias > 0) retiros.push(`${nombre}: ${dias} días de retiro${retiroDias !== undefined && retiroDias !== delCatalogo ? (delCatalogo === undefined ? ' (nuevo en el catálogo)' : ` (antes ${delCatalogo})`) : ''}`);
+    if (dias > 0) retiros.push(`${nombre}: ${dias} ${dias === 1 ? 'día' : 'días'} de retiro${retiroDias !== undefined && retiroDias !== delCatalogo ? (delCatalogo === undefined ? ' (nuevo en el catálogo)' : ` (antes ${delCatalogo})`) : ''}`);
     args.push({ producto: nombre, ...(cantidad !== undefined ? { cantidad, unidad: p.unidad } : {}), ...(retiroDias !== undefined ? { retiroDias } : {}) });
   }
   if (f.modo === 'aretes') revisarAretes(aretes);
